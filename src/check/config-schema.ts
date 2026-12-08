@@ -785,9 +785,13 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
 
 /**
  * A `"disabled": true` entry: it switches off the rule with its `id`. Only the `id` is required;
- * any other field is kept as written.
+ * the entry is kept as written, any other field included.
  */
-export type DisabledRule = Record<string, unknown> & { id: string; disabled: true };
+export interface DisabledRule {
+  id: string;
+  disabled: true;
+  type?: unknown;
+}
 
 export interface RuleValidation {
   diagnostics: ConfigDiagnostic[];
@@ -830,12 +834,7 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     if (typeof type === "string" && !isRuleType(type)) {
       add("warning", `disabled rule has unknown type "${type}"`, ["type"]);
     }
-    const id = raw["id"];
-    const hasErrors = diagnostics.some((diagnostic) => diagnostic.level === "error");
-    return {
-      diagnostics,
-      rule: !hasErrors && typeof id === "string" ? { ...raw, id, disabled: true } : null,
-    };
+    return { diagnostics, rule: isAcceptedDisabledEntry(raw, diagnostics) ? raw : null };
   }
 
   if (type === undefined) {
@@ -887,6 +886,21 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
   });
 
   return { diagnostics, rule: isAcceptedRule(raw, diagnostics) ? normalizeRule(raw) : null };
+}
+
+/**
+ * Whether {@link validateRule} accepted a disabled entry: `"disabled": true`, a string `id`, and no
+ * error among its diagnostics.
+ */
+function isAcceptedDisabledEntry(
+  raw: Record<string, unknown>,
+  diagnostics: readonly ConfigDiagnostic[]
+): raw is Record<string, unknown> & DisabledRule {
+  return (
+    raw["disabled"] === true &&
+    typeof raw["id"] === "string" &&
+    !diagnostics.some((diagnostic) => diagnostic.level === "error")
+  );
 }
 
 /**

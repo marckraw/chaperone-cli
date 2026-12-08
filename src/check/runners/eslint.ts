@@ -1,6 +1,5 @@
 import { relative } from "node:path";
 import { execCommand, findBinary, type ExecResult } from "../../utils/process";
-import { isRecord } from "../../utils/record";
 import {
   ESLINT_FLAT_CONFIG_FILES,
   ESLINT_LEGACY_CONFIG_FILES,
@@ -18,10 +17,31 @@ import {
 } from "./types";
 
 /**
- * Parse ESLint `--format json` output. Returns null when the output is not a JSON array.
+ * ESLint JSON output format
+ */
+interface ESLintMessage {
+  ruleId: string | null;
+  severity: 0 | 1 | 2;
+  message: string;
+  line?: number;
+  column?: number;
+  fatal?: boolean;
+  fix?: {
+    range: [number, number];
+    text: string;
+  };
+}
+
+interface ESLintFileResult {
+  filePath: string;
+  messages: ESLintMessage[];
+}
+
+/**
+ * Parse ESLint `--format json` output. Returns null when the output is not ESLint JSON.
  *
- * @throws {Error} when an entry of the array is not one of ESLint's file results (the check stops
- * then, with exit code 2)
+ * @param output what `eslint --format json` printed. The runner passes nothing else; anything
+ * else that parses as a JSON array is read as if ESLint had printed it.
  */
 export function parseESLintOutput(output: string, cwd: string): CheckResult[] | null {
   const trimmed = output.trim();
@@ -39,29 +59,22 @@ export function parseESLintOutput(output: string, cwd: string): CheckResult[] | 
     return null;
   }
 
-  const notESLint = (where: string, problem: string) =>
-    new Error(`ESLint's output is not its JSON format: ${where} ${problem}`);
   const results: CheckResult[] = [];
-  for (const [index, file] of parsed.entries()) {
-    const where = `entry ${index}`;
-    if (!isRecord(file) || typeof file["filePath"] !== "string") throw notESLint(where, 'has no "filePath"');
-    const relativePath = relative(cwd, file["filePath"]);
-    const messages = file["messages"] ?? [];
-    if (!Array.isArray(messages)) throw notESLint(where, 'has "messages" that is not an array');
-    for (const msg of messages) {
-      if (!isRecord(msg)) throw notESLint(where, "has a message that is not an object");
-      const { ruleId, severity, message, line, column, fatal, fix } = msg;
-      if (severity === 0) continue;
-      if (typeof message !== "string") throw notESLint(where, 'has a message without a "message"');
+  // SAFETY: the precondition above: a JSON array from `eslint --format json` is ESLint's list of
+  // file results, and the runner always passes `--format json`.
+  for (const file of parsed as ESLintFileResult[]) {
+    const relativePath = relative(cwd, file.filePath);
+    for (const msg of file.messages ?? []) {
+      if (msg.severity === 0) continue;
       results.push({
         file: relativePath,
-        line: typeof line === "number" ? line : undefined,
-        column: typeof column === "number" ? column : undefined,
-        rule: `eslint/${typeof ruleId === "string" ? ruleId : fatal ? "parse-error" : "unknown"}`,
-        message,
-        severity: severity === 2 || fatal ? "error" : "warning",
+        line: msg.line,
+        column: msg.column,
+        rule: `eslint/${msg.ruleId ?? (msg.fatal ? "parse-error" : "unknown")}`,
+        message: msg.message,
+        severity: msg.severity === 2 || msg.fatal ? "error" : "warning",
         source: "eslint",
-        fixable: !!fix,
+        fixable: !!msg.fix,
       });
     }
   }
@@ -69,7 +82,7 @@ export function parseESLintOutput(output: string, cwd: string): CheckResult[] | 
 }
 
 /**
- * Turn a finished ESLint process into a runner result. Fails closed: exit code 2
+ * Turn a finished `eslint --format json` process into a runner result. Fails closed: exit code 2
  * (configuration or internal error) or unparseable output is an error, never a pass.
  */
 export function interpretESLintRun(execResult: ExecResult, cwd: string, command: string): RunnerResult {

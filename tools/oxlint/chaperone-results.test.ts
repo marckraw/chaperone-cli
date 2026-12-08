@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { toChaperoneResults } from "./chaperone-results";
 
 const ADAPTER = join(import.meta.dir, "chaperone-results.ts");
@@ -27,7 +27,11 @@ function runWithFakeOxlint(stdout: string, exitCode: number) {
   const fake = join(project, "node_modules", ".bin", "oxlint");
   writeFileSync(fake, `#!/bin/sh\ncat '${join(project, "report.json")}'\nexit ${exitCode}\n`);
   chmodSync(fake, 0o755);
-  const run = Bun.spawnSync([process.execPath, ADAPTER], { cwd: project, stdout: "pipe", stderr: "pipe" });
+  // The adapter where a project keeps it, so it finds the project's oxlint as it would there.
+  const adapter = join(project, "tools", "oxlint", "chaperone-results.ts");
+  mkdirSync(dirname(adapter), { recursive: true });
+  copyFileSync(ADAPTER, adapter);
+  const run = Bun.spawnSync([process.execPath, adapter], { cwd: project, stdout: "pipe", stderr: "pipe" });
   return { exitCode: run.exitCode, stdout: run.stdout.toString(), stderr: run.stderr.toString() };
 }
 

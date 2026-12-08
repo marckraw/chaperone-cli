@@ -1,4 +1,3 @@
-import type { DisabledRule } from "../check/config-schema";
 import type { ChaperoneConfig, CustomRule } from "../check/types";
 
 /**
@@ -6,22 +5,16 @@ import type { ChaperoneConfig, CustomRule } from "../check/types";
  */
 export type RawConfig = Record<string, unknown>;
 
-/**
- * A valid entry analyze extracted: a rule, or a `"disabled": true` entry (the built-in extractor's
- * schema has no `disabled`, but an injected one can return it).
- */
-export type ExtractedRule = CustomRule | DisabledRule;
-
-export interface SkippedRule<R extends { id: string } = ExtractedRule> {
-  rule: R;
+export interface SkippedRule {
+  rule: CustomRule;
   reason: string;
 }
 
-export interface MergeResult<R extends { id: string } = ExtractedRule> {
+export interface MergeResult {
   /** The patched raw config: every field the user wrote is kept (extends, excludes, ...) */
   config: RawConfig;
-  added: R[];
-  skipped: Array<SkippedRule<R>>;
+  added: CustomRule[];
+  skipped: SkippedRule[];
 }
 
 export interface MergeOptions {
@@ -59,11 +52,11 @@ export function countAIRules(config: ChaperoneConfig | RawConfig): number {
  * - Light (default): only add rules with ids that are not used yet
  * - Force: drop the AI-generated rules already in the file, then add the new ones
  */
-export function mergeRulesIntoRawConfig<R extends { id: string }>(
+export function mergeRulesIntoRawConfig(
   raw: RawConfig | null,
-  extractedRules: R[],
+  extractedRules: CustomRule[],
   options: MergeOptions = {}
-): MergeResult<R> {
+): MergeResult {
   const config: RawConfig = raw ? structuredClone(raw) : { version: "1.0.0", rules: { custom: [] } };
   const rules = isPlainObject(config["rules"]) ? { ...config["rules"] } : {};
   let custom: unknown[] = Array.isArray(rules["custom"]) ? [...rules["custom"]] : [];
@@ -75,8 +68,8 @@ export function mergeRulesIntoRawConfig<R extends { id: string }>(
   const ownIds = new Set(
     custom.map((rule) => (isPlainObject(rule) && typeof rule["id"] === "string" ? rule["id"] : null)).filter(Boolean)
   );
-  const added: R[] = [];
-  const skipped: Array<SkippedRule<R>> = [];
+  const added: CustomRule[] = [];
+  const skipped: SkippedRule[] = [];
 
   for (const rule of extractedRules) {
     if (ownIds.has(rule.id)) {
@@ -101,14 +94,15 @@ export function mergeRules(
   extractedRules: CustomRule[],
   force = false
 ): { config: ChaperoneConfig; added: CustomRule[]; skipped: CustomRule[] } {
-  const { added, skipped } = mergeRulesIntoRawConfig({ ...config }, extractedRules, { force });
-  // The same config mergeRulesIntoRawConfig builds, kept typed: a copy, its AI rules dropped with
+  // `config` is read once, into this copy; the merge and the result both use it.
+  const snapshot = structuredClone(config);
+  const { added, skipped } = mergeRulesIntoRawConfig({ ...snapshot }, extractedRules, { force });
+  // The config mergeRulesIntoRawConfig builds, kept typed: the copy, its AI rules dropped with
   // `force`, and the added rules after the rest.
-  const merged = structuredClone(config);
-  const existing = merged.rules?.custom ?? [];
+  const existing = snapshot.rules?.custom ?? [];
   const kept = force ? existing.filter((rule) => !isAIGeneratedRule(rule)) : existing;
   return {
-    config: { ...merged, rules: { ...merged.rules, custom: [...kept, ...added] } },
+    config: { ...snapshot, rules: { ...snapshot.rules, custom: [...kept, ...added] } },
     added,
     skipped: skipped.map((entry) => entry.rule),
   };

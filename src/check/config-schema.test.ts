@@ -192,7 +192,8 @@ describe("validateRule", () => {
 
   test("a disabled entry has its own type, not a rule's", () => {
     const disabled = validateRule({ id: "off", disabled: true, note: "kept" }, ".chaperone.json", PATH).rule;
-    expect(disabled).toEqual({ id: "off", disabled: true, note: "kept" });
+    const written: unknown = disabled;
+    expect(written).toEqual({ id: "off", disabled: true, note: "kept" });
     expect(disabled !== null && isDisabledRule(disabled)).toBe(true);
     // @ts-expect-error a disabled entry has none of a rule's required fields
     const asRule: CustomRule | null = disabled;
@@ -201,6 +202,16 @@ describe("validateRule", () => {
     const rule = validateRule(VALID_RULES.regex, ".chaperone.json", PATH).rule;
     expect(rule !== null && isDisabledRule(rule)).toBe(false);
     expect(validateRule({ id: "", disabled: true }, ".chaperone.json", PATH).rule).toBeNull();
+  });
+
+  test("a disabled entry is returned as written: the same object, its prototype included", () => {
+    const entry = Object.assign(Object.create({ toJSON: () => ({ id: "off", disabled: true, from: "prototype" }) }), {
+      id: "off",
+      disabled: true,
+    });
+    const rule = validateRule(entry, ".chaperone.json", PATH).rule;
+    expect(rule).toBe(entry);
+    expect(JSON.stringify(rule)).toBe('{"id":"off","disabled":true,"from":"prototype"}');
   });
 
   test("rejects non-object entries", () => {

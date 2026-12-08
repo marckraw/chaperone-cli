@@ -1,5 +1,5 @@
-import type { AIInstructionFile } from "../check/types";
-import type { ExtractedRule, SkippedRule } from "./config-merger";
+import type { AIInstructionFile, CustomRule } from "../check/types";
+import type { SkippedRule } from "./config-merger";
 import type { ExtractRulesOptions } from "./llm-client";
 
 /**
@@ -21,8 +21,8 @@ export interface AnalyzeOptions {
  */
 export interface AnalyzeResult {
   success: boolean;
-  extractedRules: ExtractedRule[];
-  addedRules: ExtractedRule[];
+  extractedRules: CustomRule[];
+  addedRules: CustomRule[];
   /** Valid rules that were not added, with the reason */
   skippedRules: SkippedRule[];
   skippedInstructions: SkippedInstruction[];

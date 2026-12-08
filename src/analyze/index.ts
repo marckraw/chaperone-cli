@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ConfigError, loadConfigWithDiagnostics } from "../check/config-loader";
-import { formatDiagnostic, validateRule } from "../check/config-schema";
+import { formatDiagnostic, isDisabledRule, validateRule, type DisabledRule } from "../check/config-schema";
 import { detectAIInstructionFiles } from "../check/rules/ai-instructions";
-import { DEFAULT_CONFIG, type ChaperoneConfig } from "../check/types";
-import { countAIRules, mergeRulesIntoRawConfig, type ExtractedRule, type RawConfig } from "./config-merger";
+import { DEFAULT_CONFIG, type ChaperoneConfig, type CustomRule } from "../check/types";
+import { countAIRules, mergeRulesIntoRawConfig, type RawConfig } from "./config-merger";
 import { extractRulesFromInstructions } from "./llm-client";
 import type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./types";
 import { EXIT, parseArgs, UsageError } from "../utils/args";
@@ -36,23 +36,32 @@ function readRawConfig(configFile: string, label: string): RawConfig {
 }
 
 /**
+ * A disabled entry in the list of extracted rules, where analyze has always put it.
+ */
+function listedAsRule(entry: DisabledRule): CustomRule {
+  // SAFETY: a disabled entry has its `id`, the one field analyze reads (to merge it), and once
+  // written the loader handles it as disabled. AnalyzeResult lists it among its CustomRules, as
+  // before; only an injected extractor can return one (the built-in one's schema has no `disabled`).
+  return entry as CustomRule;
+}
+
+/**
  * Validate extracted rules with the same schema `chaperone check` uses.
  */
-function validateExtracted(rules: unknown[]): { valid: ExtractedRule[]; invalid: SkippedInstruction[] } {
-  const valid: ExtractedRule[] = [];
+function validateExtracted(rules: unknown[]): { valid: CustomRule[]; invalid: SkippedInstruction[] } {
+  const valid: CustomRule[] = [];
   const invalid: SkippedInstruction[] = [];
 
   rules.forEach((rule, index) => {
     const { diagnostics, rule: normalized } = validateRule(rule, "extracted rules", ["rules", index]);
     const errors = diagnostics.filter((diagnostic) => diagnostic.level === "error");
     if (normalized && errors.length === 0) {
-      valid.push(normalized);
+      valid.push(isDisabledRule(normalized) ? listedAsRule(normalized) : normalized);
       return;
     }
-    const raw = isRecord(rule) ? rule : {};
-    const originalText = raw["originalText"];
+    const raw: { id?: unknown; originalText?: unknown } = typeof rule === "object" && rule !== null ? rule : {};
     invalid.push({
-      text: typeof originalText === "string" ? originalText : String(raw["id"] ?? `rule #${index}`),
+      text: typeof raw.originalText === "string" ? raw.originalText : String(raw.id ?? `rule #${index}`),
       reason: `Invalid rule: ${errors.map((diagnostic) => formatDiagnostic(diagnostic)).join("; ")}`,
     });
   });
@@ -361,4 +370,4 @@ AI INSTRUCTION FILES:
 
 // Re-export types
 export type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./types";
-export type { ExtractedRule, SkippedRule } from "./config-merger";
+export type { SkippedRule } from "./config-merger";

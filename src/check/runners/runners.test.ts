@@ -67,14 +67,15 @@ describe("eslint runner", () => {
     );
   });
 
-  test("an array of something other than ESLint's file results stops the check with the reason", () => {
-    expect(() => parseESLintOutput("[{}]", "/project")).toThrow('entry 0 has no "filePath"');
-    expect(() => parseESLintOutput("[null]", "/project")).toThrow('entry 0 has no "filePath"');
-    expect(() => parseESLintOutput('[{ "filePath": "/project/a.js", "messages": [null] }]', "/project")).toThrow(
-      "entry 0 has a message that is not an object"
-    );
+  test("reads its output as ESLint's, field by field, as it always has", () => {
+    const warning = '[{ "filePath": "/project/src/a.js", "messages": [{ "ruleId": "example", "severity": 1 }] }]';
+    const results = parseESLintOutput(warning, "/project");
+    expect(results).toHaveLength(1);
+    expect(results?.[0]).toMatchObject({ file: "src/a.js", rule: "eslint/example", severity: "warning" });
+    const run = interpretESLintRun(exec({ stdout: warning }), "/project", "eslint --format json .");
+    expect(run.results.map((result) => [result.rule, result.severity])).toEqual([["eslint/example", "warning"]]);
     expect(parseESLintOutput('[{ "filePath": "/project/a.js" }]', "/project")).toEqual([]);
-    expect(parseESLintOutput("{}", "/project")).toBeNull();
+    expect(() => parseESLintOutput("[{}]", "/project")).toThrow();
   });
 
   test("fails closed on a configuration crash (exit code 2)", () => {

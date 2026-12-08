@@ -38,4 +38,19 @@ describe("mergeRules (deprecated)", () => {
     const result = mergeRules({ version: "1.0.0" }, [NEW_AI]);
     expect(result.config).toEqual({ version: "1.0.0", rules: { custom: [NEW_AI] } });
   });
+
+  test("reads the config once", () => {
+    const FOO: CustomRule = { ...HAND, id: "foo" };
+    let reads = 0;
+    const changing = {
+      version: "1.0.0",
+      // Each read returns one more rule
+      get rules() {
+        reads++;
+        return { custom: Array.from({ length: reads }, () => FOO) };
+      },
+    };
+    const result = mergeRules(changing, []);
+    expect(result.config.rules?.custom?.map((rule) => rule.id)).toEqual(["foo"]);
+  });
 });

@@ -4,7 +4,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parseJson, parseJsonc, type JsonValue } from "./jsonc";
+import { parseJsonc, type JsonValue } from "./jsonc";
 
 /**
  * Check if a file exists at the given path
@@ -44,16 +44,20 @@ export function existsCaseExact(
 
 /**
  * Read and parse a JSON file
- * Returns null if file doesn't exist or is invalid JSON. The value is whatever the file holds:
- * check its shape before reading it.
+ * Returns null if file doesn't exist or is invalid JSON
+ *
+ * Nothing checks the content against `T`: pass a `T` only when the file is known to hold one, or
+ * keep the default, `JsonValue`, and check the shape before reading it.
  */
-export function readJsonFile(path: string): JsonValue | null {
+export function readJsonFile<T = JsonValue>(path: string): T | null {
   try {
     if (!fileExists(path)) {
       return null;
     }
     const content = readFileSync(path, "utf-8");
-    return parseJson(content);
+    // SAFETY: the caller's precondition above: the file holds a `T`. For the default, `JsonValue`,
+    // it holds always, since JSON.parse builds only JSON values.
+    return JSON.parse(content) as T;
   } catch {
     return null;
   }

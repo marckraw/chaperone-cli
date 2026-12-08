@@ -151,6 +151,18 @@ describe("reserved-names", () => {
     expect(result.results[0]?.message).toContain("@missing/peer");
   });
 
+  test("a numeric module specifier is a missing peer too, and the available exports are kept", async () => {
+    const result = await run({
+      "node_modules/@ef-global/backpack/index.d.ts": 'export * from "./public";',
+      "node_modules/@ef-global/backpack/public.d.ts": 'export * from 123; export { Card } from "./Card";',
+      "src/components/Card.ts": "",
+    });
+    expect(result.results).toHaveLength(2);
+    expect(result.results[0]).toMatchObject({ severity: "warning", line: 1 });
+    expect(result.results[0]?.message).toContain('missing peer "123"');
+    expect(result.results[1]).toMatchObject({ severity: "error", context: { symbol: "Card" } });
+  });
+
   test.each(['export * from "./missing";', "export * from `./missing`;"])(
     "an unresolved relative re-export is a rule error: %s",
     async (missing) => {
