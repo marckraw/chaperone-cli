@@ -2,8 +2,9 @@
  * Tool detection logic for Chaperone init
  */
 
-import { fileExists, readJsonFile, readJsoncFile, findFirstExisting, joinPath } from "../utils/fs";
-import { isRecord } from "../utils/record";
+import { readFileSync } from "node:fs";
+import { fileExists, readJsonFile, findFirstExisting, joinPath } from "../utils/fs";
+import { parseJsonc } from "../utils/jsonc";
 import {
   ESLINT_FLAT_CONFIG_FILES,
   ESLINT_LEGACY_CONFIG_FILES,
@@ -35,6 +36,35 @@ const PACKAGE_MANAGER_LOCKFILES: Array<{ lockfile: string; name: PackageManagerN
   { lockfile: "package-lock.json", name: "npm" },
 ];
 
+interface TSConfig {
+  compilerOptions?: {
+    strict?: boolean;
+    target?: string;
+  };
+}
+
+interface PackageJson {
+  eslintConfig?: Record<string, unknown>;
+  prettier?: Record<string, unknown>;
+}
+
+/**
+ * Read tsconfig.json, which allows comments and trailing commas, as readJsonFile reads JSON: null
+ * when it is missing or cannot be parsed.
+ */
+function readTsconfig(path: string): TSConfig | null {
+  try {
+    if (!fileExists(path)) {
+      return null;
+    }
+    // SAFETY: compatibility: kept as in 1.x, which read it with readJsonFile<TSConfig>; the input
+    // is not validated here.
+    return parseJsonc(readFileSync(path, "utf-8")) as TSConfig;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Detect TypeScript configuration
  */
@@ -46,19 +76,16 @@ export function detectTypeScript(cwd: string): TypeScriptDetection {
   }
 
   const fullPath = joinPath(cwd, configPath);
-  // tsconfig.json allows comments and trailing commas
-  const tsconfig = readJsoncFile(fullPath);
-  const compilerOptions = isRecord(tsconfig) ? tsconfig["compilerOptions"] : undefined;
+  const tsconfig = readTsconfig(fullPath);
 
   const settings: TypeScriptSettings = {};
 
-  if (isRecord(compilerOptions)) {
-    const { strict, target } = compilerOptions;
-    if (typeof strict === "boolean") {
-      settings.strict = strict;
+  if (tsconfig?.compilerOptions) {
+    if (typeof tsconfig.compilerOptions.strict === "boolean") {
+      settings.strict = tsconfig.compilerOptions.strict;
     }
-    if (typeof target === "string" && target !== "") {
-      settings.target = target;
+    if (tsconfig.compilerOptions.target) {
+      settings.target = tsconfig.compilerOptions.target;
     }
   }
 
@@ -96,8 +123,8 @@ export function detectESLint(cwd: string): ESLintDetection {
   // Check package.json eslintConfig key
   const packageJsonPath = joinPath(cwd, "package.json");
   if (fileExists(packageJsonPath)) {
-    const packageJson = readJsonFile(packageJsonPath);
-    if (isRecord(packageJson) && packageJson["eslintConfig"]) {
+    const packageJson = readJsonFile<PackageJson>(packageJsonPath);
+    if (packageJson?.eslintConfig) {
       return {
         detected: true,
         configPath: "package.json",
@@ -125,8 +152,8 @@ export function detectPrettier(cwd: string): PrettierDetection {
   // Check package.json prettier key
   const packageJsonPath = joinPath(cwd, "package.json");
   if (fileExists(packageJsonPath)) {
-    const packageJson = readJsonFile(packageJsonPath);
-    if (isRecord(packageJson) && packageJson["prettier"]) {
+    const packageJson = readJsonFile<PackageJson>(packageJsonPath);
+    if (packageJson?.prettier) {
       return {
         detected: true,
         configPath: "package.json",

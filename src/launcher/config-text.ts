@@ -6,7 +6,6 @@
 
 import { isDeepStrictEqual } from "node:util";
 import { DEFAULT_FIELD, isMisspelledDefaultKey, isMisspelledPinKey, PIN_FIELD } from "./pin";
-import { isRecord } from "../utils/record";
 
 interface Member {
   key: string;
@@ -118,10 +117,11 @@ export interface PinEdit {
  */
 export function setPinInConfigText(text: string, version: string): PinEdit {
   const parsed: unknown = JSON.parse(text);
-  if (!isRecord(parsed)) {
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error("the config is not a JSON object");
   }
-  const config = parsed;
+  // SAFETY: checked above: a non-null object that is not an array.
+  const config = parsed as Record<string, unknown>;
   const replacedKey = PIN_FIELD in config ? null : (Object.keys(config).find(isMisspelledPinKey) ?? null);
   const previous = config[PIN_FIELD] ?? (replacedKey ? config[replacedKey] : undefined);
 
@@ -196,10 +196,11 @@ export interface DefaultEdit {
  */
 export function setDefaultInConfigText(text: string | null, version: string | null): DefaultEdit {
   const parsed: unknown = text === null ? {} : JSON.parse(text);
-  if (!isRecord(parsed)) {
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error("the file is not a JSON object");
   }
-  const entries = Object.entries(parsed);
+  // SAFETY: checked above: a non-null object that is not an array.
+  const entries = Object.entries(parsed as Record<string, unknown>);
   const field = entries.find(([key]) => key === DEFAULT_FIELD);
   const misspelled = entries.filter(([key]) => isMisspelledDefaultKey(key));
   const previous = field ? field[1] : misspelled[0]?.[1];

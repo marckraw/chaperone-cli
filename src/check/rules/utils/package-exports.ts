@@ -94,10 +94,12 @@ export function readPackageExportNames(
         if (ts.isExportDeclaration(statement) && statement.moduleSpecifier) {
           const module = project.checker.getSymbolAtLocation(statement.moduleSpecifier);
           if (!module) {
-            // Whatever node it is (a string, `./x`, even 123), its text if it has one.
-            const node = statement.moduleSpecifier;
-            const specifier = "text" in node && typeof node.text === "string" ? node.text : null;
-            if (specifier !== null && !specifier.startsWith(".") && !specifier.startsWith("/") && !specifier.startsWith("#")) {
+            // SAFETY: compatibility: kept as in 1.x; the input is not validated here. The specifier
+            // node is read for its `text`, which a string, a template literal without substitutions
+            // and a number all have; another node gives undefined, which makes the next line throw,
+            // as in 1.x.
+            const specifier = (statement.moduleSpecifier as import("typescript").StringLiteral).text;
+            if (!specifier.startsWith(".") && !specifier.startsWith("/") && !specifier.startsWith("#")) {
               const peer = specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/");
               warnings.push({
                 ...nodeLocation(statement.moduleSpecifier),

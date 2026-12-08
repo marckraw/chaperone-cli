@@ -101,5 +101,7 @@ export async function runDuplicateCodeRule(rule: DuplicateCodeRule, options: Rul
  * Check if a rule is a DuplicateCodeRule
  */
 export function isDuplicateCodeRule(rule: unknown): rule is DuplicateCodeRule {
-  return typeof rule === "object" && rule !== null && "type" in rule && rule.type === "duplicate-code";
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
+  return typeof rule === "object" && rule !== null && (rule as DuplicateCodeRule).type === "duplicate-code";
 }

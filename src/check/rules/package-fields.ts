@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseJson, type JsonValue } from "../../utils/jsonc";
 import type { CheckResult, PackageFieldsRule } from "../types";
 import type { RuleResult, RuleRunnerOptions } from "./types";
 
@@ -27,10 +26,10 @@ export async function runPackageFieldsRule(
     return { ruleId: rule.id, results };
   }
 
-  let packageJson: JsonValue;
+  let packageJson: Record<string, unknown>;
   try {
     const content = readFileSync(packagePath, "utf-8");
-    packageJson = parseJson(content);
+    packageJson = JSON.parse(content);
   } catch (err) {
     results.push({
       file: "package.json",
@@ -145,10 +144,8 @@ export async function runPackageFieldsRule(
 /**
  * Get nested field from object using dot notation (e.g., "scripts.build")
  */
-// Any property a path names, own or inherited (an array's `length` too), so not always JSON: the
-// callers only compare it with undefined, stringify it or test it against a pattern.
-// oxlint-disable-next-line quality/no-unknown-returns
-function getNestedField(obj: JsonValue, path: string): unknown {
+// oxlint-disable-next-line quality/no-unknown-returns -- returns any property a path names, own or inherited; the callers compare it with undefined, stringify it or test it against a pattern
+function getNestedField(obj: Record<string, unknown>, path: string): unknown {
   const parts = path.split(".");
   let current: unknown = obj;
 
@@ -156,8 +153,8 @@ function getNestedField(obj: JsonValue, path: string): unknown {
     if (current === null || typeof current !== "object") {
       return undefined;
     }
-    // SAFETY: `current` is a non-null object, and reading any key of one is defined: the own or
-    // inherited value, or undefined.
+    // SAFETY: `current` is a non-null object (checked above), and reading any key of one is
+    // defined: the own or inherited value, or undefined.
     current = (current as Record<string, unknown>)[part];
   }
 
@@ -168,9 +165,11 @@ function getNestedField(obj: JsonValue, path: string): unknown {
  * Check if a rule is a PackageFieldsRule
  */
 export function isPackageFieldsRule(rule: unknown): rule is PackageFieldsRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return (
     typeof rule === "object" &&
     rule !== null &&
-    "type" in rule && rule.type === "package-fields"
+    (rule as PackageFieldsRule).type === "package-fields"
   );
 }

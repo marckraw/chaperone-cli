@@ -1,14 +1,13 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ConfigError, loadConfigWithDiagnostics } from "../check/config-loader";
-import { formatDiagnostic, isDisabledRule, validateRule, type DisabledRule } from "../check/config-schema";
+import { formatDiagnostic, validateRule } from "../check/config-schema";
 import { detectAIInstructionFiles } from "../check/rules/ai-instructions";
 import { DEFAULT_CONFIG, type ChaperoneConfig, type CustomRule } from "../check/types";
-import { countAIRules, mergeRulesIntoRawConfig, type RawConfig } from "./config-merger";
+import { countAIRules, mergeRulesIntoRawConfig, type RawConfig, type SkippedRule } from "./config-merger";
 import { extractRulesFromInstructions } from "./llm-client";
 import type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./types";
 import { EXIT, parseArgs, UsageError } from "../utils/args";
-import { isRecord } from "../utils/record";
 
 const CONFIG_FILENAME = ".chaperone.json";
 
@@ -29,20 +28,12 @@ function readRawConfig(configFile: string, label: string): RawConfig {
       },
     ]);
   }
-  if (!isRecord(parsed)) {
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new ConfigError([{ level: "error", source: label, message: "config must be a JSON object" }]);
   }
-  return parsed;
-}
-
-/**
- * A disabled entry in the list of extracted rules, where analyze has always put it.
- */
-function listedAsRule(entry: DisabledRule): CustomRule {
-  // SAFETY: a disabled entry has its `id`, the one field analyze reads (to merge it), and once
-  // written the loader handles it as disabled. AnalyzeResult lists it among its CustomRules, as
-  // before; only an injected extractor can return one (the built-in one's schema has no `disabled`).
-  return entry as CustomRule;
+  // SAFETY: checked above: a non-null object that is not an array, which is what RawConfig
+  // (Record<string, unknown>) describes.
+  return parsed as RawConfig;
 }
 
 /**
@@ -56,12 +47,14 @@ function validateExtracted(rules: unknown[]): { valid: CustomRule[]; invalid: Sk
     const { diagnostics, rule: normalized } = validateRule(rule, "extracted rules", ["rules", index]);
     const errors = diagnostics.filter((diagnostic) => diagnostic.level === "error");
     if (normalized && errors.length === 0) {
-      valid.push(isDisabledRule(normalized) ? listedAsRule(normalized) : normalized);
+      valid.push(normalized);
       return;
     }
-    const raw: { id?: unknown; originalText?: unknown } = typeof rule === "object" && rule !== null ? rule : {};
+    // SAFETY: compatibility: kept as in 1.x; the input is not validated here. Both fields are read
+    // as unknown and checked or stringified before use; `?.` covers null and undefined.
+    const raw = rule as { id?: unknown; originalText?: unknown };
     invalid.push({
-      text: typeof raw.originalText === "string" ? raw.originalText : String(raw.id ?? `rule #${index}`),
+      text: typeof raw?.originalText === "string" ? raw.originalText : String(raw?.id ?? `rule #${index}`),
       reason: `Invalid rule: ${errors.map((diagnostic) => formatDiagnostic(diagnostic)).join("; ")}`,
     });
   });
@@ -135,11 +128,12 @@ export async function analyze(options: AnalyzeOptions): Promise<AnalyzeResult> {
   log(`Extracted ${valid.length} valid rules`);
 
   // Merge into the user's own file; ids inherited from presets are not reused
-  const rawRules = raw?.["rules"];
-  const rawCustom = isRecord(rawRules) ? rawRules["custom"] : undefined;
+  // SAFETY: compatibility: kept as in 1.x; the input is not validated here. `raw` is the user's
+  // file, which loadConfigWithDiagnostics above has validated (it throws on any error), so
+  // `rules.custom` is an array or absent; each `id` is checked to be a string below.
   const ownIds = new Set(
-    (Array.isArray(rawCustom) ? rawCustom : [])
-      .map((rule) => (isRecord(rule) ? rule["id"] : undefined))
+    ((raw?.["rules"] as { custom?: unknown } | undefined)?.custom as Array<{ id?: unknown }> | undefined ?? [])
+      .map((rule) => rule?.id)
       .filter((id): id is string => typeof id === "string")
   );
   const inheritedIds = new Set(

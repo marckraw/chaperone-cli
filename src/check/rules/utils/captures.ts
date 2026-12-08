@@ -5,7 +5,6 @@
  */
 
 import type { CaseTransform } from "../../types";
-import { isRecord } from "../../../utils/record";
 
 export const CASE_TRANSFORMS = ["pascal", "camel", "kebab", "snake"] as const satisfies readonly CaseTransform[];
 
@@ -64,14 +63,24 @@ export function replaceWithTransforms(
   replacement: string,
   transforms: GroupTransforms
 ): string {
-  // The callback gets (match, ...groups, offset, input), plus the named groups when the regex has any.
-  return value.replace(regex, (matched: string, ...rest: unknown[]) => {
-    const last = rest[rest.length - 1];
-    const named = isRecord(last) ? last : undefined;
-    const tail = named ? 3 : 2;
-    const position = rest[rest.length - tail];
-    const offset = typeof position === "number" ? position : 0;
-    const groups = rest.slice(0, rest.length - tail).map((group) => (typeof group === "string" ? group : undefined));
+  return value.replace(regex, (...args: unknown[]) => {
+    const hasGroups = typeof args[args.length - 1] === "object" && args[args.length - 1] !== undefined;
+    // SAFETY: String.prototype.replace calls this with (match, ...groups, offset, input), plus the
+    // named-groups object when the regex has named groups: `hasGroups` says the last argument is
+    // that object, whose values are strings or undefined.
+    const named = (hasGroups ? args[args.length - 1] : undefined) as Record<string, string | undefined> | undefined;
+    const tail = hasGroups ? 3 : 2;
+    // SAFETY: String.prototype.replace calls this with (match, ...groups, offset, input), plus the
+    // named-groups object when the regex has named groups: the first argument is the matched text.
+    const matched = args[0] as string;
+    // SAFETY: String.prototype.replace calls this with (match, ...groups, offset, input), plus the
+    // named-groups object when the regex has named groups: `tail` from the end is the offset, a
+    // number.
+    const offset = args[args.length - tail] as number;
+    // SAFETY: String.prototype.replace calls this with (match, ...groups, offset, input), plus the
+    // named-groups object when the regex has named groups: between the match and the offset are the
+    // groups, each a string or undefined.
+    const groups = args.slice(1, args.length - tail) as Array<string | undefined>;
 
     const numbered = (index: number): string => {
       const captured = groups[index - 1] ?? "";
@@ -86,8 +95,7 @@ export function replaceWithTransforms(
       if (symbol === "'") return value.slice(offset + matched.length);
       if (name !== undefined) {
         if (!named) return token;
-        const group = named[name];
-        const captured = typeof group === "string" ? group : "";
+        const captured = named[name] ?? "";
         const transform = transformFor(transforms, name);
         return transform ? transformCase(captured, transform) : captured;
       }

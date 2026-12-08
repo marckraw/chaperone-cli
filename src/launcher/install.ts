@@ -49,7 +49,9 @@ export function isPartialFile(name: string): boolean {
 
 function describe(error: unknown): string {
   if (error instanceof Error) {
-    const { cause } = error;
+    // SAFETY: `error` is an Error (checked above); `cause` is read as unknown and checked with
+    // instanceof below.
+    const cause = (error as { cause?: unknown }).cause;
     return cause instanceof Error && cause.message !== error.message ? `${error.message} (${cause.message})` : error.message;
   }
   return String(error);

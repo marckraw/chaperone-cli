@@ -225,9 +225,11 @@ export function matchesLocationPattern(filePath: string, locationPattern: string
  * Check if a rule is a ComponentLocationRule
  */
 export function isComponentLocationRule(rule: unknown): rule is ComponentLocationRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return (
     typeof rule === "object" &&
     rule !== null &&
-    "type" in rule && rule.type === "component-location"
+    (rule as ComponentLocationRule).type === "component-location"
   );
 }

@@ -16,9 +16,10 @@ describe("detectTypeScript", () => {
     });
   });
 
-  test("ignores settings of the wrong type", () => {
+  test("takes strict only when it is a boolean, and target as written, as 1.x did", () => {
     const cwd = makeProject({ "tsconfig.json": '{ "compilerOptions": { "strict": "yes", "target": 5 } }' });
-    expect(detectTypeScript(cwd)).toEqual({ detected: true, configPath: "tsconfig.json", settings: undefined });
+    const detection: unknown = detectTypeScript(cwd);
+    expect(detection).toEqual({ detected: true, configPath: "tsconfig.json", settings: { target: 5 } });
   });
 });
 

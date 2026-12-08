@@ -66,7 +66,9 @@ export async function runUniqueCaptureRule(
 }
 
 export function isUniqueCaptureRule(rule: unknown): rule is UniqueCaptureRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return (
-    typeof rule === "object" && rule !== null && "type" in rule && rule.type === "unique-capture"
+    typeof rule === "object" && rule !== null && (rule as UniqueCaptureRule).type === "unique-capture"
   );
 }

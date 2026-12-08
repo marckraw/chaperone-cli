@@ -108,9 +108,11 @@ export async function runImportBoundaryRule(
 export function isImportBoundaryRule(
   rule: unknown
 ): rule is ImportBoundaryRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return (
     typeof rule === "object" &&
     rule !== null &&
-    "type" in rule && rule.type === "import-boundary"
+    (rule as ImportBoundaryRule).type === "import-boundary"
   );
 }

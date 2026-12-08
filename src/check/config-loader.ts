@@ -2,15 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { PIN_FIELD } from "../launcher/pin";
 import { getBuiltInPreset, listBuiltInPresets } from "../presets";
-import { parseJson, type JsonValue } from "../utils/jsonc";
-import { isRecord } from "../utils/record";
 import {
   formatDiagnostic,
   formatPath,
-  isDisabledRule,
   validateConfigShape,
   validateRule,
-  type DisabledRule,
 } from "./config-schema";
 import {
   DEFAULT_CONFIG,
@@ -65,7 +61,7 @@ export interface LoadedConfig {
 interface ConfigSource {
   label: string;
   config: Partial<ChaperoneConfig>;
-  rules: Array<CustomRule | DisabledRule>;
+  rules: CustomRule[];
 }
 
 interface LoadState {
@@ -85,7 +81,8 @@ function displayPath(cwd: string, absolutePath: string): string {
     : absolutePath;
 }
 
-function parseJsonFile(absolutePath: string, label: string, state: LoadState): JsonValue | undefined {
+// oxlint-disable-next-line quality/no-unknown-returns -- returns whatever the file holds; the callers validate it
+function parseJsonFile(absolutePath: string, label: string, state: LoadState): unknown {
   let text: string;
   try {
     text = readFileSync(absolutePath, "utf-8");
@@ -99,7 +96,7 @@ function parseJsonFile(absolutePath: string, label: string, state: LoadState): J
   }
 
   try {
-    return parseJson(text);
+    return JSON.parse(text);
   } catch (error) {
     state.diagnostics.push({
       level: "error",
@@ -138,9 +135,10 @@ function addSource(
     });
   }
 
-  // SAFETY: validateConfigShape above reports a field of the wrong shape as an error, and the
-  // loader throws on any error before sources are merged. Until then only `extends` and
-  // `rules.custom` are read, and both are checked again below.
+  // SAFETY: compatibility: kept as in 1.x; the input is not validated here. validateConfigShape
+  // above records a field of the wrong shape as an error, and the loader throws on any error before
+  // sources are merged. Until then only `extends` and `rules.custom` are read, and both are checked
+  // again below.
   const config = raw as Partial<ChaperoneConfig> & { extends?: string | string[] };
   const extendsList =
     typeof config.extends === "string"
@@ -155,7 +153,7 @@ function addSource(
     }
   });
 
-  const rules: Array<CustomRule | DisabledRule> = [];
+  const rules: CustomRule[] = [];
   const customRules = config.rules?.custom;
   if (Array.isArray(customRules)) {
     const seenInSource = new Set<string>();
@@ -164,7 +162,10 @@ function addSource(
       const validation = validateRule(entry, label, path);
       state.diagnostics.push(...validation.diagnostics);
 
-      const id = isRecord(entry) && typeof entry["id"] === "string" ? entry["id"] : null;
+      // SAFETY: reads `id` of an entry that may be anything (`?.` covers null and undefined); the
+      // second read happens only once the first found a string.
+      const id =
+        typeof (entry as { id?: unknown } | null)?.id === "string" ? (entry as { id: string }).id : null;
       const hasErrors = validation.diagnostics.some((diagnostic) => diagnostic.level === "error");
       if (id && hasErrors && state.knownIds.has(id)) {
         state.diagnostics.push({
@@ -280,14 +281,14 @@ function mergeToolConfig(base?: ToolConfig, override?: ToolConfig): ToolConfig |
 function mergeSources(sources: ConfigSource[]): {
   config: ChaperoneConfig;
   disabledRules: Array<{ id: string; source: string }>;
-  finalRules: Map<string, { rule: CustomRule | DisabledRule; source: string }>;
+  finalRules: Map<string, { rule: CustomRule; source: string }>;
 } {
   let config: ChaperoneConfig = {
     ...DEFAULT_CONFIG,
     rules: { ...DEFAULT_CONFIG.rules, custom: [] },
     exclude: [],
   };
-  const byId = new Map<string, { rule: CustomRule | DisabledRule; source: string }>();
+  const byId = new Map<string, { rule: CustomRule; source: string }>();
   const exclude: string[] = [];
 
   for (const source of sources) {
@@ -326,7 +327,7 @@ function mergeSources(sources: ConfigSource[]): {
   const disabledRules: Array<{ id: string; source: string }> = [];
   const custom: CustomRule[] = [];
   for (const [id, entry] of byId) {
-    if (isDisabledRule(entry.rule)) {
+    if (entry.rule.disabled) {
       disabledRules.push({ id, source: entry.source });
     } else {
       custom.push(entry.rule);
@@ -389,7 +390,9 @@ export function loadConfigWithDiagnostics(cwd: string, configPath?: string): Loa
       (source) =>
         source.label !== disabled.source && source.rules.some((rule) => rule.id === disabled.id)
     );
-    const isStub = !entry || typeof entry.rule.type !== "string";
+    // SAFETY: a disabled entry is typed as a CustomRule but may have only `id` and `disabled`
+    // (validateRule accepts it so), so its `type` is read as unknown.
+    const isStub = !entry || typeof (entry.rule as { type?: unknown }).type !== "string";
     if (isStub && !definedElsewhere) {
       state.diagnostics.push({
         level: "warning",

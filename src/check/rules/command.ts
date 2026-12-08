@@ -1,6 +1,5 @@
 import { isAbsolute, posix, relative, resolve } from "node:path";
 import { execCommand } from "../../utils/process";
-import { isRecord } from "../../utils/record";
 import type { CheckResult, CommandRule } from "../types";
 import type { RuleResult, RuleRunnerOptions } from "./types";
 import { findingMessage } from "./utils/findings";
@@ -44,8 +43,6 @@ export interface CommandResultEntry {
   suggestion?: string;
 }
 
-const WHOLE_NUMBER = "a whole number of at least 1";
-
 const isPositiveInteger = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1;
 
@@ -77,40 +74,51 @@ export function parseCommandResults(
     const detail = error instanceof Error ? error.message : String(error);
     return { error: stdout.trim() ? `stdout is not JSON (${detail})` : "stdout is empty" };
   }
-  const list = isRecord(data) ? data["results"] : undefined;
+  // SAFETY: a non-null object (checked in the same expression); `results` is read as unknown and
+  // checked with Array.isArray below.
+  const list = typeof data === "object" && data !== null ? (data as { results?: unknown }).results : undefined;
   if (!Array.isArray(list)) {
     return { error: 'stdout must be a JSON object with a "results" array' };
   }
 
   const results: CommandResultEntry[] = [];
-  for (const [index, entry] of list.entries()) {
+  for (const [index, item] of list.entries()) {
     const where = `results[${index}]`;
-    if (!isRecord(entry)) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
       return { error: `${where} must be an object` };
     }
-    const { file: written, message, fingerprint, suggestion, line, column } = entry;
-    const needsText = (field: string) => ({ error: `${where} needs a nonempty string "${field}"` });
-    const mustBe = (field: string, value: unknown, kind: string) => ({
-      error: `${where} has "${field}" ${JSON.stringify(value)}; it must be ${kind}`,
-    });
-    if (typeof written !== "string" || written === "") return needsText("file");
-    if (typeof message !== "string" || message === "") return needsText("message");
-    if (fingerprint !== undefined && typeof fingerprint !== "string") return mustBe("fingerprint", fingerprint, "a string");
-    if (suggestion !== undefined && typeof suggestion !== "string") return mustBe("suggestion", suggestion, "a string");
-    if (line !== undefined && !isPositiveInteger(line)) return mustBe("line", line, WHOLE_NUMBER);
-    if (column !== undefined && !isPositiveInteger(column)) return mustBe("column", column, WHOLE_NUMBER);
-
-    const file = projectPath(written, projectRoot);
-    if (file === null || file === ".") {
-      return { error: `${where} has "file" ${JSON.stringify(written)}, which is not a file in the project` };
+    // SAFETY: checked above: a non-null object that is not an array.
+    const entry = item as Record<string, unknown>;
+    for (const field of ["file", "message"] as const) {
+      if (typeof entry[field] !== "string" || entry[field] === "") {
+        return { error: `${where} needs a nonempty string "${field}"` };
+      }
     }
+    for (const field of ["fingerprint", "suggestion"] as const) {
+      if (entry[field] !== undefined && typeof entry[field] !== "string") {
+        return { error: `${where} has "${field}" ${JSON.stringify(entry[field])}; it must be a string` };
+      }
+    }
+    for (const field of ["line", "column"] as const) {
+      if (entry[field] !== undefined && !isPositiveInteger(entry[field])) {
+        return { error: `${where} has "${field}" ${JSON.stringify(entry[field])}; it must be a whole number of at least 1` };
+      }
+    }
+    // SAFETY: the loop above returned unless `file` is a nonempty string.
+    const file = projectPath(entry["file"] as string, projectRoot);
+    if (file === null || file === ".") {
+      return { error: `${where} has "file" ${JSON.stringify(entry["file"])}, which is not a file in the project` };
+    }
+    // SAFETY: the loops above returned unless `message` is a nonempty string, `fingerprint` and
+    // `suggestion` are strings when present, and `line` and `column` are whole numbers of at least
+    // 1 when present.
     results.push({
       file,
-      message,
-      ...(fingerprint !== undefined && { fingerprint }),
-      ...(line !== undefined && { line }),
-      ...(column !== undefined && { column }),
-      ...(suggestion !== undefined && { suggestion }),
+      message: entry["message"] as string,
+      ...(entry["fingerprint"] !== undefined && { fingerprint: entry["fingerprint"] as string }),
+      ...(entry["line"] !== undefined && { line: entry["line"] as number }),
+      ...(entry["column"] !== undefined && { column: entry["column"] as number }),
+      ...(entry["suggestion"] !== undefined && { suggestion: entry["suggestion"] as string }),
     });
   }
   return { results };
@@ -286,5 +294,7 @@ export async function runCommandRule(
  * Check if a rule is a CommandRule.
  */
 export function isCommandRule(rule: unknown): rule is CommandRule {
-  return typeof rule === "object" && rule !== null && "type" in rule && rule.type === "command";
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
+  return typeof rule === "object" && rule !== null && (rule as CommandRule).type === "command";
 }

@@ -2,7 +2,6 @@ import { homedir } from "os";
 import { join } from "path";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
 import { VERSION } from "./version";
-import { isRecord } from "./utils/record";
 
 const CACHE_DIR = join(homedir(), ".chaperone");
 const CACHE_FILE = join(CACHE_DIR, "update-check.json");
@@ -105,11 +104,15 @@ export function formatUpdateNotice(
 export function readCache(): UpdateCache | null {
   try {
     const data = readFileSync(CACHE_FILE, "utf-8");
-    const parsed: unknown = JSON.parse(data);
-    if (!isRecord(parsed)) return null;
-    const { lastChecked, latestVersion, currentVersion } = parsed;
-    if (typeof lastChecked === "number" && typeof latestVersion === "string" && typeof currentVersion === "string") {
-      return { ...parsed, lastChecked, latestVersion, currentVersion };
+    const parsed = JSON.parse(data);
+    if (
+      typeof parsed.lastChecked === "number" &&
+      typeof parsed.latestVersion === "string" &&
+      typeof parsed.currentVersion === "string"
+    ) {
+      // SAFETY: checked just above: the three fields of UpdateCache have their types (any other
+      // field stays on it, as in 1.x).
+      return parsed as UpdateCache;
     }
     return null;
   } catch {
@@ -142,11 +145,13 @@ export async function fetchLatestVersion(): Promise<string | null> {
 
     if (!response.ok) return null;
 
-    const data: unknown = await response.json();
-    const tag = isRecord(data) ? data["tag_name"] : undefined;
-    if (typeof tag !== "string") return null;
+    // SAFETY: compatibility: kept as in 1.x; the input is not validated here. It is GitHub's
+    // release response; `tag_name` is checked to be a string below, and a null body throws, which
+    // the catch turns into null.
+    const data = (await response.json()) as { tag_name?: string };
+    if (typeof data.tag_name !== "string") return null;
 
-    return tag.replace(/^v/, "");
+    return data.tag_name.replace(/^v/, "");
   } catch {
     return null;
   }

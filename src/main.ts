@@ -253,8 +253,8 @@ async function runCheck(args: string[], launch: LaunchContext): Promise<number> 
     return EXIT.OK;
   }
 
-  // parseArgs has rejected a --format outside OUTPUT_FORMATS
-  const format: OutputFormat = OUTPUT_FORMATS.find((name) => name === parsedArgs.format) ?? "text";
+  // SAFETY: parseArgs has rejected a --format outside OUTPUT_FORMATS, the OutputFormats.
+  const format = (parsedArgs.format ?? "text") as OutputFormat;
   const interactive = Boolean(process.stdout.isTTY) && Boolean(process.stderr.isTTY);
   const showProgress = format === "text" && interactive && !parsedArgs.noProgress && !parsedArgs.quiet;
   const stderrColors = createPalette(shouldUseColor(process.stderr));

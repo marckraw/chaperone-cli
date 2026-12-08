@@ -81,4 +81,5 @@ async function main(): Promise<void> {
   console.log("Build complete!");
 }
 
-await main();
+// oxlint-disable-next-line typescript/no-floating-promises -- compatibility: kept as in 1.x: a rejection is an unhandled rejection, which ends the build with exit code 1
+main();

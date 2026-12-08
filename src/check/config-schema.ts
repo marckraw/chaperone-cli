@@ -40,8 +40,6 @@ export const RULE_TYPES = [
 
 export type RuleType = (typeof RULE_TYPES)[number];
 
-const isRuleType = (value: string): value is RuleType => RULE_TYPES.some((type) => type === value);
-
 /**
  * Rule types removed in chaperone 0.5.0 (commit 41a7eef), with migration advice.
  */
@@ -408,13 +406,6 @@ function unwrap(schema: z.ZodTypeAny): z.ZodTypeAny {
   }
 }
 
-// `instanceof` cannot recover a schema's type parameters, so it narrows to `ZodArray<any>` and the
-// like; every shape, element and value schema is a ZodTypeAny, which these guards say.
-const isObjectSchema = (schema: z.ZodTypeAny): schema is z.ZodObject<z.ZodRawShape> => schema instanceof z.ZodObject;
-const isArraySchema = (schema: z.ZodTypeAny): schema is z.ZodArray<z.ZodTypeAny> => schema instanceof z.ZodArray;
-const isRecordSchema = (schema: z.ZodTypeAny): schema is z.ZodRecord<z.ZodString, z.ZodTypeAny> =>
-  schema instanceof z.ZodRecord;
-
 interface UnknownKey {
   path: PathSegment[];
   key: string;
@@ -432,11 +423,13 @@ function collectUnknownKeys(
 ): void {
   const inner = unwrap(schema);
 
-  if (isObjectSchema(inner)) {
+  if (inner instanceof z.ZodObject) {
     if (!isPlainObject(value) || inner._def.unknownKeys === "passthrough") {
       return;
     }
-    const shape = inner.shape;
+    // SAFETY: a ZodObject's shape maps each key to its schema, a ZodTypeAny; `instanceof` above
+    // cannot carry the type parameter, so the shape is `any` here.
+    const shape = inner.shape as Record<string, z.ZodTypeAny>;
     const known = Object.keys(shape);
     for (const [key, child] of Object.entries(value)) {
       const childSchema = shape[key];
@@ -446,28 +439,28 @@ function collectUnknownKeys(
         collectUnknownKeys(childSchema, child, [...path, key], out);
       }
     }
-  } else if (isArraySchema(inner)) {
+  } else if (inner instanceof z.ZodArray) {
     if (Array.isArray(value)) {
+      // oxlint-disable-next-line typescript/no-unsafe-argument -- zod's `instanceof` narrowing gives ZodArray<any>; its element schema is a ZodTypeAny
       value.forEach((item, index) => collectUnknownKeys(inner.element, item, [...path, index], out));
     }
-  } else if (isRecordSchema(inner)) {
+  } else if (inner instanceof z.ZodRecord) {
     if (isPlainObject(value)) {
       for (const [key, child] of Object.entries(value)) {
+        // oxlint-disable-next-line typescript/no-unsafe-argument -- zod's `instanceof` narrowing gives ZodRecord<any>; its value schema is a ZodTypeAny
         collectUnknownKeys(inner.valueSchema, child, [...path, key], out);
       }
     }
   }
 }
 
-// The value at `path` in a config that failed validation: whatever was written there, which the
-// callers narrow. `unknown` is the honest return type for it.
-// oxlint-disable-next-line quality/no-unknown-returns
+// oxlint-disable-next-line quality/no-unknown-returns -- returns whatever an invalid config holds at the path; the callers narrow it
 function valueAt(root: unknown, path: readonly PathSegment[]): unknown {
   let current = root;
   for (const segment of path) {
     if (current === null || typeof current !== "object") return undefined;
-    // SAFETY: `current` is a non-null object, and reading any key of one is defined: the own or
-    // inherited value, or undefined.
+    // SAFETY: `current` is a non-null object (checked above), and reading any key of one is
+    // defined: the own or inherited value, or undefined.
     current = (current as Record<string | number, unknown>)[segment];
   }
   return current;
@@ -622,6 +615,7 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
       }
       regex(["captureFromPath", "pattern"]);
       regex(["assertions", "firstLine"]);
+      // SAFETY: the same field Array.isArray has just checked.
       const hasContract =
         [
           "requiredPatterns",
@@ -630,10 +624,7 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
           "templatedRequiredPatterns",
           "templatedRequiredAnyPatterns",
           "templatedForbiddenPatterns",
-        ].some((field) => {
-          const value = rule[field];
-          return Array.isArray(value) && value.length > 0;
-        }) ||
+        ].some((field) => Array.isArray(rule[field]) && (rule[field] as unknown[]).length > 0) ||
         isPlainObject(rule["assertions"]);
       if (!hasContract) {
         sink.error(
@@ -783,25 +774,10 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
   }
 }
 
-/**
- * A `"disabled": true` entry: it switches off the rule with its `id`. Only the `id` is required;
- * the entry is kept as written, any other field included.
- */
-export interface DisabledRule {
-  id: string;
-  disabled: true;
-  type?: unknown;
-}
-
 export interface RuleValidation {
   diagnostics: ConfigDiagnostic[];
-  /** The normalized rule, the disabled entry, or null when it has errors */
-  rule: CustomRule | DisabledRule | null;
-}
-
-/** Whether a validated entry is a `"disabled": true` entry rather than a rule to run. */
-export function isDisabledRule(rule: CustomRule | DisabledRule): rule is DisabledRule {
-  return rule.disabled === true;
+  /** The normalized rule, or null when it has errors */
+  rule: CustomRule | null;
 }
 
 /**
@@ -831,10 +807,16 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
 
   // A disabled entry only needs an id: it switches off a rule with the same id.
   if (raw["disabled"] === true) {
-    if (typeof type === "string" && !isRuleType(type)) {
+    // SAFETY: widening only: a readonly tuple of strings is a readonly string[], so `includes`
+    // takes any string.
+    if (typeof type === "string" && !(RULE_TYPES as readonly string[]).includes(type)) {
       add("warning", `disabled rule has unknown type "${type}"`, ["type"]);
     }
-    return { diagnostics, rule: isAcceptedDisabledEntry(raw, diagnostics) ? raw : null };
+    return {
+      diagnostics,
+      // oxlint-disable-next-line quality/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- compatibility: kept as in 1.x: a disabled entry needs only an `id`, so it is not a full CustomRule; the loader reads its `id` and `disabled` and drops it before any runner sees it
+      rule: diagnostics.some((d) => d.level === "error") ? null : (raw as unknown as CustomRule),
+    };
   }
 
   if (type === undefined) {
@@ -852,7 +834,9 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     return { diagnostics, rule: null };
   }
 
-  if (!isRuleType(type)) {
+  // SAFETY: widening only: a readonly tuple of strings is a readonly string[], so `includes` takes
+  // any string.
+  if (!(RULE_TYPES as readonly string[]).includes(type)) {
     add(
       "error",
       `unknown rule type "${type}"${didYouMean(type, RULE_TYPES)}. Valid types: ${RULE_TYPES.join(", ")}`,
@@ -861,7 +845,9 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     return { diagnostics, rule: null };
   }
 
-  const schema: z.AnyZodObject = RULE_SCHEMAS[type];
+  // SAFETY: the `includes` check above returned unless `type` is one of RULE_TYPES.
+  const ruleType = type as RuleType;
+  const schema: z.AnyZodObject = RULE_SCHEMAS[ruleType];
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
@@ -880,39 +866,17 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     );
   }
 
-  checkRuleSemantics(raw, type, {
+  checkRuleSemantics(raw, ruleType, {
     error: (message, subPath) => add("error", message, subPath),
     warning: (message, subPath) => add("warning", message, subPath),
   });
 
-  return { diagnostics, rule: isAcceptedRule(raw, diagnostics) ? normalizeRule(raw) : null };
-}
+  if (diagnostics.some((diagnostic) => diagnostic.level === "error")) {
+    return { diagnostics, rule: null };
+  }
 
-/**
- * Whether {@link validateRule} accepted a disabled entry: `"disabled": true`, a string `id`, and no
- * error among its diagnostics.
- */
-function isAcceptedDisabledEntry(
-  raw: Record<string, unknown>,
-  diagnostics: readonly ConfigDiagnostic[]
-): raw is Record<string, unknown> & DisabledRule {
-  return (
-    raw["disabled"] === true &&
-    typeof raw["id"] === "string" &&
-    !diagnostics.some((diagnostic) => diagnostic.level === "error")
-  );
-}
-
-/**
- * Whether {@link validateRule} accepted a rule (not a disabled entry): no error among its
- * diagnostics. An accepted rule passed the zod shape for its type and the checks after it, so it
- * is a CustomRule (with any unknown fields still on it, which runners ignore).
- */
-function isAcceptedRule(
-  raw: Record<string, unknown>,
-  diagnostics: readonly ConfigDiagnostic[]
-): raw is Record<string, unknown> & CustomRule {
-  return !diagnostics.some((diagnostic) => diagnostic.level === "error");
+  // oxlint-disable-next-line quality/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- the zod shape for this type and the checks above found no error, so the entry has a CustomRule's fields; unknown fields stay on it, as in 1.x
+  return { diagnostics, rule: normalizeRule(raw as unknown as CustomRule) };
 }
 
 /**

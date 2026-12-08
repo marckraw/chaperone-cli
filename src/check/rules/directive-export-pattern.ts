@@ -152,9 +152,11 @@ export async function runDirectiveExportPatternRule(
 export function isDirectiveExportPatternRule(
   rule: unknown
 ): rule is DirectiveExportPatternRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return (
     typeof rule === "object" &&
     rule !== null &&
-    "type" in rule && rule.type === "directive-export-pattern"
+    (rule as DirectiveExportPatternRule).type === "directive-export-pattern"
   );
 }

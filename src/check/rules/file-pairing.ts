@@ -113,9 +113,11 @@ export async function runFilePairingRule(
 }
 
 export function isFilePairingRule(rule: unknown): rule is FilePairingRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return (
     typeof rule === "object" &&
     rule !== null &&
-    "type" in rule && rule.type === "file-pairing"
+    (rule as FilePairingRule).type === "file-pairing"
   );
 }

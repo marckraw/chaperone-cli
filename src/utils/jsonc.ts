@@ -1,22 +1,10 @@
-/** A value JSON can hold. */
-export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-
-/**
- * Parse JSON text.
- *
- * @throws {SyntaxError} when the text is not valid JSON
- */
-export function parseJson(text: string): JsonValue {
-  // SAFETY: JSON.parse builds only JSON values (it is typed `any` because it takes a reviver).
-  return JSON.parse(text) as JsonValue;
-}
-
 /**
  * Parse JSON with comments and trailing commas (tsconfig.json style).
  *
  * @throws {SyntaxError} when the text is not valid JSONC
  */
-export function parseJsonc(text: string): JsonValue {
+// oxlint-disable-next-line quality/no-unknown-returns -- returns whatever the JSON text holds; the callers check it
+export function parseJsonc(text: string): unknown {
   let output = "";
   let index = 0;
   const length = text.length;
@@ -72,5 +60,5 @@ export function parseJsonc(text: string): JsonValue {
     cleaned += character;
   }
 
-  return parseJson(cleaned);
+  return JSON.parse(cleaned);
 }

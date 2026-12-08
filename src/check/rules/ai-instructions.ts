@@ -236,9 +236,11 @@ export function parseAIInstructions(files: AIInstructionFile[]): RegexRule[] {
  * Check if a rule was AI-generated (has source metadata)
  */
 export function isAIGeneratedRule(rule: unknown): boolean {
+  // SAFETY: reads `source` of the non-null object checked just before, to test its type; a missing
+  // `source` is undefined.
   return (
     typeof rule === "object" &&
     rule !== null &&
-    "source" in rule && typeof rule.source === "string"
+    typeof (rule as RegexRule).source === "string"
   );
 }

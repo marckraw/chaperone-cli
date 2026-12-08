@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { VALID_RULES } from "../testing/rule-fixtures";
-import { isDisabledRule, REMOVED_RULE_TYPES, RULE_TYPES, validateConfigShape, validateRule } from "./config-schema";
-import type { CustomRule } from "./types";
+import { REMOVED_RULE_TYPES, RULE_TYPES, validateConfigShape, validateRule } from "./config-schema";
 
 const PATH = ["rules", "custom", 0];
 
@@ -188,20 +187,6 @@ describe("validateRule", () => {
     const result = validateRule({ id: "preset/no-legacy-dirs", disabled: true }, ".chaperone.json", PATH);
     expect(result.diagnostics).toEqual([]);
     expect(result.rule).toMatchObject({ id: "preset/no-legacy-dirs", disabled: true });
-  });
-
-  test("a disabled entry has its own type, not a rule's", () => {
-    const disabled = validateRule({ id: "off", disabled: true, note: "kept" }, ".chaperone.json", PATH).rule;
-    const written: unknown = disabled;
-    expect(written).toEqual({ id: "off", disabled: true, note: "kept" });
-    expect(disabled !== null && isDisabledRule(disabled)).toBe(true);
-    // @ts-expect-error a disabled entry has none of a rule's required fields
-    const asRule: CustomRule | null = disabled;
-    expect(asRule === disabled).toBe(true);
-
-    const rule = validateRule(VALID_RULES.regex, ".chaperone.json", PATH).rule;
-    expect(rule !== null && isDisabledRule(rule)).toBe(false);
-    expect(validateRule({ id: "", disabled: true }, ".chaperone.json", PATH).rule).toBeNull();
   });
 
   test("a disabled entry is returned as written: the same object, its prototype included", () => {

@@ -39,9 +39,10 @@ export function isAIGeneratedRule(rule: unknown): boolean {
  * Get count of AI-generated rules in config
  */
 export function countAIRules(config: ChaperoneConfig | RawConfig): number {
-  const rules: unknown = config["rules"];
-  const custom = isPlainObject(rules) ? rules["custom"] : undefined;
-  return Array.isArray(custom) ? custom.filter(isAIGeneratedRule).length : 0;
+  // SAFETY: only `rules?.custom` is read, as unknown, and Array.isArray checks it below; `?.`
+  // covers a null or missing `rules`, and a value without `custom` gives undefined.
+  const rules = (config as { rules?: { custom?: unknown } }).rules?.custom;
+  return Array.isArray(rules) ? rules.filter(isAIGeneratedRule).length : 0;
 }
 
 /**

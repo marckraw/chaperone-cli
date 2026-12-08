@@ -73,11 +73,7 @@ interface RawTsconfig {
 function readTsconfig(absolutePath: string): RawTsconfig | null {
   try {
     const parsed = parseJsonc(readFileSync(absolutePath, "utf-8"));
-    if (typeof parsed !== "object" || parsed === null) return null;
-    // An array has none of the fields read below, like an empty object. loadTsconfig checks each
-    // field's type where it reads it, except the entries of `compilerOptions.paths`, which tsc
-    // itself requires to be arrays of strings.
-    return Array.isArray(parsed) ? {} : parsed;
+    return typeof parsed === "object" && parsed !== null ? parsed : null;
   } catch {
     return null;
   }

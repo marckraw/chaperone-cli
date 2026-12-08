@@ -82,9 +82,11 @@ export async function runReactComponentCountRule(
 export function isReactComponentCountRule(
   rule: unknown
 ): rule is ReactComponentCountRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return (
     typeof rule === "object"
     && rule !== null
-    && "type" in rule && rule.type === "react-component-count"
+    && (rule as ReactComponentCountRule).type === "react-component-count"
   );
 }

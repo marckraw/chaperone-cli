@@ -72,8 +72,6 @@ async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebu
   const typeLabel = rule.source ? `${rule.type}*` : rule.type;
   const excludeInfo = rule.exclude?.length ? ` (excluding: ${rule.exclude.join(", ")})` : "";
   const debug = (message: string) => onDebug?.(`  [${typeLabel}] ${rule.id}: ${message}${excludeInfo}`);
-  // Read before the type guards below narrow `rule` away, for the fallback at the end.
-  const { id, type } = rule;
 
   if (isReservedNamesRule(rule)) {
     debug(`checking names reserved by "${rule.package}" in "${rule.files}"`);
@@ -154,7 +152,9 @@ async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebu
   }
 
   // Unreachable for validated configs; never skip a rule silently.
-  return errorResult(id, `config/${id}`, `Unknown rule type "${String(type)}"`);
+  // oxlint-disable-next-line quality/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- compatibility: kept as in 1.x: reached only for a rule of a type no runner handles, which a validated config cannot have; `id` and `type` are read to report it
+  const unknownRule = rule as unknown as { id: string; type?: unknown };
+  return errorResult(unknownRule.id, `config/${unknownRule.id}`, `Unknown rule type "${String(unknownRule.type)}"`);
 }
 
 function errorResult(ruleId: string, ruleName: string, message: string): RuleResult {
@@ -179,8 +179,8 @@ export async function runAllRules(
   onDebug?.(`Found ${customRules.length} custom rule(s) in config`);
 
   for (const [position, rule] of customRules.entries()) {
-    // SAFETY: a programmatic caller may pass anything as a rule (validated just below), so the id
-    // is read as unknown, whatever CustomRule says.
+    // SAFETY: a programmatic caller may pass anything as a rule (validated just below), so `id` is
+    // read as unknown; `?.` covers undefined.
     const rawId = (rule as { id?: unknown } | undefined)?.id;
     const ruleId = typeof rawId === "string" ? rawId : `#${position}`;
 

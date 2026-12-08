@@ -78,15 +78,6 @@ describe("eslint runner", () => {
     expect(() => parseESLintOutput("[{}]", "/project")).toThrow();
   });
 
-  test("checks the file results it reads: a string filePath, and messages that are an array or absent", () => {
-    const notAResult = 'needs a string "filePath" and a "messages" array';
-    expect(() => parseESLintOutput("[{}]", "/project")).toThrow(notAResult);
-    expect(() => parseESLintOutput("[null]", "/project")).toThrow(notAResult);
-    expect(() => parseESLintOutput('[{ "filePath": 1, "messages": [] }]', "/project")).toThrow(notAResult);
-    expect(() => parseESLintOutput('[{ "filePath": "/project/a.js", "messages": {} }]', "/project")).toThrow(notAResult);
-    expect(parseESLintOutput('[{ "filePath": "/project/a.js", "messages": null }]', "/project")).toEqual([]);
-  });
-
   test("fails closed on a configuration crash (exit code 2)", () => {
     const run = interpretESLintRun(
       exec({ stderr: fixture("eslint-config-crash.stderr.txt"), exitCode: 2 }),

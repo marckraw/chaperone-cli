@@ -127,9 +127,11 @@ export async function runPublicApiRule(
 }
 
 export function isPublicApiRule(rule: unknown): rule is PublicApiRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return (
     typeof rule === "object" &&
     rule !== null &&
-    "type" in rule && rule.type === "public-api"
+    (rule as PublicApiRule).type === "public-api"
   );
 }
