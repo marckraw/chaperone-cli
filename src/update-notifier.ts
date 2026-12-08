@@ -109,7 +109,7 @@ export function readCache(): UpdateCache | null {
     if (!isRecord(parsed)) return null;
     const { lastChecked, latestVersion, currentVersion } = parsed;
     if (typeof lastChecked === "number" && typeof latestVersion === "string" && typeof currentVersion === "string") {
-      return { lastChecked, latestVersion, currentVersion };
+      return { ...parsed, lastChecked, latestVersion, currentVersion };
     }
     return null;
   } catch {

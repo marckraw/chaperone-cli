@@ -145,15 +145,20 @@ export async function runPackageFieldsRule(
 /**
  * Get nested field from object using dot notation (e.g., "scripts.build")
  */
-function getNestedField(obj: JsonValue, path: string): JsonValue | undefined {
+// Any property a path names, own or inherited (an array's `length` too), so not always JSON: the
+// callers only compare it with undefined, stringify it or test it against a pattern.
+// oxlint-disable-next-line quality/no-unknown-returns
+function getNestedField(obj: JsonValue, path: string): unknown {
   const parts = path.split(".");
-  let current: JsonValue | undefined = obj;
+  let current: unknown = obj;
 
   for (const part of parts) {
     if (current === null || typeof current !== "object") {
       return undefined;
     }
-    current = Array.isArray(current) ? current[Number(part)] : current[part];
+    // SAFETY: `current` is a non-null object, and reading any key of one is defined: the own or
+    // inherited value, or undefined.
+    current = (current as Record<string, unknown>)[part];
   }
 
   return current;

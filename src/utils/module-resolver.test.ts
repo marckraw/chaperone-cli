@@ -68,6 +68,18 @@ describe("createModuleResolver", () => {
     expect(resolver.resolve("@/missing", "src/app/main.ts")).toBeNull();
   });
 
+  test("a nearest tsconfig.json that is an array is a config without paths, not a missing one", () => {
+    const root = makeProject({
+      "tsconfig.json": '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }',
+      "src/app/tsconfig.json": "[]",
+      "src/app/main.ts": "",
+      "src/features/auth/index.ts": "",
+    });
+    const resolver = createModuleResolver({ root });
+
+    expect(resolver.resolve("@/features/auth", "src/app/main.ts")).toBeNull();
+  });
+
   test("follows extends, and resolves paths relative to the config that declares them", () => {
     const root = makeProject({
       "tsconfig.json": `{ "extends": "./apps/web/tsconfig.json", "include": ["apps/web/src"] }`,

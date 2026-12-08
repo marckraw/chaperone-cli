@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { existsCaseExact } from "./fs";
+import { join } from "node:path";
+import { existsCaseExact, readJsonFile } from "./fs";
 
 afterEach(cleanupProjects);
 
@@ -19,5 +20,23 @@ describe("existsCaseExact", () => {
     const readDirectory = (directory: string) => listing[directory] ?? [];
     expect(existsCaseExact("/p", "src/Fancard/a.ts", readDirectory)).toBe(true);
     expect(existsCaseExact("/p", "src/FanCard/a.ts", readDirectory)).toBe(false);
+  });
+});
+
+describe("readJsonFile", () => {
+  test("parses strict JSON, and gives null for a missing or invalid file", () => {
+    const cwd = makeProject({ "a.json": '{ "name": "x" }', "comments.json": '{ /* no */ "name": "x" }' });
+    expect(readJsonFile(join(cwd, "a.json"))).toEqual({ name: "x" });
+    expect(readJsonFile(join(cwd, "comments.json"))).toBeNull();
+    expect(readJsonFile(join(cwd, "missing.json"))).toBeNull();
+  });
+
+  test("returns JSON of any shape, so a caller checks it before use (tsc enforces this)", () => {
+    const cwd = makeProject({ "a.json": "[1, 2]" });
+    const value = readJsonFile(join(cwd, "a.json"));
+    // @ts-expect-error the file's content is not known to be a string
+    const name: string | null = value;
+    expect(Array.isArray(name)).toBe(true);
+    expect(value).toEqual([1, 2]);
   });
 });

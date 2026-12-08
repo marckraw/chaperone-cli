@@ -122,6 +122,7 @@ describe("reserved-names", () => {
   test.each([
     'export * from "@missing/peer/components";',
     'export { MissingButton } from "@missing/peer/components";',
+    "export * from `@missing/peer/components`;",
   ])("warns about a missing peer and continues checking available exports", async (missing) => {
     const result = await run({
       "node_modules/@ef-global/backpack/index.d.ts": 'export * from "./public";',
@@ -149,6 +150,20 @@ describe("reserved-names", () => {
     expect(result.results[0]?.message).toContain("No exported names could be read");
     expect(result.results[0]?.message).toContain("@missing/peer");
   });
+
+  test.each(['export * from "./missing";', "export * from `./missing`;"])(
+    "an unresolved relative re-export is a rule error: %s",
+    async (missing) => {
+      const result = await run({
+        "node_modules/@ef-global/backpack/package.json": '{"exports":{".":{"types":"./index.d.ts"}}}',
+        "node_modules/@ef-global/backpack/index.d.ts": missing,
+        "src/components/Card.ts": "export const Card = 1;",
+      });
+      expect(result.results).toHaveLength(1);
+      expect(result.results[0]).toMatchObject({ severity: "error", ruleError: true });
+      expect(result.results[0]?.message).toContain("Cannot resolve exported module");
+    }
+  );
 
   test("file, folder and exported identifiers can be selected independently", async () => {
     const files = { "src/components/Button/Other.ts": "\nexport const Card = 1;" };

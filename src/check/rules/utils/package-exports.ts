@@ -93,9 +93,10 @@ export function readPackageExportNames(
       for (const statement of source.statements) {
         if (ts.isExportDeclaration(statement) && statement.moduleSpecifier) {
           const module = project.checker.getSymbolAtLocation(statement.moduleSpecifier);
-          if (!module && ts.isStringLiteral(statement.moduleSpecifier)) {
-            const specifier = statement.moduleSpecifier.text;
-            if (!specifier.startsWith(".") && !specifier.startsWith("/") && !specifier.startsWith("#")) {
+          if (!module) {
+            // A string, or a template literal without substitutions (`./x`): both have their text.
+            const specifier = ts.isStringLiteralLike(statement.moduleSpecifier) ? statement.moduleSpecifier.text : null;
+            if (specifier !== null && !specifier.startsWith(".") && !specifier.startsWith("/") && !specifier.startsWith("#")) {
               const peer = specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/");
               warnings.push({
                 ...nodeLocation(statement.moduleSpecifier),

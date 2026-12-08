@@ -307,7 +307,7 @@ function editDefault(file: MachineConfigFile, text: string | null, version: stri
   try {
     return setDefaultInConfigText(text, version);
   } catch (error) {
-    const problem = error instanceof SyntaxError ? `is not valid JSON (${error.message})` : `cannot be edited: ${error instanceof Error ? error.message : String(error)}`;
+    const problem = error instanceof SyntaxError ? `is not valid JSON (${error.message})` : `cannot be edited: ${String(typeof error === "object" && error !== null && "message" in error ? error.message : undefined)}`;
     console.error(`Error: cannot ${action}: ${file.label} ${problem}. Fix or remove it, and run again.`);
     return EXIT.ERROR;
   }

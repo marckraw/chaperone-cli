@@ -7,8 +7,10 @@ import { isRecord } from "../utils/record";
 import {
   formatDiagnostic,
   formatPath,
+  isDisabledRule,
   validateConfigShape,
   validateRule,
+  type DisabledRule,
 } from "./config-schema";
 import {
   DEFAULT_CONFIG,
@@ -63,7 +65,7 @@ export interface LoadedConfig {
 interface ConfigSource {
   label: string;
   config: Partial<ChaperoneConfig>;
-  rules: CustomRule[];
+  rules: Array<CustomRule | DisabledRule>;
 }
 
 interface LoadState {
@@ -153,7 +155,7 @@ function addSource(
     }
   });
 
-  const rules: CustomRule[] = [];
+  const rules: Array<CustomRule | DisabledRule> = [];
   const customRules = config.rules?.custom;
   if (Array.isArray(customRules)) {
     const seenInSource = new Set<string>();
@@ -278,14 +280,14 @@ function mergeToolConfig(base?: ToolConfig, override?: ToolConfig): ToolConfig |
 function mergeSources(sources: ConfigSource[]): {
   config: ChaperoneConfig;
   disabledRules: Array<{ id: string; source: string }>;
-  finalRules: Map<string, { rule: CustomRule; source: string }>;
+  finalRules: Map<string, { rule: CustomRule | DisabledRule; source: string }>;
 } {
   let config: ChaperoneConfig = {
     ...DEFAULT_CONFIG,
     rules: { ...DEFAULT_CONFIG.rules, custom: [] },
     exclude: [],
   };
-  const byId = new Map<string, { rule: CustomRule; source: string }>();
+  const byId = new Map<string, { rule: CustomRule | DisabledRule; source: string }>();
   const exclude: string[] = [];
 
   for (const source of sources) {
@@ -324,7 +326,7 @@ function mergeSources(sources: ConfigSource[]): {
   const disabledRules: Array<{ id: string; source: string }> = [];
   const custom: CustomRule[] = [];
   for (const [id, entry] of byId) {
-    if (entry.rule.disabled) {
+    if (isDisabledRule(entry.rule)) {
       disabledRules.push({ id, source: entry.source });
     } else {
       custom.push(entry.rule);
@@ -387,9 +389,7 @@ export function loadConfigWithDiagnostics(cwd: string, configPath?: string): Loa
       (source) =>
         source.label !== disabled.source && source.rules.some((rule) => rule.id === disabled.id)
     );
-    // SAFETY: a disabled entry is accepted with only an `id` (see isAcceptedRule in
-    // config-schema.ts), so its `type` may be missing whatever CustomRule says.
-    const isStub = !entry || typeof (entry.rule as { type?: unknown }).type !== "string";
+    const isStub = !entry || typeof entry.rule.type !== "string";
     if (isStub && !definedElsewhere) {
       state.diagnostics.push({
         level: "warning",

@@ -47,8 +47,28 @@ export function toChaperoneResults(report: unknown): ChaperoneResult[] | null {
   return results;
 }
 
+/**
+ * What a finished oxlint run means: its results, or why it could not lint. Pure. oxlint exits 0
+ * with no errors and 1 with errors; anything else, or a 1 with nothing reported, means it could
+ * not lint (it prints a crash of its type-aware backend, for one, and exits 1).
+ */
+export function interpretOxlintRun(status: number | null, stdout: string): { results: ChaperoneResult[] } | { error: string } {
+  if (status !== 0 && status !== 1) return { error: `oxlint exited with ${status ?? "a signal"}` };
+  let report: unknown;
+  try {
+    report = JSON.parse(stdout);
+  } catch {
+    return { error: `oxlint printed no JSON report:\n${stdout}` };
+  }
+  const results = toChaperoneResults(report);
+  if (results === null) return { error: `oxlint's report has an unexpected shape:\n${stdout}` };
+  if (status === 1 && results.length === 0) return { error: "oxlint exited with 1 but reported no findings" };
+  return { results };
+}
+
 function main(): number {
-  const oxlint = join(import.meta.dirname, "..", "..", "node_modules", ".bin", "oxlint");
+  // The project's own oxlint: Chaperone runs the command at the project root.
+  const oxlint = join(process.cwd(), "node_modules", ".bin", "oxlint");
   const run = spawnSync(oxlint, ["--format=json", ...process.argv.slice(2)], {
     encoding: "utf-8",
     maxBuffer: 256 * 1024 * 1024,
@@ -58,24 +78,12 @@ function main(): number {
     console.error(`cannot run oxlint (${oxlint}): ${run.error.message}`);
     return 2;
   }
-  // oxlint exits 1 when it reports findings; anything else means it could not lint.
-  if (run.status !== 0 && run.status !== 1) {
-    console.error(`oxlint exited with ${run.status ?? run.signal}`);
+  const outcome = interpretOxlintRun(run.status, run.stdout);
+  if ("error" in outcome) {
+    console.error(outcome.error);
     return 2;
   }
-  let report: unknown;
-  try {
-    report = JSON.parse(run.stdout);
-  } catch {
-    console.error(`oxlint printed no JSON report:\n${run.stdout}`);
-    return 2;
-  }
-  const results = toChaperoneResults(report);
-  if (results === null) {
-    console.error(`oxlint's report has an unexpected shape:\n${run.stdout}`);
-    return 2;
-  }
-  console.log(JSON.stringify({ results }));
+  console.log(JSON.stringify({ results: outcome.results }));
   return 0;
 }
 

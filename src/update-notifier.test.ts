@@ -1,4 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { cleanupProjects, makeProject } from "./testing/fixtures";
+import { parseJson, type JsonValue } from "./utils/jsonc";
 import {
   compareSemver,
   evaluateCache,
@@ -154,5 +157,32 @@ describe("formatUpdateNotice", () => {
     const plain = formatUpdateNotice("1.0.0", "2.0.0").replace(/\x1b\[[0-9;]*m/g, "");
     const widths = new Set(plain.split("\n").filter(Boolean).map((line) => line.length));
     expect(widths.size).toBe(1);
+  });
+});
+
+describe("readCache", () => {
+  /** readCache in a process whose home holds `content` as the cache file. */
+  const readCacheWith = (content: string): JsonValue => {
+    const home = makeProject({ ".chaperone/update-check.json": content });
+    const program = `const { readCache } = await import(${JSON.stringify(join(import.meta.dir, "update-notifier.ts"))});
+console.log(JSON.stringify(readCache()));`;
+    const run = Bun.spawnSync([process.execPath, "-e", program], {
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    return parseJson(run.stdout.toString());
+  };
+
+  afterEach(cleanupProjects);
+
+  test("returns the cache as written, other fields included", () => {
+    const cache = { lastChecked: 1, latestVersion: "2.0.0", currentVersion: "1.0.0", note: "kept" };
+    expect(readCacheWith(JSON.stringify(cache))).toEqual(cache);
+  });
+
+  test("returns null for a cache of the wrong shape", () => {
+    expect(readCacheWith('{ "lastChecked": "yesterday" }')).toBeNull();
+    expect(readCacheWith("null")).toBeNull();
   });
 });

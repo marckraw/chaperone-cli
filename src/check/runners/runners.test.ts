@@ -67,6 +67,16 @@ describe("eslint runner", () => {
     );
   });
 
+  test("an array of something other than ESLint's file results stops the check with the reason", () => {
+    expect(() => parseESLintOutput("[{}]", "/project")).toThrow('entry 0 has no "filePath"');
+    expect(() => parseESLintOutput("[null]", "/project")).toThrow('entry 0 has no "filePath"');
+    expect(() => parseESLintOutput('[{ "filePath": "/project/a.js", "messages": [null] }]', "/project")).toThrow(
+      "entry 0 has a message that is not an object"
+    );
+    expect(parseESLintOutput('[{ "filePath": "/project/a.js" }]', "/project")).toEqual([]);
+    expect(parseESLintOutput("{}", "/project")).toBeNull();
+  });
+
   test("fails closed on a configuration crash (exit code 2)", () => {
     const run = interpretESLintRun(
       exec({ stderr: fixture("eslint-config-crash.stderr.txt"), exitCode: 2 }),
@@ -191,6 +201,12 @@ describe("typescript runner: solution-style configs", () => {
     expect(checksNothing(solution, ["-p", "tsconfig.app.json"])).toBe(false);
     expect(checksNothing('{ "include": ["src"] }')).toBe(false);
     expect(checksNothing('{ "extends": "./base.json", "files": [], "references": [{ "path": "./a" }] }')).toBe(false);
+  });
+
+  test("a tsconfig.json holding null fails the check, even where tsc would not run", () => {
+    expect(() => checksNothing("null")).toThrow();
+    expect(checksNothing("[]")).toBe(false);
+    expect(checksNothing('"text"')).toBe(false);
   });
 });
 

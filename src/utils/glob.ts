@@ -293,7 +293,7 @@ export function walkFiles(root: string, options: WalkOptions = {}): string[] {
       entries = readDirectory(frame.absolute);
     } catch (error) {
       // A missing base directory simply has no files; anything else is reported
-      const code = error instanceof Error && "code" in error ? error.code : undefined;
+      const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
       if (code !== "ENOENT" || frame.relative !== base) {
         onUnreadable?.(frame.relative, error);
       }

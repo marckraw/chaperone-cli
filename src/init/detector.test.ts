@@ -29,6 +29,12 @@ describe("package.json keys", () => {
     expect(detectPrettier(cwd)).toEqual({ detected: true, configPath: "package.json" });
   });
 
+  test("package.json is strict JSON, as the runners read it: one with comments detects nothing", () => {
+    const cwd = makeProject({ "package.json": '{\n  // lint\n  "eslintConfig": {},\n  "prettier": {}\n}\n' });
+    expect(detectESLint(cwd)).toEqual({ detected: false });
+    expect(detectPrettier(cwd)).toEqual({ detected: false });
+  });
+
   test("a package.json that is not an object detects nothing", () => {
     const cwd = makeProject({ "package.json": "[]" });
     expect(detectESLint(cwd)).toEqual({ detected: false });

@@ -2,7 +2,7 @@
  * Tool detection logic for Chaperone init
  */
 
-import { fileExists, readJsoncFile, findFirstExisting, joinPath } from "../utils/fs";
+import { fileExists, readJsonFile, readJsoncFile, findFirstExisting, joinPath } from "../utils/fs";
 import { isRecord } from "../utils/record";
 import {
   ESLINT_FLAT_CONFIG_FILES,
@@ -96,7 +96,7 @@ export function detectESLint(cwd: string): ESLintDetection {
   // Check package.json eslintConfig key
   const packageJsonPath = joinPath(cwd, "package.json");
   if (fileExists(packageJsonPath)) {
-    const packageJson = readJsoncFile(packageJsonPath);
+    const packageJson = readJsonFile(packageJsonPath);
     if (isRecord(packageJson) && packageJson["eslintConfig"]) {
       return {
         detected: true,
@@ -125,7 +125,7 @@ export function detectPrettier(cwd: string): PrettierDetection {
   // Check package.json prettier key
   const packageJsonPath = joinPath(cwd, "package.json");
   if (fileExists(packageJsonPath)) {
-    const packageJson = readJsoncFile(packageJsonPath);
+    const packageJson = readJsonFile(packageJsonPath);
     if (isRecord(packageJson) && packageJson["prettier"]) {
       return {
         detected: true,

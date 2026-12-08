@@ -119,7 +119,9 @@ export function checksNothing(tsconfigText: string, args: readonly string[] = []
   } catch {
     return false; // tsc reports invalid configs itself
   }
-  if (!isRecord(raw)) return false; // tsc reports a config that is not an object itself
+  // A config that is null holds no settings to read: fail the check, whether or not tsc runs.
+  if (raw === null) throw new Error("tsconfig.json holds null, not a configuration object");
+  if (!isRecord(raw)) return false; // no `files` or `references` to read
   const { files, include, references, extends: parents } = raw;
   return (
     Array.isArray(files) &&

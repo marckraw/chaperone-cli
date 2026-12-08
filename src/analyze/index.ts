@@ -3,8 +3,8 @@ import { join, resolve } from "node:path";
 import { ConfigError, loadConfigWithDiagnostics } from "../check/config-loader";
 import { formatDiagnostic, validateRule } from "../check/config-schema";
 import { detectAIInstructionFiles } from "../check/rules/ai-instructions";
-import { DEFAULT_CONFIG, type ChaperoneConfig, type CustomRule } from "../check/types";
-import { countAIRules, mergeRulesIntoRawConfig, type RawConfig, type SkippedRule } from "./config-merger";
+import { DEFAULT_CONFIG, type ChaperoneConfig } from "../check/types";
+import { countAIRules, mergeRulesIntoRawConfig, type ExtractedRule, type RawConfig } from "./config-merger";
 import { extractRulesFromInstructions } from "./llm-client";
 import type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./types";
 import { EXIT, parseArgs, UsageError } from "../utils/args";
@@ -38,8 +38,8 @@ function readRawConfig(configFile: string, label: string): RawConfig {
 /**
  * Validate extracted rules with the same schema `chaperone check` uses.
  */
-function validateExtracted(rules: unknown[]): { valid: CustomRule[]; invalid: SkippedInstruction[] } {
-  const valid: CustomRule[] = [];
+function validateExtracted(rules: unknown[]): { valid: ExtractedRule[]; invalid: SkippedInstruction[] } {
+  const valid: ExtractedRule[] = [];
   const invalid: SkippedInstruction[] = [];
 
   rules.forEach((rule, index) => {
@@ -361,4 +361,4 @@ AI INSTRUCTION FILES:
 
 // Re-export types
 export type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./types";
-export type { SkippedRule } from "./config-merger";
+export type { ExtractedRule, SkippedRule } from "./config-merger";

@@ -465,13 +465,10 @@ function collectUnknownKeys(
 function valueAt(root: unknown, path: readonly PathSegment[]): unknown {
   let current = root;
   for (const segment of path) {
-    if (Array.isArray(current)) {
-      current = typeof segment === "number" ? current[segment] : undefined;
-    } else if (isPlainObject(current)) {
-      current = current[String(segment)];
-    } else {
-      return undefined;
-    }
+    if (current === null || typeof current !== "object") return undefined;
+    // SAFETY: `current` is a non-null object, and reading any key of one is defined: the own or
+    // inherited value, or undefined.
+    current = (current as Record<string | number, unknown>)[segment];
   }
   return current;
 }
@@ -786,10 +783,21 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
   }
 }
 
+/**
+ * A `"disabled": true` entry: it switches off the rule with its `id`. Only the `id` is required;
+ * any other field is kept as written.
+ */
+export type DisabledRule = Record<string, unknown> & { id: string; disabled: true };
+
 export interface RuleValidation {
   diagnostics: ConfigDiagnostic[];
-  /** The normalized rule, or null when it has errors */
-  rule: CustomRule | null;
+  /** The normalized rule, the disabled entry, or null when it has errors */
+  rule: CustomRule | DisabledRule | null;
+}
+
+/** Whether a validated entry is a `"disabled": true` entry rather than a rule to run. */
+export function isDisabledRule(rule: CustomRule | DisabledRule): rule is DisabledRule {
+  return rule.disabled === true;
 }
 
 /**
@@ -822,9 +830,11 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     if (typeof type === "string" && !isRuleType(type)) {
       add("warning", `disabled rule has unknown type "${type}"`, ["type"]);
     }
+    const id = raw["id"];
+    const hasErrors = diagnostics.some((diagnostic) => diagnostic.level === "error");
     return {
       diagnostics,
-      rule: isAcceptedRule(raw, diagnostics) ? raw : null,
+      rule: !hasErrors && typeof id === "string" ? { ...raw, id, disabled: true } : null,
     };
   }
 
@@ -880,10 +890,9 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
 }
 
 /**
- * Whether {@link validateRule} accepted the entry: no error among its diagnostics. An accepted
- * entry passed the zod shape for its type and the checks after it, so it is a CustomRule (with any
- * unknown fields still on it, which runners ignore). A `disabled` entry is accepted with only an
- * `id`: the loader reads its `id` and `disabled` and drops it before any runner sees it.
+ * Whether {@link validateRule} accepted a rule (not a disabled entry): no error among its
+ * diagnostics. An accepted rule passed the zod shape for its type and the checks after it, so it
+ * is a CustomRule (with any unknown fields still on it, which runners ignore).
  */
 function isAcceptedRule(
   raw: Record<string, unknown>,

@@ -6,7 +6,7 @@ A short list of mostly type-aware rules, run beside the repo's other checks. Bui
 | --- | --- |
 | `../../.oxlintrc.json` | The config: every rule it runs is listed there, nothing comes from a preset or category. |
 | `anti-slop/` | anti-slop's `require-safety-comment-for-type-assertion`, vendored (it has no npm package). See `anti-slop/UPSTREAM.md`. |
-| `chaperone-results.ts` | Runs oxlint and prints its findings as a Chaperone `command` rule's results, so they are reported and baselined like native findings. Exits 2 when oxlint cannot lint, so a crash is never a pass. |
+| `chaperone-results.ts` | Runs the project's oxlint (`node_modules/.bin/oxlint` in the working directory, the project root when Chaperone runs it) and prints its findings as a Chaperone `command` rule's results, so they are reported and baselined like native findings. Exits 2 when oxlint cannot lint, or exits non-zero without reporting a finding, so a crash is never a pass. |
 
 The rules and their options come from `@cloudflare/oxlint-config` 0.2.0; two of them (`no-chained-type-assertions`, `no-unknown-returns`) are loaded from `@nkzw/oxlint-config` 4.1.0, the config Cloudflare's builds on. Type information comes from `tsrs`: oxlint uses it in place of `oxlint-tsgolint` when it is installed.
 
