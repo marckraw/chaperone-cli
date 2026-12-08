@@ -128,9 +128,11 @@ export async function analyze(options: AnalyzeOptions): Promise<AnalyzeResult> {
   log(`Extracted ${valid.length} valid rules`);
 
   // Merge into the user's own file; ids inherited from presets are not reused
-  // SAFETY: compatibility: kept as in 1.x; the input is not validated here. `raw` is the user's
-  // file, which loadConfigWithDiagnostics above has validated (it throws on any error), so
-  // `rules.custom` is an array or absent; each `id` is checked to be a string below.
+  // SAFETY: compatibility: kept as in 1.x; the input is not validated here. `raw` and the validated
+  // config come from two reads of the file (readRawConfig, then loadConfigWithDiagnostics, which
+  // throws on any error), so validation covers the second read only. This assumes the file did not
+  // change in between: then `rules.custom` is an array or absent, and its entries are objects. Each
+  // `id` is checked to be a string below.
   const ownIds = new Set(
     ((raw?.["rules"] as { custom?: unknown } | undefined)?.custom as Array<{ id?: unknown }> | undefined ?? [])
       .map((rule) => rule?.id)

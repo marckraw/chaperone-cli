@@ -152,7 +152,10 @@ async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebu
   }
 
   // Unreachable for validated configs; never skip a rule silently.
-  // oxlint-disable-next-line quality/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- compatibility: kept as in 1.x: reached only for a rule of a type no runner handles, which a validated config cannot have; `id` and `type` are read to report it
+  // SAFETY: compatibility: kept as in 1.x: reached only for a rule whose `type` no guard above
+  // matched, which a validated config cannot have; it is read only to report it, assuming its `id`
+  // is a string, as 1.x did.
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- compatibility: kept as in 1.x: reached only for a rule of a type no runner handles, which a validated config cannot have; `id` and `type` are read to report it
   const unknownRule = rule as unknown as { id: string; type?: unknown };
   return errorResult(unknownRule.id, `config/${unknownRule.id}`, `Unknown rule type "${String(unknownRule.type)}"`);
 }

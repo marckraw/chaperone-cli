@@ -95,10 +95,16 @@ export function mergeRules(
   extractedRules: CustomRule[],
   force = false
 ): { config: ChaperoneConfig; added: CustomRule[]; skipped: CustomRule[] } {
-  // oxlint-disable-next-line quality/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- deprecated wrapper kept identical to 1.x for API compatibility
+  // SAFETY: compatibility: kept as in 1.x; the input is not validated here. The ChaperoneConfig is
+  // read as a RawConfig: mergeRulesIntoRawConfig reads only `rules` and `rules.custom` from it,
+  // checking both, and copies the rest with structuredClone.
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- deprecated wrapper kept identical to 1.x for API compatibility
   const result = mergeRulesIntoRawConfig(config as unknown as RawConfig, extractedRules, { force });
   return {
-    // oxlint-disable-next-line quality/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- deprecated wrapper kept identical to 1.x for API compatibility
+    // SAFETY: compatibility: kept as in 1.x; not validated here. The result is a copy of the config
+    // passed in, with `rules.custom` holding its array entries (none when it was not an array) and
+    // then the added rules: a ChaperoneConfig as far as the input was one.
+    // oxlint-disable-next-line quality/no-chained-type-assertions -- deprecated wrapper kept identical to 1.x for API compatibility
     config: result.config as unknown as ChaperoneConfig,
     added: result.added,
     skipped: result.skipped.map((entry) => entry.rule),

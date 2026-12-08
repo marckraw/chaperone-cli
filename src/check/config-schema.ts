@@ -814,7 +814,10 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     }
     return {
       diagnostics,
-      // oxlint-disable-next-line quality/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- compatibility: kept as in 1.x: a disabled entry needs only an `id`, so it is not a full CustomRule; the loader reads its `id` and `disabled` and drops it before any runner sees it
+      // SAFETY: compatibility: kept as in 1.x: a disabled entry with an `id` and no error is
+      // returned as written, typed as a CustomRule although it may have only `id` and `disabled`;
+      // the loader reads those two and drops it before any runner sees it.
+      // oxlint-disable-next-line quality/no-chained-type-assertions -- compatibility: kept as in 1.x: a disabled entry needs only an `id`, so it is not a full CustomRule; the loader reads its `id` and `disabled` and drops it before any runner sees it
       rule: diagnostics.some((d) => d.level === "error") ? null : (raw as unknown as CustomRule),
     };
   }
@@ -875,7 +878,11 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     return { diagnostics, rule: null };
   }
 
-  // oxlint-disable-next-line quality/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- the zod shape for this type and the checks above found no error, so the entry has a CustomRule's fields; unknown fields stay on it, as in 1.x
+  // SAFETY: compatibility: kept as in 1.x: no error was found, but validation checked the values
+  // the zod shape and the checks above read from `raw`. Returning `raw` itself rather than zod's
+  // parsed copy assumes it gives the same values when read again, which a parsed JSON object does
+  // and an object with getters need not. Unknown fields stay on it.
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- the zod shape for this type and the checks above found no error, so the entry has a CustomRule's fields; unknown fields stay on it, as in 1.x
   return { diagnostics, rule: normalizeRule(raw as unknown as CustomRule) };
 }
 
