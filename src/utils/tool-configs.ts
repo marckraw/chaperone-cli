@@ -5,6 +5,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isRecord } from "./record";
 
 export const TYPESCRIPT_CONFIG_FILES = ["tsconfig.json"] as const;
 
@@ -59,8 +60,8 @@ export function findConfigFile(cwd: string, candidates: readonly string[]): stri
  */
 export function packageJsonHasKey(cwd: string, key: string): boolean {
   try {
-    const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf-8")) as Record<string, unknown>;
-    return pkg[key] !== undefined;
+    const pkg: unknown = JSON.parse(readFileSync(join(cwd, "package.json"), "utf-8"));
+    return isRecord(pkg) && pkg[key] !== undefined;
   } catch {
     return false;
   }

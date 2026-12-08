@@ -90,5 +90,7 @@ export function parseArgs<T extends Record<string, FlagSpec>>(args: readonly str
     result[key] = value;
   }
 
+  // SAFETY: every key set above is a key of `spec`, with `true` for a boolean flag and a string
+  // for the others: the shape ParsedFlags<T> describes.
   return result as ParsedFlags<T>;
 }

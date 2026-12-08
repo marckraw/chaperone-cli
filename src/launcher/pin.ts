@@ -12,6 +12,7 @@
  */
 
 import { editDistance } from "../utils/suggest";
+import { isRecord } from "../utils/record";
 
 export const PIN_FIELD = "chaperoneVersion";
 
@@ -147,8 +148,8 @@ export type PinState =
  * Read the pin from a parsed config file.
  */
 export function readPin(raw: unknown): PinState {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { kind: "none" };
-  const config = raw as Record<string, unknown>;
+  if (!isRecord(raw)) return { kind: "none" };
+  const config = raw;
 
   if (Object.prototype.hasOwnProperty.call(config, PIN_FIELD)) {
     const check = checkPinValue(config[PIN_FIELD]);
@@ -229,10 +230,10 @@ export function defaultFromConfigText(text: string | null, label: string): Machi
   } catch (error) {
     return invalid(`the file is not valid JSON (${error instanceof Error ? error.message : String(error)})`);
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isRecord(raw)) {
     return invalid(`the file must hold a JSON object, such as { "${DEFAULT_FIELD}": "${EXAMPLE_VERSION}" }`);
   }
-  const config = raw as Record<string, unknown>;
+  const config = raw;
 
   if (Object.prototype.hasOwnProperty.call(config, DEFAULT_FIELD)) {
     const check = checkVersionValue(config[DEFAULT_FIELD], DEFAULT_FIELD_SETTING);

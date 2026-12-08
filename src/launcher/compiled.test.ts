@@ -81,8 +81,8 @@ for (const fixture of [
 }
 
 const servers: ReleaseServer[] = [];
-afterEach(() => {
-  for (const server of servers.splice(0)) server.stop();
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((server) => server.stop()));
   cleanupProjects();
 });
 

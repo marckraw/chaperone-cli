@@ -67,6 +67,6 @@ export async function runUniqueCaptureRule(
 
 export function isUniqueCaptureRule(rule: unknown): rule is UniqueCaptureRule {
   return (
-    typeof rule === "object" && rule !== null && (rule as UniqueCaptureRule).type === "unique-capture"
+    typeof rule === "object" && rule !== null && "type" in rule && rule.type === "unique-capture"
   );
 }

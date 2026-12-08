@@ -57,6 +57,8 @@ export function parseESLintOutput(output: string, cwd: string): CheckResult[] | 
   }
 
   const results: CheckResult[] = [];
+  // SAFETY: an array from `eslint --format json` (we asked for that format, and it parsed as an
+  // array) is ESLint's documented list of file results.
   for (const file of parsed as ESLintFileResult[]) {
     const relativePath = relative(cwd, file.filePath);
     for (const msg of file.messages ?? []) {

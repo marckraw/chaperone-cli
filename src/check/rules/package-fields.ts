@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseJson, type JsonValue } from "../../utils/jsonc";
 import type { CheckResult, PackageFieldsRule } from "../types";
 import type { RuleResult, RuleRunnerOptions } from "./types";
 
@@ -26,10 +27,10 @@ export async function runPackageFieldsRule(
     return { ruleId: rule.id, results };
   }
 
-  let packageJson: Record<string, unknown>;
+  let packageJson: JsonValue;
   try {
     const content = readFileSync(packagePath, "utf-8");
-    packageJson = JSON.parse(content);
+    packageJson = parseJson(content);
   } catch (err) {
     results.push({
       file: "package.json",
@@ -144,15 +145,15 @@ export async function runPackageFieldsRule(
 /**
  * Get nested field from object using dot notation (e.g., "scripts.build")
  */
-function getNestedField(obj: Record<string, unknown>, path: string): unknown {
+function getNestedField(obj: JsonValue, path: string): JsonValue | undefined {
   const parts = path.split(".");
-  let current: unknown = obj;
+  let current: JsonValue | undefined = obj;
 
   for (const part of parts) {
     if (current === null || typeof current !== "object") {
       return undefined;
     }
-    current = (current as Record<string, unknown>)[part];
+    current = Array.isArray(current) ? current[Number(part)] : current[part];
   }
 
   return current;
@@ -165,6 +166,6 @@ export function isPackageFieldsRule(rule: unknown): rule is PackageFieldsRule {
   return (
     typeof rule === "object" &&
     rule !== null &&
-    (rule as PackageFieldsRule).type === "package-fields"
+    "type" in rule && rule.type === "package-fields"
   );
 }

@@ -21,7 +21,7 @@ export interface Spinner {
 
 export interface SpinnerOptions {
   /** Where to draw (default: process.stderr) */
-  stream?: { write(chunk: string): unknown };
+  stream?: { write(chunk: string): void };
   /** When false every method is a no-op (default: false) */
   enabled?: boolean;
 }

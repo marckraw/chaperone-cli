@@ -175,6 +175,6 @@ export function isSymbolReferenceRule(rule: unknown): rule is SymbolReferenceRul
   return (
     typeof rule === "object"
     && rule !== null
-    && (rule as SymbolReferenceRule).type === "symbol-reference"
+    && "type" in rule && rule.type === "symbol-reference"
   );
 }

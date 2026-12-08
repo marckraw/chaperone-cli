@@ -39,8 +39,9 @@ export function isAIGeneratedRule(rule: unknown): boolean {
  * Get count of AI-generated rules in config
  */
 export function countAIRules(config: ChaperoneConfig | RawConfig): number {
-  const rules = (config as { rules?: { custom?: unknown } }).rules?.custom;
-  return Array.isArray(rules) ? rules.filter(isAIGeneratedRule).length : 0;
+  const rules: unknown = config["rules"];
+  const custom = isPlainObject(rules) ? rules["custom"] : undefined;
+  return Array.isArray(custom) ? custom.filter(isAIGeneratedRule).length : 0;
 }
 
 /**
@@ -83,20 +84,4 @@ export function mergeRulesIntoRawConfig(
 
   config["rules"] = { ...rules, custom: [...custom, ...added] };
   return { config, added, skipped };
-}
-
-/**
- * @deprecated Use {@link mergeRulesIntoRawConfig}; kept for API compatibility.
- */
-export function mergeRules(
-  config: ChaperoneConfig,
-  extractedRules: CustomRule[],
-  force = false
-): { config: ChaperoneConfig; added: CustomRule[]; skipped: CustomRule[] } {
-  const result = mergeRulesIntoRawConfig(config as unknown as RawConfig, extractedRules, { force });
-  return {
-    config: result.config as unknown as ChaperoneConfig,
-    added: result.added,
-    skipped: result.skipped.map((entry) => entry.rule),
-  };
 }

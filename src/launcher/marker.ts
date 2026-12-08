@@ -30,6 +30,7 @@ export function parseMarker(value: string | undefined): LaunchMarker | null {
   if (!value) return null;
   const match = /^(\S+) (exec|spawn) (\d+)$/.exec(value.trim());
   if (!match) return null;
+  // SAFETY: the pattern's second group matches only "exec" or "spawn", the two LaunchModes.
   return { version: match[1]!, mode: match[2] as LaunchMode, pid: Number(match[3]) };
 }
 

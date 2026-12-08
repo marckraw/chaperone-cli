@@ -5,6 +5,7 @@
  */
 
 import type { CaseTransform } from "../../types";
+import { isRecord } from "../../../utils/record";
 
 export const CASE_TRANSFORMS = ["pascal", "camel", "kebab", "snake"] as const satisfies readonly CaseTransform[];
 
@@ -63,13 +64,14 @@ export function replaceWithTransforms(
   replacement: string,
   transforms: GroupTransforms
 ): string {
-  return value.replace(regex, (...args: unknown[]) => {
-    const hasGroups = typeof args[args.length - 1] === "object" && args[args.length - 1] !== undefined;
-    const named = (hasGroups ? args[args.length - 1] : undefined) as Record<string, string | undefined> | undefined;
-    const tail = hasGroups ? 3 : 2;
-    const matched = args[0] as string;
-    const offset = args[args.length - tail] as number;
-    const groups = args.slice(1, args.length - tail) as Array<string | undefined>;
+  // The callback gets (match, ...groups, offset, input), plus the named groups when the regex has any.
+  return value.replace(regex, (matched: string, ...rest: unknown[]) => {
+    const last = rest[rest.length - 1];
+    const named = isRecord(last) ? last : undefined;
+    const tail = named ? 3 : 2;
+    const position = rest[rest.length - tail];
+    const offset = typeof position === "number" ? position : 0;
+    const groups = rest.slice(0, rest.length - tail).map((group) => (typeof group === "string" ? group : undefined));
 
     const numbered = (index: number): string => {
       const captured = groups[index - 1] ?? "";
@@ -84,7 +86,8 @@ export function replaceWithTransforms(
       if (symbol === "'") return value.slice(offset + matched.length);
       if (name !== undefined) {
         if (!named) return token;
-        const captured = named[name] ?? "";
+        const group = named[name];
+        const captured = typeof group === "string" ? group : "";
         const transform = transformFor(transforms, name);
         return transform ? transformCase(captured, transform) : captured;
       }

@@ -117,6 +117,17 @@
       },
 
       {
+        "id": "oxlint",
+        "type": "command",
+        "severity": "error",
+        "command": "bun",
+        "args": ["tools/oxlint/chaperone-results.ts"],
+        "output": "results",
+        "timeoutMs": 120000,
+        "message": "oxlint"
+      },
+
+      {
         "id": "module-boundaries",
         "type": "import-boundary",
         "severity": "error",

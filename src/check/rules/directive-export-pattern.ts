@@ -155,6 +155,6 @@ export function isDirectiveExportPatternRule(
   return (
     typeof rule === "object" &&
     rule !== null &&
-    (rule as DirectiveExportPatternRule).type === "directive-export-pattern"
+    "type" in rule && rule.type === "directive-export-pattern"
   );
 }

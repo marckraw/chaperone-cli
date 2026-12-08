@@ -35,8 +35,8 @@ const posixTest = process.platform === "win32" ? test.skip : test;
 const SLOW = 20_000;
 
 const servers: ReleaseServer[] = [];
-afterEach(() => {
-  for (const server of servers.splice(0)) server.stop();
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((server) => server.stop()));
   cleanupProjects();
 });
 

@@ -90,6 +90,27 @@ describe("chaperone check exit codes", () => {
     expect(runCli(["check", "--format"], cwd).exitCode).toBe(2);
     expect(runCli(["frobnicate"], cwd).exitCode).toBe(2);
   });
+
+  test("exits 2, not 1, when a command crashes", () => {
+    const cwd = projectWithRules([NO_TODO], {
+      // Make the commands module throw while it loads, as an unexpected crash would.
+      "crash.ts":
+        'import { plugin } from "bun";\n' +
+        'plugin({ name: "crash", setup(build) { build.onLoad({ filter: /src[\\\\/]main\\.ts$/ }, () => { throw new Error("simulated crash"); }); } });\n',
+    });
+    const result = Bun.spawnSync([process.execPath, "--preload", join(cwd, "crash.ts"), CLI, "check"], {
+      cwd,
+      env: {
+        ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("CHAPERONE_"))),
+        XDG_CONFIG_HOME: makeProject(),
+        CHAPERONE_NO_UPDATE_CHECK: "1",
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr.toString()).toContain("chaperone: Error: simulated crash");
+  });
 });
 
 describe("chaperone check machine output", () => {

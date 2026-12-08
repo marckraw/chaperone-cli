@@ -473,6 +473,6 @@ export function isFileContractRule(rule: unknown): rule is FileContractRule {
   return (
     typeof rule === "object" &&
     rule !== null &&
-    (rule as FileContractRule).type === "file-contract"
+    "type" in rule && rule.type === "file-contract"
   );
 }

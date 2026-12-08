@@ -228,6 +228,6 @@ export function isComponentLocationRule(rule: unknown): rule is ComponentLocatio
   return (
     typeof rule === "object" &&
     rule !== null &&
-    (rule as ComponentLocationRule).type === "component-location"
+    "type" in rule && rule.type === "component-location"
   );
 }

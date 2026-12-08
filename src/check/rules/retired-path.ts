@@ -45,6 +45,6 @@ export function isRetiredPathRule(rule: unknown): rule is RetiredPathRule {
   return (
     typeof rule === "object" &&
     rule !== null &&
-    (rule as RetiredPathRule).type === "retired-path"
+    "type" in rule && rule.type === "retired-path"
   );
 }

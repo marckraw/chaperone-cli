@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { PIN_FIELD } from "../launcher/pin";
 import { getBuiltInPreset, listBuiltInPresets } from "../presets";
+import { parseJson, type JsonValue } from "../utils/jsonc";
+import { isRecord } from "../utils/record";
 import {
   formatDiagnostic,
   formatPath,
@@ -81,7 +83,7 @@ function displayPath(cwd: string, absolutePath: string): string {
     : absolutePath;
 }
 
-function parseJsonFile(absolutePath: string, label: string, state: LoadState): unknown {
+function parseJsonFile(absolutePath: string, label: string, state: LoadState): JsonValue | undefined {
   let text: string;
   try {
     text = readFileSync(absolutePath, "utf-8");
@@ -95,7 +97,7 @@ function parseJsonFile(absolutePath: string, label: string, state: LoadState): u
   }
 
   try {
-    return JSON.parse(text);
+    return parseJson(text);
   } catch (error) {
     state.diagnostics.push({
       level: "error",
@@ -134,6 +136,9 @@ function addSource(
     });
   }
 
+  // SAFETY: validateConfigShape above reports a field of the wrong shape as an error, and the
+  // loader throws on any error before sources are merged. Until then only `extends` and
+  // `rules.custom` are read, and both are checked again below.
   const config = raw as Partial<ChaperoneConfig> & { extends?: string | string[] };
   const extendsList =
     typeof config.extends === "string"
@@ -157,8 +162,7 @@ function addSource(
       const validation = validateRule(entry, label, path);
       state.diagnostics.push(...validation.diagnostics);
 
-      const id =
-        typeof (entry as { id?: unknown } | null)?.id === "string" ? (entry as { id: string }).id : null;
+      const id = isRecord(entry) && typeof entry["id"] === "string" ? entry["id"] : null;
       const hasErrors = validation.diagnostics.some((diagnostic) => diagnostic.level === "error");
       if (id && hasErrors && state.knownIds.has(id)) {
         state.diagnostics.push({
@@ -383,6 +387,8 @@ export function loadConfigWithDiagnostics(cwd: string, configPath?: string): Loa
       (source) =>
         source.label !== disabled.source && source.rules.some((rule) => rule.id === disabled.id)
     );
+    // SAFETY: a disabled entry is accepted with only an `id` (see isAcceptedRule in
+    // config-schema.ts), so its `type` may be missing whatever CustomRule says.
     const isStub = !entry || typeof (entry.rule as { type?: unknown }).type !== "string";
     if (isStub && !definedElsewhere) {
       state.diagnostics.push({

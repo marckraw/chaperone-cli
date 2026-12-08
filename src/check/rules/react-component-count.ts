@@ -85,6 +85,6 @@ export function isReactComponentCountRule(
   return (
     typeof rule === "object"
     && rule !== null
-    && (rule as ReactComponentCountRule).type === "react-component-count"
+    && "type" in rule && rule.type === "react-component-count"
   );
 }

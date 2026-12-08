@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseJsonc } from "../../utils/jsonc";
+import { isRecord } from "../../utils/record";
 import { execCommand, findBinary, type ExecResult } from "../../utils/process";
 import { findConfigFile, TYPESCRIPT_CONFIG_FILES } from "../../utils/tool-configs";
 import type { CheckResult, ToolConfig } from "../types";
@@ -118,15 +119,16 @@ export function checksNothing(tsconfigText: string, args: readonly string[] = []
   } catch {
     return false; // tsc reports invalid configs itself
   }
-  const config = raw as { files?: unknown; include?: unknown; references?: unknown; extends?: unknown };
+  if (!isRecord(raw)) return false; // tsc reports a config that is not an object itself
+  const { files, include, references, extends: parents } = raw;
   return (
-    Array.isArray(config.files) &&
-    config.files.length === 0 &&
-    config.include === undefined &&
-    config.extends === undefined && // an inherited `include` would give it files
+    Array.isArray(files) &&
+    files.length === 0 &&
+    include === undefined &&
+    parents === undefined && // an inherited `include` would give it files
 
-    Array.isArray(config.references) &&
-    config.references.length > 0
+    Array.isArray(references) &&
+    references.length > 0
   );
 }
 

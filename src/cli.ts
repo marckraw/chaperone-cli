@@ -24,4 +24,9 @@ async function main(): Promise<void> {
   process.exit(await runCommand(args, launch.context));
 }
 
-main();
+// A crash is exit code 2 (Chaperone could not do its job), not the 1 an unhandled rejection
+// would give, which means the check ran and found errors.
+main().catch((error: unknown) => {
+  console.error(`chaperone: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+  process.exit(2);
+});

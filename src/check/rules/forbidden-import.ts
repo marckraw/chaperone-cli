@@ -148,6 +148,6 @@ export function isForbiddenImportRule(
   return (
     typeof rule === "object" &&
     rule !== null &&
-    (rule as ForbiddenImportRule).type === "forbidden-import"
+    "type" in rule && rule.type === "forbidden-import"
   );
 }

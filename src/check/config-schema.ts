@@ -40,6 +40,8 @@ export const RULE_TYPES = [
 
 export type RuleType = (typeof RULE_TYPES)[number];
 
+const isRuleType = (value: string): value is RuleType => RULE_TYPES.some((type) => type === value);
+
 /**
  * Rule types removed in chaperone 0.5.0 (commit 41a7eef), with migration advice.
  */
@@ -406,6 +408,13 @@ function unwrap(schema: z.ZodTypeAny): z.ZodTypeAny {
   }
 }
 
+// `instanceof` cannot recover a schema's type parameters, so it narrows to `ZodArray<any>` and the
+// like; every shape, element and value schema is a ZodTypeAny, which these guards say.
+const isObjectSchema = (schema: z.ZodTypeAny): schema is z.ZodObject<z.ZodRawShape> => schema instanceof z.ZodObject;
+const isArraySchema = (schema: z.ZodTypeAny): schema is z.ZodArray<z.ZodTypeAny> => schema instanceof z.ZodArray;
+const isRecordSchema = (schema: z.ZodTypeAny): schema is z.ZodRecord<z.ZodString, z.ZodTypeAny> =>
+  schema instanceof z.ZodRecord;
+
 interface UnknownKey {
   path: PathSegment[];
   key: string;
@@ -423,11 +432,11 @@ function collectUnknownKeys(
 ): void {
   const inner = unwrap(schema);
 
-  if (inner instanceof z.ZodObject) {
+  if (isObjectSchema(inner)) {
     if (!isPlainObject(value) || inner._def.unknownKeys === "passthrough") {
       return;
     }
-    const shape = inner.shape as Record<string, z.ZodTypeAny>;
+    const shape = inner.shape;
     const known = Object.keys(shape);
     for (const [key, child] of Object.entries(value)) {
       const childSchema = shape[key];
@@ -437,11 +446,11 @@ function collectUnknownKeys(
         collectUnknownKeys(childSchema, child, [...path, key], out);
       }
     }
-  } else if (inner instanceof z.ZodArray) {
+  } else if (isArraySchema(inner)) {
     if (Array.isArray(value)) {
       value.forEach((item, index) => collectUnknownKeys(inner.element, item, [...path, index], out));
     }
-  } else if (inner instanceof z.ZodRecord) {
+  } else if (isRecordSchema(inner)) {
     if (isPlainObject(value)) {
       for (const [key, child] of Object.entries(value)) {
         collectUnknownKeys(inner.valueSchema, child, [...path, key], out);
@@ -450,11 +459,19 @@ function collectUnknownKeys(
   }
 }
 
+// The value at `path` in a config that failed validation: whatever was written there, which the
+// callers narrow. `unknown` is the honest return type for it.
+// oxlint-disable-next-line quality/no-unknown-returns
 function valueAt(root: unknown, path: readonly PathSegment[]): unknown {
   let current = root;
   for (const segment of path) {
-    if (current === null || typeof current !== "object") return undefined;
-    current = (current as Record<string | number, unknown>)[segment];
+    if (Array.isArray(current)) {
+      current = typeof segment === "number" ? current[segment] : undefined;
+    } else if (isPlainObject(current)) {
+      current = current[String(segment)];
+    } else {
+      return undefined;
+    }
   }
   return current;
 }
@@ -616,7 +633,10 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
           "templatedRequiredPatterns",
           "templatedRequiredAnyPatterns",
           "templatedForbiddenPatterns",
-        ].some((field) => Array.isArray(rule[field]) && (rule[field] as unknown[]).length > 0) ||
+        ].some((field) => {
+          const value = rule[field];
+          return Array.isArray(value) && value.length > 0;
+        }) ||
         isPlainObject(rule["assertions"]);
       if (!hasContract) {
         sink.error(
@@ -799,12 +819,12 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
 
   // A disabled entry only needs an id: it switches off a rule with the same id.
   if (raw["disabled"] === true) {
-    if (typeof type === "string" && !(RULE_TYPES as readonly string[]).includes(type)) {
+    if (typeof type === "string" && !isRuleType(type)) {
       add("warning", `disabled rule has unknown type "${type}"`, ["type"]);
     }
     return {
       diagnostics,
-      rule: diagnostics.some((d) => d.level === "error") ? null : (raw as unknown as CustomRule),
+      rule: isAcceptedRule(raw, diagnostics) ? raw : null,
     };
   }
 
@@ -823,7 +843,7 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     return { diagnostics, rule: null };
   }
 
-  if (!(RULE_TYPES as readonly string[]).includes(type)) {
+  if (!isRuleType(type)) {
     add(
       "error",
       `unknown rule type "${type}"${didYouMean(type, RULE_TYPES)}. Valid types: ${RULE_TYPES.join(", ")}`,
@@ -832,8 +852,7 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     return { diagnostics, rule: null };
   }
 
-  const ruleType = type as RuleType;
-  const schema: z.AnyZodObject = RULE_SCHEMAS[ruleType];
+  const schema: z.AnyZodObject = RULE_SCHEMAS[type];
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
@@ -852,16 +871,25 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     );
   }
 
-  checkRuleSemantics(raw, ruleType, {
+  checkRuleSemantics(raw, type, {
     error: (message, subPath) => add("error", message, subPath),
     warning: (message, subPath) => add("warning", message, subPath),
   });
 
-  if (diagnostics.some((diagnostic) => diagnostic.level === "error")) {
-    return { diagnostics, rule: null };
-  }
+  return { diagnostics, rule: isAcceptedRule(raw, diagnostics) ? normalizeRule(raw) : null };
+}
 
-  return { diagnostics, rule: normalizeRule(raw as unknown as CustomRule) };
+/**
+ * Whether {@link validateRule} accepted the entry: no error among its diagnostics. An accepted
+ * entry passed the zod shape for its type and the checks after it, so it is a CustomRule (with any
+ * unknown fields still on it, which runners ignore). A `disabled` entry is accepted with only an
+ * `id`: the loader reads its `id` and `disabled` and drops it before any runner sees it.
+ */
+function isAcceptedRule(
+  raw: Record<string, unknown>,
+  diagnostics: readonly ConfigDiagnostic[]
+): raw is Record<string, unknown> & CustomRule {
+  return !diagnostics.some((diagnostic) => diagnostic.level === "error");
 }
 
 /**

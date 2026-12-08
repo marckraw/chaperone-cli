@@ -116,6 +116,6 @@ export function isFilePairingRule(rule: unknown): rule is FilePairingRule {
   return (
     typeof rule === "object" &&
     rule !== null &&
-    (rule as FilePairingRule).type === "file-pairing"
+    "type" in rule && rule.type === "file-pairing"
   );
 }

@@ -4,6 +4,7 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { parseJsonc, type JsonValue } from "./jsonc";
 
 /**
  * Check if a file exists at the given path
@@ -43,7 +44,8 @@ export function existsCaseExact(
 
 /**
  * Read and parse a JSON file
- * Returns null if file doesn't exist or is invalid JSON
+ * Returns null if file doesn't exist or is invalid JSON. Nothing checks that the content is a
+ * `T`: read every field as untrusted. {@link readJsoncFile} says so in its type.
  */
 export function readJsonFile<T>(path: string): T | null {
   try {
@@ -51,7 +53,20 @@ export function readJsonFile<T>(path: string): T | null {
       return null;
     }
     const content = readFileSync(path, "utf-8");
+    // SAFETY: not checked, by contract (see above); kept for the programmatic API's callers.
     return JSON.parse(content) as T;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read and parse a JSON file that may have comments and trailing commas (tsconfig.json style).
+ * Returns null if the file doesn't exist or cannot be parsed.
+ */
+export function readJsoncFile(path: string): JsonValue | null {
+  try {
+    return parseJsonc(readFileSync(path, "utf-8"));
   } catch {
     return null;
   }

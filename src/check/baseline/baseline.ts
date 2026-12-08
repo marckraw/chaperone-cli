@@ -12,6 +12,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { isRecord } from "../../utils/record";
 import { isRuleError } from "../rule-error";
 import type { CheckResult, RunnerSummary } from "../types";
 
@@ -300,10 +301,10 @@ export function parseBaseline(text: string, source = BASELINE_FILENAME): Baselin
   } catch (error) {
     throw new BaselineError(`${source} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+  if (!isRecord(data)) {
     throw new BaselineError(`${source} must be an object with "version" and "entries"`);
   }
-  const { version, entries } = data as { version?: unknown; entries?: unknown };
+  const { version, entries } = data;
   if (version !== BASELINE_VERSION) {
     throw new BaselineError(`${source} has version ${JSON.stringify(version)}; this Chaperone reads version ${BASELINE_VERSION}`);
   }
@@ -317,26 +318,24 @@ export function parseBaseline(text: string, source = BASELINE_FILENAME): Baselin
 }
 
 function parseEntry(value: unknown, where: string): BaselineEntry {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     throw new BaselineError(`${where} must be an object`);
   }
-  const entry = value as Record<string, unknown>;
-  for (const field of ["rule", "file", "fingerprint"] as const) {
-    if (typeof entry[field] !== "string") {
-      throw new BaselineError(`${where} needs a string "${field}"`);
-    }
-  }
-  const count = entry["count"];
+  const { rule, file, fingerprint, message, count } = value;
+  const needsString = (field: string) => new BaselineError(`${where} needs a string "${field}"`);
+  if (typeof rule !== "string") throw needsString("rule");
+  if (typeof file !== "string") throw needsString("file");
+  if (typeof fingerprint !== "string") throw needsString("fingerprint");
   if (count !== undefined && !(typeof count === "number" && Number.isInteger(count) && count >= 1)) {
     throw new BaselineError(`${where} has "count" ${JSON.stringify(count)}; it must be a whole number of at least 1`);
   }
   const parsed: BaselineEntry = {
-    rule: entry["rule"] as string,
-    file: entry["file"] as string,
-    fingerprint: entry["fingerprint"] as string,
-    message: typeof entry["message"] === "string" ? entry["message"] : "",
+    rule,
+    file,
+    fingerprint,
+    message: typeof message === "string" ? message : "",
   };
-  return count === undefined || count === 1 ? parsed : { ...parsed, count: count as number };
+  return count === undefined || count === 1 ? parsed : { ...parsed, count };
 }
 
 /**

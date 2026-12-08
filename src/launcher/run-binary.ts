@@ -39,7 +39,7 @@ export function whyNotRunnable(binary: string, platform: string = process.platfo
  * Bun aborts the process (a runtime that throws instead returns here by throwing).
  */
 export function execBinary(binary: string, args: readonly string[], env: Record<string, string | undefined>): never {
-  return process.execve!(binary, [binary, ...args], env as NodeJS.ProcessEnv);
+  return process.execve!(binary, [binary, ...args], env);
 }
 
 /**
@@ -86,7 +86,7 @@ export async function spawnBinary(
     for (const [signal, listener] of listeners) process.off(signal, listener);
   }
 
-  if (child.signalCode) return { signal: child.signalCode as NodeJS.Signals };
+  if (child.signalCode) return { signal: child.signalCode };
   return { exitCode: child.exitCode ?? 2 };
 }
 

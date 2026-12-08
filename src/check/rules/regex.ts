@@ -141,5 +141,5 @@ function restOfLine(content: string, offset: number): string {
  * Check if a rule is a RegexRule
  */
 export function isRegexRule(rule: unknown): rule is RegexRule {
-  return typeof rule === "object" && rule !== null && (rule as RegexRule).type === "regex";
+  return typeof rule === "object" && rule !== null && "type" in rule && rule.type === "regex";
 }

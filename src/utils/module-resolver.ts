@@ -13,6 +13,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, posix, relative, resolve as resolvePath } from "node:path";
 import { parseJsonc } from "./jsonc";
+import { isRecord } from "./record";
 
 const RESOLVE_EXTENSIONS = [
   ".ts",
@@ -73,7 +74,9 @@ interface RawTsconfig {
 function readTsconfig(absolutePath: string): RawTsconfig | null {
   try {
     const parsed = parseJsonc(readFileSync(absolutePath, "utf-8"));
-    return typeof parsed === "object" && parsed !== null ? (parsed as RawTsconfig) : null;
+    // loadTsconfig checks each field's type where it reads it, except the entries of
+    // `compilerOptions.paths`, which tsc itself requires to be arrays of strings.
+    return isRecord(parsed) ? parsed : null;
   } catch {
     return null;
   }

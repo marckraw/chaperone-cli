@@ -130,6 +130,6 @@ export function isPublicApiRule(rule: unknown): rule is PublicApiRule {
   return (
     typeof rule === "object" &&
     rule !== null &&
-    (rule as PublicApiRule).type === "public-api"
+    "type" in rule && rule.type === "public-api"
   );
 }

@@ -111,6 +111,6 @@ export function isImportBoundaryRule(
   return (
     typeof rule === "object" &&
     rule !== null &&
-    (rule as ImportBoundaryRule).type === "import-boundary"
+    "type" in rule && rule.type === "import-boundary"
   );
 }

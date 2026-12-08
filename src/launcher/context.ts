@@ -66,7 +66,7 @@ export function readMachineConfigText(file: MachineConfigFile): string | null {
   try {
     return readFileSync(file.path, "utf-8");
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = error instanceof Error && "code" in error ? error.code : undefined;
     if (code === "ENOENT" || code === "ENOTDIR") return null;
     throw error;
   }

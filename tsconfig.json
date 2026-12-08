@@ -16,6 +16,6 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["bun-types"]
   },
-  "include": ["src/**/*", "build.ts"],
-  "exclude": ["node_modules", "bin", "dist"]
+  "include": ["src/**/*", "build.ts", "tools/**/*"],
+  "exclude": ["node_modules", "bin", "dist", "tools/oxlint/anti-slop"]
 }

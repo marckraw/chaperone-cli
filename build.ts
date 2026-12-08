@@ -81,4 +81,4 @@ async function main(): Promise<void> {
   console.log("Build complete!");
 }
 
-main();
+await main();

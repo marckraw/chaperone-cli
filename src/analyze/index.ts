@@ -8,6 +8,7 @@ import { countAIRules, mergeRulesIntoRawConfig, type RawConfig, type SkippedRule
 import { extractRulesFromInstructions } from "./llm-client";
 import type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./types";
 import { EXIT, parseArgs, UsageError } from "../utils/args";
+import { isRecord } from "../utils/record";
 
 const CONFIG_FILENAME = ".chaperone.json";
 
@@ -28,10 +29,10 @@ function readRawConfig(configFile: string, label: string): RawConfig {
       },
     ]);
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new ConfigError([{ level: "error", source: label, message: "config must be a JSON object" }]);
   }
-  return parsed as RawConfig;
+  return parsed;
 }
 
 /**
@@ -48,9 +49,10 @@ function validateExtracted(rules: unknown[]): { valid: CustomRule[]; invalid: Sk
       valid.push(normalized);
       return;
     }
-    const raw = rule as { id?: unknown; originalText?: unknown };
+    const raw = isRecord(rule) ? rule : {};
+    const originalText = raw["originalText"];
     invalid.push({
-      text: typeof raw?.originalText === "string" ? raw.originalText : String(raw?.id ?? `rule #${index}`),
+      text: typeof originalText === "string" ? originalText : String(raw["id"] ?? `rule #${index}`),
       reason: `Invalid rule: ${errors.map((diagnostic) => formatDiagnostic(diagnostic)).join("; ")}`,
     });
   });
@@ -117,16 +119,18 @@ export async function analyze(options: AnalyzeOptions): Promise<AnalyzeResult> {
 
   // Validate extracted rules with the full config schema
   log("Validating extracted rules...");
-  const { valid, invalid } = validateExtracted(response.rules as unknown[]);
+  const { valid, invalid } = validateExtracted(response.rules);
   for (const entry of invalid) {
     log(`Warning: ${entry.reason}`);
   }
   log(`Extracted ${valid.length} valid rules`);
 
   // Merge into the user's own file; ids inherited from presets are not reused
+  const rawRules = raw?.["rules"];
+  const rawCustom = isRecord(rawRules) ? rawRules["custom"] : undefined;
   const ownIds = new Set(
-    ((raw?.["rules"] as { custom?: unknown } | undefined)?.custom as Array<{ id?: unknown }> | undefined ?? [])
-      .map((rule) => rule?.id)
+    (Array.isArray(rawCustom) ? rawCustom : [])
+      .map((rule) => (isRecord(rule) ? rule["id"] : undefined))
       .filter((id): id is string => typeof id === "string")
   );
   const inheritedIds = new Set(

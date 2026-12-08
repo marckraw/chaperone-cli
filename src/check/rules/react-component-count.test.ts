@@ -144,7 +144,7 @@ describe("runReactComponentCountRule: component detection", () => {
     });
     expect(result.results).toEqual([]);
     const strict = await runReactComponentCountRule({ ...RULE, maxComponents: 1 }, { cwd, include: [], exclude: [] });
-    return (strict.results[0]?.context?.detectedPatterns as string[] | undefined) ?? [];
+    return strict.results[0]?.context?.detectedPatterns ?? [];
   }
 
   test("destructured props are not mistaken for the component body", async () => {

@@ -102,5 +102,5 @@ export async function runRegisteredInMapRule(rule: RegisteredInMapRule, options:
 }
 
 export function isRegisteredInMapRule(rule: unknown): rule is RegisteredInMapRule {
-  return typeof rule === "object" && rule !== null && (rule as RegisteredInMapRule).type === "registered-in-map";
+  return typeof rule === "object" && rule !== null && "type" in rule && rule.type === "registered-in-map";
 }

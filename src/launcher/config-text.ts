@@ -6,6 +6,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 import { DEFAULT_FIELD, isMisspelledDefaultKey, isMisspelledPinKey, PIN_FIELD } from "./pin";
+import { isRecord } from "../utils/record";
 
 interface Member {
   key: string;
@@ -77,6 +78,7 @@ function scanTopLevel(text: string): TopLevel | null {
 
     const keyStart = index;
     const keyEnd = skipString(text, index);
+    // SAFETY: skipString found the closing quote, so the slice is one whole JSON string literal.
     const key = JSON.parse(text.slice(keyStart, keyEnd)) as string;
     index = skipSpace(text, keyEnd);
     if (text[index] !== ":") return null;
@@ -116,10 +118,10 @@ export interface PinEdit {
  */
 export function setPinInConfigText(text: string, version: string): PinEdit {
   const parsed: unknown = JSON.parse(text);
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new Error("the config is not a JSON object");
   }
-  const config = parsed as Record<string, unknown>;
+  const config = parsed;
   const replacedKey = PIN_FIELD in config ? null : (Object.keys(config).find(isMisspelledPinKey) ?? null);
   const previous = config[PIN_FIELD] ?? (replacedKey ? config[replacedKey] : undefined);
 
@@ -194,10 +196,10 @@ export interface DefaultEdit {
  */
 export function setDefaultInConfigText(text: string | null, version: string | null): DefaultEdit {
   const parsed: unknown = text === null ? {} : JSON.parse(text);
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new Error("the file is not a JSON object");
   }
-  const entries = Object.entries(parsed as Record<string, unknown>);
+  const entries = Object.entries(parsed);
   const field = entries.find(([key]) => key === DEFAULT_FIELD);
   const misspelled = entries.filter(([key]) => isMisspelledDefaultKey(key));
   const previous = field ? field[1] : misspelled[0]?.[1];

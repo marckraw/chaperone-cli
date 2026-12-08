@@ -139,6 +139,6 @@ export function isCommentIntegrityRule(rule: unknown): rule is CommentIntegrityR
   return (
     typeof rule === "object" &&
     rule !== null &&
-    (rule as CommentIntegrityRule).type === "comment-integrity"
+    "type" in rule && rule.type === "comment-integrity"
   );
 }

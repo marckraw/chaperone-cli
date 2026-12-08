@@ -4,7 +4,7 @@ import { UsageError } from "../utils/args";
 import { loadConfigWithDiagnostics, getEffectivePatterns } from "./config-loader";
 import { runAllTools } from "./runners";
 import { runAllRules, summarizeRules } from "./rules";
-import { format, type OutputFormat } from "./formatters";
+import { format } from "./formatters";
 import type { CheckOptions, CheckResult, CheckSummary } from "./types";
 import { createRuleContext } from "./rules/utils/rule-context";
 import type { FileIndex } from "../utils/file-index";
@@ -161,7 +161,7 @@ export async function checkAndFormat(options: CheckOptionsWithProgress): Promise
   output: string;
 }> {
   const summary = await check(options);
-  const output = format(summary, options.format as OutputFormat, {
+  const output = format(summary, options.format, {
     quiet: options.quiet,
     noWarnings: options.noWarnings,
     color: options.color,

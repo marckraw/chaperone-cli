@@ -98,5 +98,5 @@ export async function runReservedNamesRule(rule: ReservedNamesRule, options: Rul
 }
 
 export function isReservedNamesRule(rule: unknown): rule is ReservedNamesRule {
-  return typeof rule === "object" && rule !== null && (rule as ReservedNamesRule).type === "reserved-names";
+  return typeof rule === "object" && rule !== null && "type" in rule && rule.type === "reserved-names";
 }

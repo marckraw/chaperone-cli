@@ -11,21 +11,25 @@
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import { releaseAsset, resolveMachineConfigPath } from "../launcher/paths";
 import { makeProject } from "./fixtures";
 
 /** This machine's release asset name. */
 export const ASSET = releaseAsset(process.platform, process.arch) ?? "chaperone-unsupported";
 
-export interface FakeReport {
-  label: string;
-  argv: string[];
-  cwd: string;
-  pid: number;
-  launched: string | null;
-  noUpdateCheck: string | null;
-  passthrough: string | null;
-}
+const FakeReportSchema = z.object({
+  label: z.string(),
+  argv: z.array(z.string()),
+  cwd: z.string(),
+  pid: z.number(),
+  launched: z.string().nullable(),
+  noUpdateCheck: z.string().nullable(),
+  passthrough: z.string().nullable(),
+});
+
+/** What a fake binary prints about how it was started. */
+export type FakeReport = z.infer<typeof FakeReportSchema>;
 
 const PROGRAM = `
 const report = {
@@ -94,7 +98,8 @@ export interface ReleaseServer {
   url: string;
   /** Paths requested, in order */
   requests: string[];
-  stop(): void;
+  /** Stop the server, closing open connections; resolves once it has stopped */
+  stop(): Promise<void>;
 }
 
 /**
@@ -268,7 +273,8 @@ export async function runChaperone(
 }
 
 /** The fake binary's report: the first line it printed. */
-export const report = (run: Run): FakeReport => JSON.parse(run.stdout.trim().split("\n")[0]!);
+export const report = (run: Run): FakeReport =>
+  FakeReportSchema.parse(JSON.parse(run.stdout.trim().split("\n")[0]!));
 
 /** The files in a sandbox cache's directory for `version`. */
 export const cachedFiles = (box: Sandbox, version: string): string[] =>

@@ -239,6 +239,6 @@ export function isAIGeneratedRule(rule: unknown): boolean {
   return (
     typeof rule === "object" &&
     rule !== null &&
-    typeof (rule as RegexRule).source === "string"
+    "source" in rule && typeof rule.source === "string"
   );
 }
