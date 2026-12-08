@@ -3,6 +3,7 @@
  *
  * @throws {SyntaxError} when the text is not valid JSONC
  */
+// oxlint-disable-next-line quality/no-unknown-returns -- returns whatever the JSON text holds; the callers check it
 export function parseJsonc(text: string): unknown {
   let output = "";
   let index = 0;

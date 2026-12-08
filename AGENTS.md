@@ -19,8 +19,10 @@ bun run src/cli.ts       # Run CLI directly
 bun run build            # Build for current platform
 bun run build:all        # Build for all platforms
 
-# Testing
+# Testing and checks
 bun test                 # Run tests
+bun run check            # Chaperone checks itself: tsc, oxlint and the rules in .chaperone.json
+bun run lint             # oxlint alone (.oxlintrc.json)
 
 # Linking globally
 bun link                 # Link package globally for development
@@ -33,6 +35,14 @@ This project is built with Bun. Always use `bun` commands:
 - ❌ `npm install` → ✅ `bun install`
 - ❌ `npm run` → ✅ `bun run`
 - ❌ `npx` → ✅ `bunx`
+
+## Linting
+
+oxlint runs a short list of mostly type-aware rules (`.oxlintrc.json`), inside `bun run check` and in CI. It needs Node 22.18 or later on the PATH (CI sets up Node 24).
+
+- Fix findings; don't silence them. Where a rule is wrong for one line, use `// oxlint-disable-next-line <rule>` with a comment saying why.
+- Every type assertion in source (`as X`, not `as const`) needs a `// SAFETY:` comment just before it, saying what makes it true. One comment covers every assertion in its statement, so it must speak for each. Where nothing is guaranteed, say so: "compatibility: kept as in 1.x; the input is not validated here". In new code, prefer a type guard or a narrowing check, which needs no comment.
+- In existing code, a lint fix must not change behaviour, error text or exported types: annotate it (a SAFETY comment, or a narrow disable with its reason) rather than rewriting it.
 
 ## Changesets
 

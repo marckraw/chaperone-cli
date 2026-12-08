@@ -65,10 +65,30 @@ export function replaceWithTransforms(
 ): string {
   return value.replace(regex, (...args: unknown[]) => {
     const hasGroups = typeof args[args.length - 1] === "object" && args[args.length - 1] !== undefined;
+    // SAFETY: assumes the native replace protocol, as for the plain RegExp built from a rule's
+    // pattern: String.prototype.replace calls this with (match, ...groups, offset, input), plus the
+    // named-groups object when the regex has named groups. A RegExp whose Symbol.replace is
+    // overridden can call it with anything; that is not checked here. `hasGroups` says the last
+    // argument is that object, whose values are strings or undefined.
     const named = (hasGroups ? args[args.length - 1] : undefined) as Record<string, string | undefined> | undefined;
     const tail = hasGroups ? 3 : 2;
+    // SAFETY: assumes the native replace protocol, as for the plain RegExp built from a rule's
+    // pattern: String.prototype.replace calls this with (match, ...groups, offset, input), plus the
+    // named-groups object when the regex has named groups. A RegExp whose Symbol.replace is
+    // overridden can call it with anything; that is not checked here. The first argument is the
+    // matched text.
     const matched = args[0] as string;
+    // SAFETY: assumes the native replace protocol, as for the plain RegExp built from a rule's
+    // pattern: String.prototype.replace calls this with (match, ...groups, offset, input), plus the
+    // named-groups object when the regex has named groups. A RegExp whose Symbol.replace is
+    // overridden can call it with anything; that is not checked here. `tail` from the end is the
+    // offset, a number.
     const offset = args[args.length - tail] as number;
+    // SAFETY: assumes the native replace protocol, as for the plain RegExp built from a rule's
+    // pattern: String.prototype.replace calls this with (match, ...groups, offset, input), plus the
+    // named-groups object when the regex has named groups. A RegExp whose Symbol.replace is
+    // overridden can call it with anything; that is not checked here. Between the match and the
+    // offset are the groups, each a string or undefined.
     const groups = args.slice(1, args.length - tail) as Array<string | undefined>;
 
     const numbered = (index: number): string => {

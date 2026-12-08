@@ -57,6 +57,11 @@ export function parseESLintOutput(output: string, cwd: string): CheckResult[] | 
   }
 
   const results: CheckResult[] = [];
+  // SAFETY: compatibility: kept as in 1.x; the input is not validated here. The array is read as
+  // ESLint's file results, but `rules.eslint.args` can name another formatter (ESLint uses the last
+  // --format), so it can hold anything: an entry without a string `filePath` or a null message
+  // throws (a runner error), a string `messages` is read character by character, and other fields
+  // pass through as they are.
   for (const file of parsed as ESLintFileResult[]) {
     const relativePath = relative(cwd, file.filePath);
     for (const msg of file.messages ?? []) {

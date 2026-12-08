@@ -51,6 +51,8 @@ export function readJsonFile<T>(path: string): T | null {
       return null;
     }
     const content = readFileSync(path, "utf-8");
+    // SAFETY: compatibility: kept as in 1.x; the input is not validated here. `T` is the caller's
+    // claim about the file's content.
     return JSON.parse(content) as T;
   } catch {
     return null;

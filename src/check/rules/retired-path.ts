@@ -42,6 +42,8 @@ export async function runRetiredPathRule(
 }
 
 export function isRetiredPathRule(rule: unknown): rule is RetiredPathRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return (
     typeof rule === "object" &&
     rule !== null &&

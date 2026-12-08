@@ -220,6 +220,19 @@ describe("package-fields", () => {
     ]);
   });
 
+  test("reads array properties by name, as property lookups", async () => {
+    const cwd = makeProject({ "package.json": JSON.stringify({ name: "x", workspaces: ["packages/*"] }) });
+    const rule: PackageFieldsRule = {
+      type: "package-fields",
+      id: "workspaces",
+      severity: "error",
+      requiredFields: ["workspaces.length", "workspaces.0"],
+      forbiddenFields: ["workspaces.00", "workspaces.1"],
+    };
+    const result = await runPackageFieldsRule(rule, { cwd, ...OPTIONS });
+    expect(result.results).toEqual([]);
+  });
+
   test("reports a missing package.json", async () => {
     const result = await runPackageFieldsRule(RULE, { cwd: makeProject(), ...OPTIONS });
     expect(result.results[0]!.message).toBe("package.json not found");

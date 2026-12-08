@@ -67,6 +67,17 @@ describe("eslint runner", () => {
     );
   });
 
+  test("reads its output as ESLint's, field by field, as it always has", () => {
+    const warning = '[{ "filePath": "/project/src/a.js", "messages": [{ "ruleId": "example", "severity": 1 }] }]';
+    const results = parseESLintOutput(warning, "/project");
+    expect(results).toHaveLength(1);
+    expect(results?.[0]).toMatchObject({ file: "src/a.js", rule: "eslint/example", severity: "warning" });
+    const run = interpretESLintRun(exec({ stdout: warning }), "/project", "eslint --format json .");
+    expect(run.results.map((result) => [result.rule, result.severity])).toEqual([["eslint/example", "warning"]]);
+    expect(parseESLintOutput('[{ "filePath": "/project/a.js" }]', "/project")).toEqual([]);
+    expect(() => parseESLintOutput("[{}]", "/project")).toThrow();
+  });
+
   test("fails closed on a configuration crash (exit code 2)", () => {
     const run = interpretESLintRun(
       exec({ stderr: fixture("eslint-config-crash.stderr.txt"), exitCode: 2 }),
@@ -191,6 +202,12 @@ describe("typescript runner: solution-style configs", () => {
     expect(checksNothing(solution, ["-p", "tsconfig.app.json"])).toBe(false);
     expect(checksNothing('{ "include": ["src"] }')).toBe(false);
     expect(checksNothing('{ "extends": "./base.json", "files": [], "references": [{ "path": "./a" }] }')).toBe(false);
+  });
+
+  test("a tsconfig.json holding null fails the check, even where tsc would not run", () => {
+    expect(() => checksNothing("null")).toThrow();
+    expect(checksNothing("[]")).toBe(false);
+    expect(checksNothing('"text"')).toBe(false);
   });
 });
 

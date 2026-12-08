@@ -118,6 +118,8 @@ export function checksNothing(tsconfigText: string, args: readonly string[] = []
   } catch {
     return false; // tsc reports invalid configs itself
   }
+  // SAFETY: compatibility: kept as in 1.x; the input is not validated here. The fields are read as
+  // unknown and checked below; a config that is null makes this throw, which fails the check.
   const config = raw as { files?: unknown; include?: unknown; references?: unknown; extends?: unknown };
   return (
     Array.isArray(config.files) &&

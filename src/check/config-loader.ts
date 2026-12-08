@@ -81,6 +81,7 @@ function displayPath(cwd: string, absolutePath: string): string {
     : absolutePath;
 }
 
+// oxlint-disable-next-line quality/no-unknown-returns -- returns whatever the file holds; the callers validate it
 function parseJsonFile(absolutePath: string, label: string, state: LoadState): unknown {
   let text: string;
   try {
@@ -134,6 +135,10 @@ function addSource(
     });
   }
 
+  // SAFETY: compatibility: kept as in 1.x; the input is not validated here. validateConfigShape
+  // above records a field of the wrong shape as an error, and the loader throws on any error before
+  // sources are merged. Until then only `extends` and `rules.custom` are read, and both are checked
+  // again below.
   const config = raw as Partial<ChaperoneConfig> & { extends?: string | string[] };
   const extendsList =
     typeof config.extends === "string"
@@ -157,6 +162,8 @@ function addSource(
       const validation = validateRule(entry, label, path);
       state.diagnostics.push(...validation.diagnostics);
 
+      // SAFETY: reads `id` of an entry that may be anything (`?.` covers null and undefined); the
+      // second read happens only once the first found a string.
       const id =
         typeof (entry as { id?: unknown } | null)?.id === "string" ? (entry as { id: string }).id : null;
       const hasErrors = validation.diagnostics.some((diagnostic) => diagnostic.level === "error");
@@ -383,6 +390,8 @@ export function loadConfigWithDiagnostics(cwd: string, configPath?: string): Loa
       (source) =>
         source.label !== disabled.source && source.rules.some((rule) => rule.id === disabled.id)
     );
+    // SAFETY: a disabled entry is typed as a CustomRule but may have only `id` and `disabled`
+    // (validateRule accepts it so), so its `type` is read as unknown.
     const isStub = !entry || typeof (entry.rule as { type?: unknown }).type !== "string";
     if (isStub && !definedElsewhere) {
       state.diagnostics.push({

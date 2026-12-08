@@ -189,6 +189,16 @@ describe("validateRule", () => {
     expect(result.rule).toMatchObject({ id: "preset/no-legacy-dirs", disabled: true });
   });
 
+  test("a disabled entry is returned as written: the same object, its prototype included", () => {
+    const entry = Object.assign(Object.create({ toJSON: () => ({ id: "off", disabled: true, from: "prototype" }) }), {
+      id: "off",
+      disabled: true,
+    });
+    const rule = validateRule(entry, ".chaperone.json", PATH).rule;
+    expect(rule).toBe(entry);
+    expect(JSON.stringify(rule)).toBe('{"id":"off","disabled":true,"from":"prototype"}');
+  });
+
   test("rejects non-object entries", () => {
     expect(errorsOf("regex")[0]!.message).toContain("rule must be an object");
   });

@@ -66,6 +66,8 @@ export function readMachineConfigText(file: MachineConfigFile): string | null {
   try {
     return readFileSync(file.path, "utf-8");
   } catch (error) {
+    // SAFETY: readFileSync throws Node's system errors, which carry `code`; an error without one
+    // gives undefined and is thrown again below.
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") return null;
     throw error;

@@ -184,5 +184,7 @@ export async function runRepeatedLiteralRule(
  * Check if a rule is a RepeatedLiteralRule
  */
 export function isRepeatedLiteralRule(rule: unknown): rule is RepeatedLiteralRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return typeof rule === "object" && rule !== null && (rule as RepeatedLiteralRule).type === "repeated-literal";
 }

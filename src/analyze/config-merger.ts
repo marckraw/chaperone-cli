@@ -39,6 +39,8 @@ export function isAIGeneratedRule(rule: unknown): boolean {
  * Get count of AI-generated rules in config
  */
 export function countAIRules(config: ChaperoneConfig | RawConfig): number {
+  // SAFETY: only `rules?.custom` is read, as unknown, and Array.isArray checks it below; `?.`
+  // covers a null or missing `rules`, and a value without `custom` gives undefined.
   const rules = (config as { rules?: { custom?: unknown } }).rules?.custom;
   return Array.isArray(rules) ? rules.filter(isAIGeneratedRule).length : 0;
 }
@@ -93,8 +95,16 @@ export function mergeRules(
   extractedRules: CustomRule[],
   force = false
 ): { config: ChaperoneConfig; added: CustomRule[]; skipped: CustomRule[] } {
+  // SAFETY: compatibility: kept as in 1.x; the input is not validated here. The ChaperoneConfig is
+  // read as a RawConfig: mergeRulesIntoRawConfig reads only `rules` and `rules.custom` from it,
+  // checking both, and copies the rest with structuredClone.
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- deprecated wrapper kept identical to 1.x for API compatibility
   const result = mergeRulesIntoRawConfig(config as unknown as RawConfig, extractedRules, { force });
   return {
+    // SAFETY: compatibility: kept as in 1.x; not validated here. The result is a copy of the config
+    // passed in, with `rules.custom` holding its array entries (none when it was not an array) and
+    // then the added rules: a ChaperoneConfig as far as the input was one.
+    // oxlint-disable-next-line quality/no-chained-type-assertions -- deprecated wrapper kept identical to 1.x for API compatibility
     config: result.config as unknown as ChaperoneConfig,
     added: result.added,
     skipped: result.skipped.map((entry) => entry.rule),

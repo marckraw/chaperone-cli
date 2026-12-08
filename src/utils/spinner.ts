@@ -21,6 +21,7 @@ export interface Spinner {
 
 export interface SpinnerOptions {
   /** Where to draw (default: process.stderr) */
+  // oxlint-disable-next-line quality/no-unknown-returns -- compatibility: kept as in 1.x: any stream's write, whatever it returns (the result is ignored)
   stream?: { write(chunk: string): unknown };
   /** When false every method is a no-op (default: false) */
   enabled?: boolean;

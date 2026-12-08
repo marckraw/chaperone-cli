@@ -2,6 +2,8 @@
  * Tool detection logic for Chaperone init
  */
 
+import { readFileSync } from "node:fs";
+import type * as TypeScript from "typescript";
 import { fileExists, readJsonFile, findFirstExisting, joinPath } from "../utils/fs";
 import {
   ESLINT_FLAT_CONFIG_FILES,
@@ -14,7 +16,6 @@ import type {
   TypeScriptDetection,
   TypeScriptSettings,
   ESLintDetection,
-  ESLintConfigFormat,
   PrettierDetection,
   PackageManagerDetection,
   PackageManagerName,
@@ -48,6 +49,39 @@ interface PackageJson {
 }
 
 /**
+ * Read tsconfig.json as readJsonFile reads JSON (null when it is missing or cannot be parsed). Text
+ * that is not strict JSON is read as tsc reads it, with comments and trailing commas.
+ */
+function readTsconfig(path: string): TSConfig | null {
+  try {
+    if (!fileExists(path)) {
+      return null;
+    }
+    const text = readFileSync(path, "utf-8");
+    try {
+      // SAFETY: compatibility: kept as in 1.x, which read it with readJsonFile<TSConfig>; the input
+      // is not validated here.
+      return JSON.parse(text) as TSConfig;
+    } catch {
+      return parseAsTsc(path, text);
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** tsconfig.json text read with tsc's own parser; null when tsc reports an error in it. */
+function parseAsTsc(path: string, text: string): TSConfig | null {
+  // Loaded only here: typescript is large, and strict JSON needs none of it.
+  const ts: typeof TypeScript = require("typescript");
+  const { config, error } = ts.parseConfigFileTextToJson(path, text);
+  if (error) return null;
+  // SAFETY: compatibility: kept as in 1.x, which read the file as a TSConfig without checks; the
+  // input is not validated here.
+  return config as TSConfig;
+}
+
+/**
  * Detect TypeScript configuration
  */
 export function detectTypeScript(cwd: string): TypeScriptDetection {
@@ -58,7 +92,7 @@ export function detectTypeScript(cwd: string): TypeScriptDetection {
   }
 
   const fullPath = joinPath(cwd, configPath);
-  const tsconfig = readJsonFile<TSConfig>(fullPath);
+  const tsconfig = readTsconfig(fullPath);
 
   const settings: TypeScriptSettings = {};
 
@@ -88,7 +122,7 @@ export function detectESLint(cwd: string): ESLintDetection {
     return {
       detected: true,
       configPath: flatConfig,
-      configFormat: "flat" as ESLintConfigFormat,
+      configFormat: "flat",
     };
   }
 
@@ -98,7 +132,7 @@ export function detectESLint(cwd: string): ESLintDetection {
     return {
       detected: true,
       configPath: legacyConfig,
-      configFormat: "legacy" as ESLintConfigFormat,
+      configFormat: "legacy",
     };
   }
 
@@ -110,7 +144,7 @@ export function detectESLint(cwd: string): ESLintDetection {
       return {
         detected: true,
         configPath: "package.json",
-        configFormat: "legacy" as ESLintConfigFormat,
+        configFormat: "legacy",
       };
     }
   }

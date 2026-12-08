@@ -152,6 +152,10 @@ async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebu
   }
 
   // Unreachable for validated configs; never skip a rule silently.
+  // SAFETY: compatibility: kept as in 1.x: reached only for a rule whose `type` no guard above
+  // matched, which a validated config cannot have; it is read only to report it, assuming its `id`
+  // is a string, as 1.x did.
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- compatibility: kept as in 1.x: reached only for a rule of a type no runner handles, which a validated config cannot have; `id` and `type` are read to report it
   const unknownRule = rule as unknown as { id: string; type?: unknown };
   return errorResult(unknownRule.id, `config/${unknownRule.id}`, `Unknown rule type "${String(unknownRule.type)}"`);
 }
@@ -178,6 +182,8 @@ export async function runAllRules(
   onDebug?.(`Found ${customRules.length} custom rule(s) in config`);
 
   for (const [position, rule] of customRules.entries()) {
+    // SAFETY: a programmatic caller may pass anything as a rule (validated just below), so `id` is
+    // read as unknown; `?.` covers undefined.
     const rawId = (rule as { id?: unknown } | undefined)?.id;
     const ruleId = typeof rawId === "string" ? rawId : `#${position}`;
 

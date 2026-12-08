@@ -77,6 +77,7 @@ function scanTopLevel(text: string): TopLevel | null {
 
     const keyStart = index;
     const keyEnd = skipString(text, index);
+    // SAFETY: skipString found the closing quote, so the slice is one whole JSON string literal.
     const key = JSON.parse(text.slice(keyStart, keyEnd)) as string;
     index = skipSpace(text, keyEnd);
     if (text[index] !== ":") return null;
@@ -119,6 +120,7 @@ export function setPinInConfigText(text: string, version: string): PinEdit {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error("the config is not a JSON object");
   }
+  // SAFETY: checked above: a non-null object that is not an array.
   const config = parsed as Record<string, unknown>;
   const replacedKey = PIN_FIELD in config ? null : (Object.keys(config).find(isMisspelledPinKey) ?? null);
   const previous = config[PIN_FIELD] ?? (replacedKey ? config[replacedKey] : undefined);
@@ -197,6 +199,7 @@ export function setDefaultInConfigText(text: string | null, version: string | nu
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error("the file is not a JSON object");
   }
+  // SAFETY: checked above: a non-null object that is not an array.
   const entries = Object.entries(parsed as Record<string, unknown>);
   const field = entries.find(([key]) => key === DEFAULT_FIELD);
   const misspelled = entries.filter(([key]) => isMisspelledDefaultKey(key));

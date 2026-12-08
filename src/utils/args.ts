@@ -90,5 +90,9 @@ export function parseArgs<T extends Record<string, FlagSpec>>(args: readonly str
     result[key] = value;
   }
 
+  // SAFETY: within this function: each key set above is a key of `spec`, set to true for a flag
+  // whose `type` is "boolean" and to a string for the others. That is the shape ParsedFlags<T>
+  // describes when each flag's `type` is the literal "boolean" or "string", as every spec here
+  // declares it.
   return result as ParsedFlags<T>;
 }

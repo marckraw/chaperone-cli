@@ -59,6 +59,9 @@ export function findConfigFile(cwd: string, candidates: readonly string[]): stri
  */
 export function packageJsonHasKey(cwd: string, key: string): boolean {
   try {
+    // SAFETY: compatibility: kept as in 1.x; the input is not validated here. A package.json that
+    // is null throws on the next line, which the catch turns into false; any other value is read
+    // for one key.
     const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf-8")) as Record<string, unknown>;
     return pkg[key] !== undefined;
   } catch {

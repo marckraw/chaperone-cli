@@ -74,6 +74,8 @@ export function parseCommandResults(
     const detail = error instanceof Error ? error.message : String(error);
     return { error: stdout.trim() ? `stdout is not JSON (${detail})` : "stdout is empty" };
   }
+  // SAFETY: a non-null object (checked in the same expression); `results` is read as unknown and
+  // checked with Array.isArray below.
   const list = typeof data === "object" && data !== null ? (data as { results?: unknown }).results : undefined;
   if (!Array.isArray(list)) {
     return { error: 'stdout must be a JSON object with a "results" array' };
@@ -85,6 +87,7 @@ export function parseCommandResults(
     if (typeof item !== "object" || item === null || Array.isArray(item)) {
       return { error: `${where} must be an object` };
     }
+    // SAFETY: checked above: a non-null object that is not an array.
     const entry = item as Record<string, unknown>;
     for (const field of ["file", "message"] as const) {
       if (typeof entry[field] !== "string" || entry[field] === "") {
@@ -101,10 +104,14 @@ export function parseCommandResults(
         return { error: `${where} has "${field}" ${JSON.stringify(entry[field])}; it must be a whole number of at least 1` };
       }
     }
+    // SAFETY: the loop above returned unless `file` is a nonempty string.
     const file = projectPath(entry["file"] as string, projectRoot);
     if (file === null || file === ".") {
       return { error: `${where} has "file" ${JSON.stringify(entry["file"])}, which is not a file in the project` };
     }
+    // SAFETY: the loops above returned unless `message` is a nonempty string, `fingerprint` and
+    // `suggestion` are strings when present, and `line` and `column` are whole numbers of at least
+    // 1 when present.
     results.push({
       file,
       message: entry["message"] as string,
@@ -287,5 +294,7 @@ export async function runCommandRule(
  * Check if a rule is a CommandRule.
  */
 export function isCommandRule(rule: unknown): rule is CommandRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return typeof rule === "object" && rule !== null && (rule as CommandRule).type === "command";
 }

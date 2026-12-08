@@ -73,7 +73,7 @@ interface RawTsconfig {
 function readTsconfig(absolutePath: string): RawTsconfig | null {
   try {
     const parsed = parseJsonc(readFileSync(absolutePath, "utf-8"));
-    return typeof parsed === "object" && parsed !== null ? (parsed as RawTsconfig) : null;
+    return typeof parsed === "object" && parsed !== null ? parsed : null;
   } catch {
     return null;
   }

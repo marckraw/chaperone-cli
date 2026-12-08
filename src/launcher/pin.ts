@@ -148,6 +148,7 @@ export type PinState =
  */
 export function readPin(raw: unknown): PinState {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { kind: "none" };
+  // SAFETY: checked above: a non-null object that is not an array.
   const config = raw as Record<string, unknown>;
 
   if (Object.prototype.hasOwnProperty.call(config, PIN_FIELD)) {
@@ -232,6 +233,7 @@ export function defaultFromConfigText(text: string | null, label: string): Machi
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return invalid(`the file must hold a JSON object, such as { "${DEFAULT_FIELD}": "${EXAMPLE_VERSION}" }`);
   }
+  // SAFETY: checked above: a non-null object that is not an array.
   const config = raw as Record<string, unknown>;
 
   if (Object.prototype.hasOwnProperty.call(config, DEFAULT_FIELD)) {

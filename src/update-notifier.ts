@@ -110,6 +110,8 @@ export function readCache(): UpdateCache | null {
       typeof parsed.latestVersion === "string" &&
       typeof parsed.currentVersion === "string"
     ) {
+      // SAFETY: checked just above: the three fields of UpdateCache have their types (any other
+      // field stays on it, as in 1.x).
       return parsed as UpdateCache;
     }
     return null;
@@ -143,6 +145,9 @@ export async function fetchLatestVersion(): Promise<string | null> {
 
     if (!response.ok) return null;
 
+    // SAFETY: compatibility: kept as in 1.x; the input is not validated here. It is GitHub's
+    // release response; `tag_name` is checked to be a string below, and a null body throws, which
+    // the catch turns into null.
     const data = (await response.json()) as { tag_name?: string };
     if (typeof data.tag_name !== "string") return null;
 

@@ -303,6 +303,7 @@ export function parseBaseline(text: string, source = BASELINE_FILENAME): Baselin
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     throw new BaselineError(`${source} must be an object with "version" and "entries"`);
   }
+  // SAFETY: checked above: a non-null object; both fields are read as unknown and checked below.
   const { version, entries } = data as { version?: unknown; entries?: unknown };
   if (version !== BASELINE_VERSION) {
     throw new BaselineError(`${source} has version ${JSON.stringify(version)}; this Chaperone reads version ${BASELINE_VERSION}`);
@@ -320,6 +321,7 @@ function parseEntry(value: unknown, where: string): BaselineEntry {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new BaselineError(`${where} must be an object`);
   }
+  // SAFETY: checked above: a non-null object that is not an array.
   const entry = value as Record<string, unknown>;
   for (const field of ["rule", "file", "fingerprint"] as const) {
     if (typeof entry[field] !== "string") {
@@ -330,13 +332,14 @@ function parseEntry(value: unknown, where: string): BaselineEntry {
   if (count !== undefined && !(typeof count === "number" && Number.isInteger(count) && count >= 1)) {
     throw new BaselineError(`${where} has "count" ${JSON.stringify(count)}; it must be a whole number of at least 1`);
   }
+  // SAFETY: the loop above threw unless `rule`, `file` and `fingerprint` are strings.
   const parsed: BaselineEntry = {
     rule: entry["rule"] as string,
     file: entry["file"] as string,
     fingerprint: entry["fingerprint"] as string,
     message: typeof entry["message"] === "string" ? entry["message"] : "",
   };
-  return count === undefined || count === 1 ? parsed : { ...parsed, count: count as number };
+  return count === undefined || count === 1 ? parsed : { ...parsed, count: count };
 }
 
 /**

@@ -21,13 +21,22 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
+      # oxlint (in the self-check) loads a TypeScript plugin and starts tsrs with Node: 22.18 or later.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Test
         run: bun test
 
-      - name: Self-check (Chaperone checks itself, including tsc)
+      - name: oxlint alone (timed; the self-check below runs it too)
+        run: bun run lint
+
+      - name: Self-check (Chaperone checks itself, including tsc and oxlint)
         run: bun run src/cli.ts check
 
       - name: Build binary

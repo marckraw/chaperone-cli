@@ -293,6 +293,9 @@ export function walkFiles(root: string, options: WalkOptions = {}): string[] {
       entries = readDirectory(frame.absolute);
     } catch (error) {
       // A missing base directory simply has no files; anything else is reported
+      // SAFETY: compatibility: kept as in 1.x; the input is not validated here. `code` is read from
+      // whatever readDirectory threw; `?.` covers null and undefined, and a value without `code`
+      // gives undefined, which is reported as unreadable.
       if ((error as NodeJS.ErrnoException)?.code !== "ENOENT" || frame.relative !== base) {
         onUnreadable?.(frame.relative, error);
       }

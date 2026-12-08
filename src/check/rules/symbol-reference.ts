@@ -172,6 +172,8 @@ export async function runSymbolReferenceRule(
  * Check if a rule is a SymbolReferenceRule.
  */
 export function isSymbolReferenceRule(rule: unknown): rule is SymbolReferenceRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return (
     typeof rule === "object"
     && rule !== null

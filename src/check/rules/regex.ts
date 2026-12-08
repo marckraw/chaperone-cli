@@ -141,5 +141,7 @@ function restOfLine(content: string, offset: number): string {
  * Check if a rule is a RegexRule
  */
 export function isRegexRule(rule: unknown): rule is RegexRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return typeof rule === "object" && rule !== null && (rule as RegexRule).type === "regex";
 }

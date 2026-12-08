@@ -94,7 +94,8 @@ export interface ReleaseServer {
   url: string;
   /** Paths requested, in order */
   requests: string[];
-  stop(): void;
+  /** Stop the server, closing open connections; resolves once it has stopped */
+  stop(): Promise<void>;
 }
 
 /**
@@ -268,6 +269,7 @@ export async function runChaperone(
 }
 
 /** The fake binary's report: the first line it printed. */
+// oxlint-disable-next-line typescript/no-unsafe-return -- compatibility: kept as in 1.x; the input is not validated here (the fake binary's own JSON line)
 export const report = (run: Run): FakeReport => JSON.parse(run.stdout.trim().split("\n")[0]!);
 
 /** The files in a sandbox cache's directory for `version`. */

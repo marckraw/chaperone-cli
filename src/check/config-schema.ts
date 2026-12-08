@@ -427,6 +427,8 @@ function collectUnknownKeys(
     if (!isPlainObject(value) || inner._def.unknownKeys === "passthrough") {
       return;
     }
+    // SAFETY: a ZodObject's shape maps each key to its schema, a ZodTypeAny; `instanceof` above
+    // cannot carry the type parameter, so the shape is `any` here.
     const shape = inner.shape as Record<string, z.ZodTypeAny>;
     const known = Object.keys(shape);
     for (const [key, child] of Object.entries(value)) {
@@ -439,21 +441,26 @@ function collectUnknownKeys(
     }
   } else if (inner instanceof z.ZodArray) {
     if (Array.isArray(value)) {
+      // oxlint-disable-next-line typescript/no-unsafe-argument -- zod's `instanceof` narrowing gives ZodArray<any>; its element schema is a ZodTypeAny
       value.forEach((item, index) => collectUnknownKeys(inner.element, item, [...path, index], out));
     }
   } else if (inner instanceof z.ZodRecord) {
     if (isPlainObject(value)) {
       for (const [key, child] of Object.entries(value)) {
+        // oxlint-disable-next-line typescript/no-unsafe-argument -- zod's `instanceof` narrowing gives ZodRecord<any>; its value schema is a ZodTypeAny
         collectUnknownKeys(inner.valueSchema, child, [...path, key], out);
       }
     }
   }
 }
 
+// oxlint-disable-next-line quality/no-unknown-returns -- returns whatever an invalid config holds at the path; the callers narrow it
 function valueAt(root: unknown, path: readonly PathSegment[]): unknown {
   let current = root;
   for (const segment of path) {
     if (current === null || typeof current !== "object") return undefined;
+    // SAFETY: `current` is a non-null object (checked above), and reading any key of one is
+    // defined: the own or inherited value, or undefined.
     current = (current as Record<string | number, unknown>)[segment];
   }
   return current;
@@ -608,6 +615,7 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
       }
       regex(["captureFromPath", "pattern"]);
       regex(["assertions", "firstLine"]);
+      // SAFETY: the same field Array.isArray has just checked.
       const hasContract =
         [
           "requiredPatterns",
@@ -799,11 +807,17 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
 
   // A disabled entry only needs an id: it switches off a rule with the same id.
   if (raw["disabled"] === true) {
+    // SAFETY: widening only: a readonly tuple of strings is a readonly string[], so `includes`
+    // takes any string.
     if (typeof type === "string" && !(RULE_TYPES as readonly string[]).includes(type)) {
       add("warning", `disabled rule has unknown type "${type}"`, ["type"]);
     }
     return {
       diagnostics,
+      // SAFETY: compatibility: kept as in 1.x: a disabled entry with an `id` and no error is
+      // returned as written, typed as a CustomRule although it may have only `id` and `disabled`;
+      // the loader reads those two and drops it before any runner sees it.
+      // oxlint-disable-next-line quality/no-chained-type-assertions -- compatibility: kept as in 1.x: a disabled entry needs only an `id`, so it is not a full CustomRule; the loader reads its `id` and `disabled` and drops it before any runner sees it
       rule: diagnostics.some((d) => d.level === "error") ? null : (raw as unknown as CustomRule),
     };
   }
@@ -823,6 +837,8 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     return { diagnostics, rule: null };
   }
 
+  // SAFETY: widening only: a readonly tuple of strings is a readonly string[], so `includes` takes
+  // any string.
   if (!(RULE_TYPES as readonly string[]).includes(type)) {
     add(
       "error",
@@ -832,6 +848,7 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     return { diagnostics, rule: null };
   }
 
+  // SAFETY: the `includes` check above returned unless `type` is one of RULE_TYPES.
   const ruleType = type as RuleType;
   const schema: z.AnyZodObject = RULE_SCHEMAS[ruleType];
   const parsed = schema.safeParse(raw);
@@ -861,6 +878,11 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     return { diagnostics, rule: null };
   }
 
+  // SAFETY: compatibility: kept as in 1.x: no error was found, but validation checked the values
+  // the zod shape and the checks above read from `raw`. Returning `raw` itself rather than zod's
+  // parsed copy assumes it gives the same values when read again, which a parsed JSON object does
+  // and an object with getters need not. Unknown fields stay on it.
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- the zod shape for this type and the checks above found no error, so the entry has a CustomRule's fields; unknown fields stay on it, as in 1.x
   return { diagnostics, rule: normalizeRule(raw as unknown as CustomRule) };
 }
 

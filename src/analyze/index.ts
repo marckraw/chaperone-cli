@@ -31,6 +31,8 @@ function readRawConfig(configFile: string, label: string): RawConfig {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new ConfigError([{ level: "error", source: label, message: "config must be a JSON object" }]);
   }
+  // SAFETY: checked above: a non-null object that is not an array, which is what RawConfig
+  // (Record<string, unknown>) describes.
   return parsed as RawConfig;
 }
 
@@ -48,6 +50,8 @@ function validateExtracted(rules: unknown[]): { valid: CustomRule[]; invalid: Sk
       valid.push(normalized);
       return;
     }
+    // SAFETY: compatibility: kept as in 1.x; the input is not validated here. Both fields are read
+    // as unknown and checked or stringified before use; `?.` covers null and undefined.
     const raw = rule as { id?: unknown; originalText?: unknown };
     invalid.push({
       text: typeof raw?.originalText === "string" ? raw.originalText : String(raw?.id ?? `rule #${index}`),
@@ -117,13 +121,18 @@ export async function analyze(options: AnalyzeOptions): Promise<AnalyzeResult> {
 
   // Validate extracted rules with the full config schema
   log("Validating extracted rules...");
-  const { valid, invalid } = validateExtracted(response.rules as unknown[]);
+  const { valid, invalid } = validateExtracted(response.rules);
   for (const entry of invalid) {
     log(`Warning: ${entry.reason}`);
   }
   log(`Extracted ${valid.length} valid rules`);
 
   // Merge into the user's own file; ids inherited from presets are not reused
+  // SAFETY: compatibility: kept as in 1.x; the input is not validated here. `raw` and the validated
+  // config come from two reads of the file (readRawConfig, then loadConfigWithDiagnostics, which
+  // throws on any error), so validation covers the second read only. This assumes the file did not
+  // change in between: then `rules.custom` is an array or absent, and its entries are objects. Each
+  // `id` is checked to be a string below.
   const ownIds = new Set(
     ((raw?.["rules"] as { custom?: unknown } | undefined)?.custom as Array<{ id?: unknown }> | undefined ?? [])
       .map((rule) => rule?.id)

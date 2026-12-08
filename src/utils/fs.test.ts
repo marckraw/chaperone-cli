@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { existsCaseExact } from "./fs";
+import { join } from "node:path";
+import { existsCaseExact, readJsonFile } from "./fs";
 
 afterEach(cleanupProjects);
 
@@ -19,5 +20,15 @@ describe("existsCaseExact", () => {
     const readDirectory = (directory: string) => listing[directory] ?? [];
     expect(existsCaseExact("/p", "src/Fancard/a.ts", readDirectory)).toBe(true);
     expect(existsCaseExact("/p", "src/FanCard/a.ts", readDirectory)).toBe(false);
+  });
+});
+
+describe("readJsonFile", () => {
+  test("parses strict JSON, and gives null for a missing or invalid file", () => {
+    const cwd = makeProject({ "a.json": '{ "name": "x" }', "comments.json": '{ /* no */ "name": "x" }' });
+    const value = readJsonFile(join(cwd, "a.json"));
+    expect(value).toEqual({ name: "x" });
+    expect(readJsonFile(join(cwd, "comments.json"))).toBeNull();
+    expect(readJsonFile(join(cwd, "missing.json"))).toBeNull();
   });
 });

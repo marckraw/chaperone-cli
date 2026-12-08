@@ -470,6 +470,8 @@ export async function runFileContractRule(
 }
 
 export function isFileContractRule(rule: unknown): rule is FileContractRule {
+  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
+  // `type` is undefined, which fails the comparison.
   return (
     typeof rule === "object" &&
     rule !== null &&
