@@ -53,4 +53,21 @@ describe("mergeRules (deprecated)", () => {
     const result = mergeRules(changing, []);
     expect(result.config.rules?.custom?.map((rule) => rule.id)).toEqual(["foo"]);
   });
+
+  test.each([
+    ["an object", '{ "a": 1 }'],
+    ["a string", '"ab"'],
+  ])("treats rules.custom that is %s as empty", (_, custom) => {
+    const result = mergeRules(JSON.parse(`{ "version": "1.0.0", "rules": { "custom": ${custom} } }`), [NEW_AI]);
+    expect(result.config).toEqual({ version: "1.0.0", rules: { custom: [NEW_AI] } });
+    expect(result.added).toEqual([NEW_AI]);
+  });
+
+  test("a config that refers to itself refers to the returned copy", () => {
+    const selfReferring: ChaperoneConfig & { self?: unknown } = { version: "1.0.0", rules: { custom: [HAND] } };
+    selfReferring.self = selfReferring;
+    const result: { config: ChaperoneConfig & { self?: unknown } } = mergeRules(selfReferring, [NEW_AI]);
+    expect(result.config.self).toBe(result.config);
+    expect(result.config).not.toBe(selfReferring);
+  });
 });

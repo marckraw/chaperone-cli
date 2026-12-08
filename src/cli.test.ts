@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupProjects, makeProject, writeFiles } from "./testing/fixtures";
 import { VERSION } from "./version";
@@ -110,6 +110,42 @@ describe("chaperone check exit codes", () => {
     });
     expect(result.exitCode).toBe(2);
     expect(result.stderr.toString()).toContain("chaperone: Error: simulated crash");
+  });
+});
+
+describe("chaperone check with ESLint", () => {
+  /**
+   * A project with an ESLint config and a fake eslint that, like ESLint, uses the last --format:
+   * `json` prints an empty result list, and a path runs that file as the formatter.
+   */
+  function projectWithFakeESLint(eslintArgs: string[], formatter: string): string {
+    const cwd = makeProject({
+      ".chaperone.json": JSON.stringify({ version: "1.0.0", rules: { eslint: { enabled: true, args: eslintArgs }, custom: [] } }),
+      "eslint.config.js": "export default [];\n",
+      "fake-formatter.js": formatter,
+      "node_modules/.bin/eslint":
+        '#!/bin/sh\nformat=""\nwhile [ $# -gt 0 ]; do\n  if [ "$1" = "--format" ]; then format="$2"; shift; fi\n  shift\ndone\n' +
+        `if [ "$format" = "json" ]; then echo "[]"; else exec '${process.execPath}' "$format"; fi\n`,
+    });
+    chmodSync(join(cwd, "node_modules", ".bin", "eslint"), 0o755);
+    return cwd;
+  }
+
+  const posixTest = process.platform === "win32" ? test.skip : test;
+
+  posixTest("a formatter from rules.eslint.args replaces the JSON one", () => {
+    const cwd = projectWithFakeESLint(["--format", "./fake-formatter.js"], 'console.log("[]");\n');
+    expect(runCli(["check"], cwd).exitCode).toBe(0);
+  });
+
+  posixTest("output that is not ESLint's file results is a runner error, exit code 1", () => {
+    const cwd = projectWithFakeESLint(["--format", "./fake-formatter.js"], 'console.log("[{}]");\n');
+    const run = runCli(["check", "--format", "json"], cwd);
+    expect(run.exitCode).toBe(1);
+    const report = JSON.parse(run.stdout);
+    expect(report.results).toEqual([
+      expect.objectContaining({ rule: "eslint/runner-error", severity: "error", message: expect.stringContaining("ESLint runner crashed: ") }),
+    ]);
   });
 });
 

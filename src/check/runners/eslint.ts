@@ -1,5 +1,6 @@
 import { relative } from "node:path";
 import { execCommand, findBinary, type ExecResult } from "../../utils/process";
+import { isRecord } from "../../utils/record";
 import {
   ESLINT_FLAT_CONFIG_FILES,
   ESLINT_LEGACY_CONFIG_FILES,
@@ -40,8 +41,11 @@ interface ESLintFileResult {
 /**
  * Parse ESLint `--format json` output. Returns null when the output is not ESLint JSON.
  *
- * @param output what `eslint --format json` printed. The runner passes nothing else; anything
- * else that parses as a JSON array is read as if ESLint had printed it.
+ * @param output what ESLint printed. The runner asks for `--format json`, but `rules.eslint.args`
+ * can name another formatter (ESLint uses the last one), so the output can be anything.
+ * @throws {Error} when the output is a JSON array whose entries are not ESLint's file results (an
+ * object with a string `filePath`, and `messages` that is an array or absent); the runner reports
+ * it as a runner error
  */
 export function parseESLintOutput(output: string, cwd: string): CheckResult[] | null {
   const trimmed = output.trim();
@@ -59,9 +63,18 @@ export function parseESLintOutput(output: string, cwd: string): CheckResult[] | 
     return null;
   }
 
+  for (const [index, file] of parsed.entries()) {
+    const messages: unknown = isRecord(file) ? file["messages"] : undefined;
+    const hasMessages = messages === undefined || messages === null || Array.isArray(messages);
+    if (!isRecord(file) || typeof file["filePath"] !== "string" || !hasMessages) {
+      throw new Error(`entry ${index} is not an ESLint file result: it needs a string "filePath" and a "messages" array`);
+    }
+  }
+
   const results: CheckResult[] = [];
-  // SAFETY: the precondition above: a JSON array from `eslint --format json` is ESLint's list of
-  // file results, and the runner always passes `--format json`.
+  // SAFETY: checked just above: each entry has a string `filePath`, and `messages` that is an array
+  // or absent. The messages themselves are read as ESLint's without checks, as before (a null one
+  // throws, which the runner reports as a runner error).
   for (const file of parsed as ESLintFileResult[]) {
     const relativePath = relative(cwd, file.filePath);
     for (const msg of file.messages ?? []) {
@@ -181,6 +194,7 @@ export const eslintRunner: Runner = {
       return { source: "eslint", results: [], success: true, skipped: true, skipReason: "no eslint binary found" };
     }
 
+    // A --format in rules.eslint.args, which come later, replaces this one: ESLint uses the last.
     const args = ["--format", "json"];
     if (fix) {
       args.push("--fix");

@@ -94,16 +94,12 @@ export function mergeRules(
   extractedRules: CustomRule[],
   force = false
 ): { config: ChaperoneConfig; added: CustomRule[]; skipped: CustomRule[] } {
-  // `config` is read once, into this copy; the merge and the result both use it.
-  const snapshot = structuredClone(config);
-  const { added, skipped } = mergeRulesIntoRawConfig({ ...snapshot }, extractedRules, { force });
-  // The config mergeRulesIntoRawConfig builds, kept typed: the copy, its AI rules dropped with
-  // `force`, and the added rules after the rest.
-  const existing = snapshot.rules?.custom ?? [];
-  const kept = force ? existing.filter((rule) => !isAIGeneratedRule(rule)) : existing;
+  // oxlint-disable-next-line quality/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- deprecated wrapper kept identical to 1.x for API compatibility
+  const result = mergeRulesIntoRawConfig(config as unknown as RawConfig, extractedRules, { force });
   return {
-    config: { ...snapshot, rules: { ...snapshot.rules, custom: [...kept, ...added] } },
-    added,
-    skipped: skipped.map((entry) => entry.rule),
+    // oxlint-disable-next-line quality/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- deprecated wrapper kept identical to 1.x for API compatibility
+    config: result.config as unknown as ChaperoneConfig,
+    added: result.added,
+    skipped: result.skipped.map((entry) => entry.rule),
   };
 }
