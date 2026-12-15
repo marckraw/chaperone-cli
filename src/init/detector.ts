@@ -3,14 +3,15 @@
  */
 
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import type * as TypeScript from "typescript";
-import { fileExists, readJsonFile, findFirstExisting, joinPath } from "../utils/fs";
+import { fileExists, readJsonFile, findFirstExisting, joinPath } from "../utils/fs.ts";
 import {
   ESLINT_FLAT_CONFIG_FILES,
   ESLINT_LEGACY_CONFIG_FILES,
   PRETTIER_CONFIG_FILES,
   TYPESCRIPT_CONFIG_FILES,
-} from "../utils/tool-configs";
+} from "../utils/tool-configs.ts";
 import type {
   DetectionResult,
   TypeScriptDetection,
@@ -19,7 +20,7 @@ import type {
   PrettierDetection,
   PackageManagerDetection,
   PackageManagerName,
-} from "./types";
+} from "./types.ts";
 
 // Config file names are shared with the check runners so detection and checking agree
 const TYPESCRIPT_CONFIGS = [...TYPESCRIPT_CONFIG_FILES];
@@ -73,7 +74,10 @@ function readTsconfig(path: string): TSConfig | null {
 /** tsconfig.json text read with tsc's own parser; null when tsc reports an error in it. */
 function parseAsTsc(path: string, text: string): TSConfig | null {
   // Loaded only here: typescript is large, and strict JSON needs none of it.
-  const ts: typeof TypeScript = require("typescript");
+  // Bun (the compiled binary) has `require` in ES modules, and its bundler only bundles a plain
+  // `require("typescript")`; Node has no `require` here. Until the binaries stop (MAR-6005), both.
+  const ts: typeof TypeScript =
+    typeof require === "function" ? require("typescript") : createRequire(import.meta.url)("typescript");
   const { config, error } = ts.parseConfigFileTextToJson(path, text);
   if (error) return null;
   // SAFETY: compatibility: kept as in 1.x, which read the file as a TSConfig without checks; the

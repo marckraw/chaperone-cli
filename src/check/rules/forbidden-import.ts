@@ -1,7 +1,7 @@
-import { matchGlob } from "../../utils/glob";
-import type { CheckResult, ForbiddenImportRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { getRuleContext } from "./utils/rule-context";
+import { matchGlob } from "../../utils/glob.ts";
+import type { CheckResult, ForbiddenImportRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 function compileRegex(pattern: string): RegExp | null {
   try {

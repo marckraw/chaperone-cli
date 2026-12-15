@@ -11,7 +11,7 @@
 
 import { describe, expect, test } from "bun:test";
 import fixture from "./fixtures/glob-conformance.json" with { type: "json" };
-import { compileExcludes, matchGlob } from "./glob";
+import { compileExcludes, matchGlob } from "./glob.ts";
 
 describe("glob conformance with Bun.Glob (0.12.1)", () => {
   test("the fixture covers enough to mean something", () => {

@@ -9,7 +9,7 @@ import {
   releaseFileUrl,
   resolveCacheRoot,
   resolveMachineConfigPath,
-} from "./paths";
+} from "./paths.ts";
 
 describe("resolveMachineConfigPath (the machine default's file)", () => {
   const home = "/home/ada";

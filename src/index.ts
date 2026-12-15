@@ -4,10 +4,10 @@
  * Programmatic API for running code convention checks
  */
 
-export { VERSION } from "./version";
+export { VERSION } from "./version.ts";
 
 // Init command exports
-export { runInit, detectProjectTools } from "./init";
+export { runInit, detectProjectTools } from "./init/index.ts";
 export type {
   ChaperoneConfig as InitChaperoneConfig,
   DetectionResult,
@@ -16,7 +16,7 @@ export type {
   ESLintDetection,
   PrettierDetection,
   PackageManagerDetection,
-} from "./init";
+} from "./init/index.ts";
 
 // Check command exports
 export {
@@ -34,7 +34,7 @@ export {
   formatText,
   formatJson,
   formatAI,
-} from "./check";
+} from "./check/index.ts";
 
 export type {
   CheckResult,
@@ -69,14 +69,14 @@ export type {
   AIInstructionFile,
   ToolConfig,
   RulesConfig,
-} from "./check";
+} from "./check/index.ts";
 
 // Analyze command exports
-export { analyze, runAnalyze, formatAnalyzeResult } from "./analyze";
-export type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./analyze";
+export { analyze, runAnalyze, formatAnalyzeResult } from "./analyze/index.ts";
+export type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./analyze/index.ts";
 
 // Utils exports
-export { execCommand, findNpmBinary, commandExists } from "./utils/process";
-export { globSync, matchGlob, getAllFiles } from "./utils/glob";
-export { fileExists, readJsonFile, readTextFile, findFirstExisting, joinPath } from "./utils/fs";
-export { copyToClipboard } from "./utils/clipboard";
+export { execCommand, findNpmBinary, commandExists } from "./utils/process.ts";
+export { globSync, matchGlob, getAllFiles } from "./utils/glob.ts";
+export { fileExists, readJsonFile, readTextFile, findFirstExisting, joinPath } from "./utils/fs.ts";
+export { copyToClipboard } from "./utils/clipboard.ts";

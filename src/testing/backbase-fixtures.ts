@@ -1,4 +1,4 @@
-import type { RegisteredInMapRule, ReservedNamesRule } from "../check/types";
+import type { RegisteredInMapRule, ReservedNamesRule } from "../check/types.ts";
 
 export const RESERVED_NAMES: ReservedNamesRule = {
   type: "reserved-names",

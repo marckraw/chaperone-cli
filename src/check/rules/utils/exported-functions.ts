@@ -11,8 +11,8 @@
  * Default exports are not included (their public name is "default").
  */
 
-import { analyzeBrackets, jsxEnabledFor, tokenize, type BracketStructure, type Token } from "../../../utils/js-lexer";
-import { createLineIndex } from "../../../utils/text";
+import { analyzeBrackets, jsxEnabledFor, tokenize, type BracketStructure, type Token } from "../../../utils/js-lexer.ts";
+import { createLineIndex } from "../../../utils/text.ts";
 
 export type ExportedFunctionKind = "function-declaration" | "function-variable";
 

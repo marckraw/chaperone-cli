@@ -3,8 +3,8 @@
  */
 
 import { writeFileSync } from "node:fs";
-import { fileExists, joinPath } from "../utils/fs";
-import type { ChaperoneConfig } from "./types";
+import { fileExists, joinPath } from "../utils/fs.ts";
+import type { ChaperoneConfig } from "./types.ts";
 
 export interface WriteConfigOptions {
   force?: boolean;

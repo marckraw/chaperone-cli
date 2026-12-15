@@ -4,8 +4,8 @@
 
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { committedFile } from "../../utils/git";
-import { BASELINE_FILENAME, BaselineError, parseBaseline, serializeBaseline, type Baseline } from "./baseline";
+import { committedFile } from "../../utils/git.ts";
+import { BASELINE_FILENAME, BaselineError, parseBaseline, serializeBaseline, type Baseline } from "./baseline.ts";
 
 export function baselinePath(cwd: string): string {
   return join(cwd, BASELINE_FILENAME);

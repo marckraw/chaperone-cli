@@ -8,7 +8,7 @@
  * Only comments count, so a marker inside a string never opens a region.
  */
 
-import type { Comment } from "../../../utils/js-lexer";
+import type { Comment } from "../../../utils/js-lexer.ts";
 
 export interface IgnoreMarkers {
   start: string;

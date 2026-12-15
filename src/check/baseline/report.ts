@@ -2,7 +2,7 @@
  * What `chaperone baseline` prints. Pure.
  */
 
-import { describeEntry, totalCount, type BaselineEntry, type BaselineUpdate } from "./baseline";
+import { describeEntry, totalCount, type BaselineEntry, type BaselineUpdate } from "./baseline.ts";
 
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;

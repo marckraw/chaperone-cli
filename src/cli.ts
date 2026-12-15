@@ -7,7 +7,7 @@
  * for loading the checks, zod and the AI SDK).
  */
 
-import { runLauncher } from "./launcher";
+import { runLauncher } from "./launcher/index.ts";
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -20,7 +20,7 @@ async function main(): Promise<void> {
   }
   if (launch.kind === "exit") process.exit(launch.code);
 
-  const { runCommand } = await import("./main");
+  const { runCommand } = await import("./main.ts");
   process.exit(await runCommand(args, launch.context));
 }
 

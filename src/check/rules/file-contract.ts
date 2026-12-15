@@ -1,10 +1,10 @@
 import { basename } from "node:path";
-import { countLines } from "../../utils/text";
-import type { CheckResult, FileContractRule, FileContractAssertions } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import type { ImportEntry } from "./utils/import-extractor";
-import { transformCase } from "./utils/captures";
-import { getRuleContext } from "./utils/rule-context";
+import { countLines } from "../../utils/text.ts";
+import type { CheckResult, FileContractRule, FileContractAssertions } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import type { ImportEntry } from "./utils/import-extractor.ts";
+import { transformCase } from "./utils/captures.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 function compileRegex(pattern: string): RegExp | null {
   try {

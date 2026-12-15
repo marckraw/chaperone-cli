@@ -10,11 +10,11 @@
  */
 
 import { z } from "zod";
-import { checkPinValue, isMisspelledPinKey, misspelledPinKeyMessage, PIN_FIELD } from "../launcher/pin";
-import { checkGlobSyntax } from "../utils/glob";
-import { closestMatch, didYouMean } from "../utils/suggest";
-import { CASE_TRANSFORMS, captureGroupsOf } from "./rules/utils/captures";
-import type { ConfigDiagnostic, CustomRule } from "./types";
+import { checkPinValue, isMisspelledPinKey, misspelledPinKeyMessage, PIN_FIELD } from "../launcher/pin.ts";
+import { checkGlobSyntax } from "../utils/glob.ts";
+import { closestMatch, didYouMean } from "../utils/suggest.ts";
+import { CASE_TRANSFORMS, captureGroupsOf } from "./rules/utils/captures.ts";
+import type { ConfigDiagnostic, CustomRule } from "./types.ts";
 
 export const RULE_TYPES = [
   "regex",

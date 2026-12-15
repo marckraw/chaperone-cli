@@ -14,18 +14,18 @@
  */
 
 import { writeSync } from "node:fs";
-import { EXIT } from "../utils/args";
-import { VERSION } from "../version";
-import { launcherCommand, scanArgs, type LauncherArgs } from "./argv";
-import { ensureVersion, logLine, readMachineDefault, readProjectPin } from "./context";
-import { LaunchError } from "./errors";
-import { formatMarker, isOwnMarker, LAUNCH_MARKER, parseMarker } from "./marker";
-import { describeOrigin, NO_DEFAULT, type DefaultOrigin, type PinState } from "./pin";
-import { defaultInUse, formatIgnoreNote, isTruthyEnv, planLaunch, type LaunchFailure } from "./plan";
-import { execBinary, exitLikeChild, launchMode, spawnBinary, whyNotRunnable } from "./run-binary";
+import { EXIT } from "../utils/args.ts";
+import { VERSION } from "../version.ts";
+import { launcherCommand, scanArgs, type LauncherArgs } from "./argv.ts";
+import { ensureVersion, logLine, readMachineDefault, readProjectPin } from "./context.ts";
+import { LaunchError } from "./errors.ts";
+import { formatMarker, isOwnMarker, LAUNCH_MARKER, parseMarker } from "./marker.ts";
+import { describeOrigin, NO_DEFAULT, type DefaultOrigin, type PinState } from "./pin.ts";
+import { defaultInUse, formatIgnoreNote, isTruthyEnv, planLaunch, type LaunchFailure } from "./plan.ts";
+import { execBinary, exitLikeChild, launchMode, spawnBinary, whyNotRunnable } from "./run-binary.ts";
 
-export { PIN_FIELD, checkPinValue, isMisspelledPinKey, misspelledPinKeyMessage, formatPinHint, shouldShowPinHint } from "./pin";
-export type { PinState } from "./pin";
+export { PIN_FIELD, checkPinValue, isMisspelledPinKey, misspelledPinKeyMessage, formatPinHint, shouldShowPinHint } from "./pin.ts";
+export type { PinState } from "./pin.ts";
 
 /**
  * What the commands need to know about the version choice (for the hint to pin, and the update
@@ -71,7 +71,7 @@ export async function runLauncher(args: string[]): Promise<LauncherOutcome> {
   const scanned = scanArgs(args);
   const own = launcherCommand(scanned.command);
   if (own) {
-    const commands = await import("./commands");
+    const commands = await import("./commands.ts");
     if (own === "version") return { kind: "exit", code: commands.runVersion(args.slice(1), VERSION) };
     if (own === "pin") return { kind: "exit", code: await commands.runPin(args.slice(1), VERSION) };
     if (own === "default") return { kind: "exit", code: await commands.runDefault(args.slice(1), VERSION) };

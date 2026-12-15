@@ -15,9 +15,9 @@
  * result is deterministic: the same files give the same clones, in the same order.
  */
 
-import { jsxEnabledFor, tokenize, type Comment, type Token } from "../../../utils/js-lexer";
-import { createLineIndex, type LineIndex } from "../../../utils/text";
-import { createRangeCursor, ignoredRanges, type IgnoreMarkers } from "./ignore-regions";
+import { jsxEnabledFor, tokenize, type Comment, type Token } from "../../../utils/js-lexer.ts";
+import { createLineIndex, type LineIndex } from "../../../utils/text.ts";
+import { createRangeCursor, ignoredRanges, type IgnoreMarkers } from "./ignore-regions.ts";
 
 export interface CloneSource {
   path: string;

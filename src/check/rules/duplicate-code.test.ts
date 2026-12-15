@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
-import { validateRule } from "../config-schema";
-import type { DuplicateCodeRule } from "../types";
-import { runDuplicateCodeRule } from "./duplicate-code";
-import { findClones } from "./utils/clones";
-import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "./utils/ignore-regions";
-import { createRuleContext } from "./utils/rule-context";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
+import { validateRule } from "../config-schema.ts";
+import type { DuplicateCodeRule } from "../types.ts";
+import { runDuplicateCodeRule } from "./duplicate-code.ts";
+import { findClones } from "./utils/clones.ts";
+import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "./utils/ignore-regions.ts";
+import { createRuleContext } from "./utils/rule-context.ts";
 
 afterEach(cleanupProjects);
 

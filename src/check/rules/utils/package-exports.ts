@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { createStaticProject, nodeLocation, StaticReadError } from "./typescript-static";
+import { scanFiles } from "../../../utils/glob.ts";
+import { createStaticProject, nodeLocation, StaticReadError } from "./typescript-static.ts";
 
 export interface PackageExportWarning {
   file: string;
@@ -71,7 +72,7 @@ export function readPackageExportNames(
     for (const target of declarations.length > 0 ? declarations : paths) {
       if (target.includes("*")) {
         const star = target.indexOf("*");
-        for (const file of new Bun.Glob(target).scanSync({ cwd: packageRoot, onlyFiles: true })) {
+        for (const file of scanFiles(target, packageRoot)) {
           const normalized = file.startsWith("./") ? file : `./${file}`;
           const captured = normalized.slice(star, normalized.length - target.slice(star + 1).length);
           if (subpath.includes("*")) addSubpath(subpath.replaceAll("*", captured));

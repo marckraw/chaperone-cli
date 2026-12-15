@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CheckResult, PackageFieldsRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
+import type { CheckResult, PackageFieldsRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
 
 /**
  * Run package-fields rule to validate package.json has required fields

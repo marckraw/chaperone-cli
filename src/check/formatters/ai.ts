@@ -1,5 +1,5 @@
-import { describeEntry } from "../baseline/baseline";
-import type { CheckResult, CheckSummary } from "../types";
+import { describeEntry } from "../baseline/baseline.ts";
+import type { CheckResult, CheckSummary } from "../types.ts";
 import {
   baselinedByRule,
   describeBaselined,
@@ -11,7 +11,7 @@ import {
   groupBySource,
   orderedSources,
   statusLine,
-} from "./shared";
+} from "./shared.ts";
 
 export interface AIFormatOptions {
   /** List only errors (counts still include warnings) */

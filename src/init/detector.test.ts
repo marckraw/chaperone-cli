@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { detectESLint, detectPrettier, detectTypeScript } from "./detector";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
+import { detectESLint, detectPrettier, detectTypeScript } from "./detector.ts";
 
 afterEach(() => cleanupProjects());
 

@@ -11,8 +11,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { cleanupProjects, makeProject, writeFiles } from "../testing/fixtures";
-import { FAKE_BACKPACK, REGISTERED_IN_MAP, REGISTERED_SCHEMAS, RESERVED_NAMES } from "../testing/backbase-fixtures";
+import { cleanupProjects, makeProject, writeFiles } from "../testing/fixtures.ts";
+import { FAKE_BACKPACK, REGISTERED_IN_MAP, REGISTERED_SCHEMAS, RESERVED_NAMES } from "../testing/backbase-fixtures.ts";
 import {
   ASSET,
   cachedFiles,
@@ -27,7 +27,7 @@ import {
   type Run,
   type RunOptions,
   type Sandbox,
-} from "../testing/fake-releases";
+} from "../testing/fake-releases.ts";
 
 const BINARY = process.env["CHAPERONE_TEST_BINARY"] ? resolve(process.env["CHAPERONE_TEST_BINARY"]) : null;
 const compiledTest = BINARY && process.platform !== "win32" ? test : test.skip;

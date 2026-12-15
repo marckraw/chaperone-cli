@@ -1,9 +1,9 @@
 import { generateObject } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
-import type { AIInstructionFile } from "../check/types";
-import { extractionResponseSchema } from "./schemas";
-import type { ExtractionResponse } from "./types";
-import { SYSTEM_PROMPT, createUserPrompt } from "./prompts";
+import type { AIInstructionFile } from "../check/types.ts";
+import { extractionResponseSchema } from "./schemas.ts";
+import type { ExtractionResponse } from "./types.ts";
+import { SYSTEM_PROMPT, createUserPrompt } from "./prompts.ts";
 
 export interface ExtractRulesOptions {
   apiKey?: string;

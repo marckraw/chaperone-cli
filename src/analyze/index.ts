@@ -1,13 +1,13 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { ConfigError, loadConfigWithDiagnostics } from "../check/config-loader";
-import { formatDiagnostic, validateRule } from "../check/config-schema";
-import { detectAIInstructionFiles } from "../check/rules/ai-instructions";
-import { DEFAULT_CONFIG, type ChaperoneConfig, type CustomRule } from "../check/types";
-import { countAIRules, mergeRulesIntoRawConfig, type RawConfig, type SkippedRule } from "./config-merger";
-import { extractRulesFromInstructions } from "./llm-client";
-import type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./types";
-import { EXIT, parseArgs, UsageError } from "../utils/args";
+import { ConfigError, loadConfigWithDiagnostics } from "../check/config-loader.ts";
+import { formatDiagnostic, validateRule } from "../check/config-schema.ts";
+import { detectAIInstructionFiles } from "../check/rules/ai-instructions.ts";
+import { DEFAULT_CONFIG, type ChaperoneConfig, type CustomRule } from "../check/types.ts";
+import { countAIRules, mergeRulesIntoRawConfig, type RawConfig, type SkippedRule } from "./config-merger.ts";
+import { extractRulesFromInstructions } from "./llm-client.ts";
+import type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./types.ts";
+import { EXIT, parseArgs, UsageError } from "../utils/args.ts";
 
 const CONFIG_FILENAME = ".chaperone.json";
 
@@ -365,5 +365,5 @@ AI INSTRUCTION FILES:
 `;
 
 // Re-export types
-export type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./types";
-export type { SkippedRule } from "./config-merger";
+export type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./types.ts";
+export type { SkippedRule } from "./config-merger.ts";

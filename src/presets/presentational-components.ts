@@ -1,4 +1,4 @@
-import type { ChaperonePreset } from "./types";
+import type { ChaperonePreset } from "./types.ts";
 
 export const presentationalComponentsPreset: ChaperonePreset = {
   name: "presentational-components",

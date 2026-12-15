@@ -8,10 +8,10 @@
  */
 
 import { basename } from "node:path";
-import type { CheckResult, UniqueCaptureRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { findingMessage } from "./utils/findings";
-import { getRuleContext } from "./utils/rule-context";
+import type { CheckResult, UniqueCaptureRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { findingMessage } from "./utils/findings.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 /** The files sharing each key: only keys with more than one file, in path order. */
 export function findDuplicateCaptures(

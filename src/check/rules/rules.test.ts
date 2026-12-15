@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 import type {
   CommandRule,
   ComponentLocationRule,
@@ -10,16 +10,16 @@ import type {
   PackageFieldsRule,
   RetiredPathRule,
   SymbolReferenceRule,
-} from "../types";
-import { runCommandRule } from "./command";
-import { matchesLocationPattern, runComponentLocationRule } from "./component-location";
-import { runFileContractRule } from "./file-contract";
-import { runFilePairingRule } from "./file-pairing";
-import { runPackageFieldsRule } from "./package-fields";
-import { runRetiredPathRule } from "./retired-path";
-import { runSymbolReferenceRule } from "./symbol-reference";
-import { extractNamedExports } from "./directive-export-pattern";
-import { findExportedFunctions } from "./utils/exported-functions";
+} from "../types.ts";
+import { runCommandRule } from "./command.ts";
+import { matchesLocationPattern, runComponentLocationRule } from "./component-location.ts";
+import { runFileContractRule } from "./file-contract.ts";
+import { runFilePairingRule } from "./file-pairing.ts";
+import { runPackageFieldsRule } from "./package-fields.ts";
+import { runRetiredPathRule } from "./retired-path.ts";
+import { runSymbolReferenceRule } from "./symbol-reference.ts";
+import { extractNamedExports } from "./directive-export-pattern.ts";
+import { findExportedFunctions } from "./utils/exported-functions.ts";
 
 afterEach(cleanupProjects);
 

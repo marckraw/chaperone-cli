@@ -1,59 +1,59 @@
-import type { ChaperoneConfig, CheckResult, CustomRule, RuleSummary } from "../types";
-import { formatDiagnostic, validateRule } from "../config-schema";
-import type { RuleRunnerOptions, RuleResult } from "./types";
-import { runFilePairingRule, isFilePairingRule } from "./file-pairing";
-import { runFileContractRule, isFileContractRule } from "./file-contract";
-import { runRegexRule, isRegexRule } from "./regex";
-import { runPackageFieldsRule, isPackageFieldsRule } from "./package-fields";
-import { runComponentLocationRule, isComponentLocationRule } from "./component-location";
+import type { ChaperoneConfig, CheckResult, CustomRule, RuleSummary } from "../types.ts";
+import { formatDiagnostic, validateRule } from "../config-schema.ts";
+import type { RuleRunnerOptions, RuleResult } from "./types.ts";
+import { runFilePairingRule, isFilePairingRule } from "./file-pairing.ts";
+import { runFileContractRule, isFileContractRule } from "./file-contract.ts";
+import { runRegexRule, isRegexRule } from "./regex.ts";
+import { runPackageFieldsRule, isPackageFieldsRule } from "./package-fields.ts";
+import { runComponentLocationRule, isComponentLocationRule } from "./component-location.ts";
 import {
   runReactComponentCountRule,
   isReactComponentCountRule,
-} from "./react-component-count";
-import { runCommandRule, isCommandRule } from "./command";
-import { runSymbolReferenceRule, isSymbolReferenceRule } from "./symbol-reference";
-import { runRetiredPathRule, isRetiredPathRule } from "./retired-path";
-import { runForbiddenImportRule, isForbiddenImportRule } from "./forbidden-import";
-import { runImportBoundaryRule, isImportBoundaryRule } from "./import-boundary";
-import { runPublicApiRule, isPublicApiRule } from "./public-api";
+} from "./react-component-count.ts";
+import { runCommandRule, isCommandRule } from "./command.ts";
+import { runSymbolReferenceRule, isSymbolReferenceRule } from "./symbol-reference.ts";
+import { runRetiredPathRule, isRetiredPathRule } from "./retired-path.ts";
+import { runForbiddenImportRule, isForbiddenImportRule } from "./forbidden-import.ts";
+import { runImportBoundaryRule, isImportBoundaryRule } from "./import-boundary.ts";
+import { runPublicApiRule, isPublicApiRule } from "./public-api.ts";
 import {
   runDirectiveExportPatternRule,
   isDirectiveExportPatternRule,
-} from "./directive-export-pattern";
-import { runCommentIntegrityRule, isCommentIntegrityRule } from "./comment-integrity";
-import { runUniqueCaptureRule, isUniqueCaptureRule } from "./unique-capture";
-import { runRepeatedLiteralRule, isRepeatedLiteralRule } from "./repeated-literal";
-import { runDuplicateCodeRule, isDuplicateCodeRule } from "./duplicate-code";
-import { runReservedNamesRule, isReservedNamesRule } from "./reserved-names";
-import { runRegisteredInMapRule, isRegisteredInMapRule } from "./registered-in-map";
+} from "./directive-export-pattern.ts";
+import { runCommentIntegrityRule, isCommentIntegrityRule } from "./comment-integrity.ts";
+import { runUniqueCaptureRule, isUniqueCaptureRule } from "./unique-capture.ts";
+import { runRepeatedLiteralRule, isRepeatedLiteralRule } from "./repeated-literal.ts";
+import { runDuplicateCodeRule, isDuplicateCodeRule } from "./duplicate-code.ts";
+import { runReservedNamesRule, isReservedNamesRule } from "./reserved-names.ts";
+import { runRegisteredInMapRule, isRegisteredInMapRule } from "./registered-in-map.ts";
 
-export * from "./types";
-export { runReservedNamesRule, isReservedNamesRule } from "./reserved-names";
-export { runRegisteredInMapRule, isRegisteredInMapRule } from "./registered-in-map";
-export { runFilePairingRule, isFilePairingRule } from "./file-pairing";
-export { runFileContractRule, isFileContractRule } from "./file-contract";
-export { runRegexRule, isRegexRule } from "./regex";
-export { runPackageFieldsRule, isPackageFieldsRule } from "./package-fields";
-export { runComponentLocationRule, isComponentLocationRule } from "./component-location";
+export * from "./types.ts";
+export { runReservedNamesRule, isReservedNamesRule } from "./reserved-names.ts";
+export { runRegisteredInMapRule, isRegisteredInMapRule } from "./registered-in-map.ts";
+export { runFilePairingRule, isFilePairingRule } from "./file-pairing.ts";
+export { runFileContractRule, isFileContractRule } from "./file-contract.ts";
+export { runRegexRule, isRegexRule } from "./regex.ts";
+export { runPackageFieldsRule, isPackageFieldsRule } from "./package-fields.ts";
+export { runComponentLocationRule, isComponentLocationRule } from "./component-location.ts";
 export {
   runReactComponentCountRule,
   isReactComponentCountRule,
-} from "./react-component-count";
-export { runCommandRule, isCommandRule } from "./command";
-export { runSymbolReferenceRule, isSymbolReferenceRule } from "./symbol-reference";
-export { runRetiredPathRule, isRetiredPathRule } from "./retired-path";
-export { runForbiddenImportRule, isForbiddenImportRule } from "./forbidden-import";
-export { runImportBoundaryRule, isImportBoundaryRule } from "./import-boundary";
-export { runPublicApiRule, isPublicApiRule } from "./public-api";
+} from "./react-component-count.ts";
+export { runCommandRule, isCommandRule } from "./command.ts";
+export { runSymbolReferenceRule, isSymbolReferenceRule } from "./symbol-reference.ts";
+export { runRetiredPathRule, isRetiredPathRule } from "./retired-path.ts";
+export { runForbiddenImportRule, isForbiddenImportRule } from "./forbidden-import.ts";
+export { runImportBoundaryRule, isImportBoundaryRule } from "./import-boundary.ts";
+export { runPublicApiRule, isPublicApiRule } from "./public-api.ts";
 export {
   runDirectiveExportPatternRule,
   isDirectiveExportPatternRule,
-} from "./directive-export-pattern";
-export { runCommentIntegrityRule, isCommentIntegrityRule, findCommentProblems } from "./comment-integrity";
-export { runUniqueCaptureRule, isUniqueCaptureRule, findDuplicateCaptures } from "./unique-capture";
-export { runRepeatedLiteralRule, isRepeatedLiteralRule } from "./repeated-literal";
-export { runDuplicateCodeRule, isDuplicateCodeRule } from "./duplicate-code";
-export { detectAIInstructionFiles } from "./ai-instructions";
+} from "./directive-export-pattern.ts";
+export { runCommentIntegrityRule, isCommentIntegrityRule, findCommentProblems } from "./comment-integrity.ts";
+export { runUniqueCaptureRule, isUniqueCaptureRule, findDuplicateCaptures } from "./unique-capture.ts";
+export { runRepeatedLiteralRule, isRepeatedLiteralRule } from "./repeated-literal.ts";
+export { runDuplicateCodeRule, isDuplicateCodeRule } from "./duplicate-code.ts";
+export { detectAIInstructionFiles } from "./ai-instructions.ts";
 
 /**
  * Result from running all custom rules

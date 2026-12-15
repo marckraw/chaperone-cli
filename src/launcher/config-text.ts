@@ -5,7 +5,7 @@
  */
 
 import { isDeepStrictEqual } from "node:util";
-import { DEFAULT_FIELD, isMisspelledDefaultKey, isMisspelledPinKey, PIN_FIELD } from "./pin";
+import { DEFAULT_FIELD, isMisspelledDefaultKey, isMisspelledPinKey, PIN_FIELD } from "./pin.ts";
 
 interface Member {
   key: string;

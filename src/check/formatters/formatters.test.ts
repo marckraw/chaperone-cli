@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { CheckResult, CheckSummary } from "../types";
-import { format, formatAI, formatJson, formatText } from "./index";
+import type { CheckResult, CheckSummary } from "../types.ts";
+import { format, formatAI, formatJson, formatText } from "./index.ts";
 
 function result(overrides: Partial<CheckResult> = {}): CheckResult {
   return {

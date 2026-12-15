@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
-import { check } from "../index";
-import { ruleError } from "../rule-error";
-import type { CheckResult, RunnerSummary } from "../types";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
+import { check } from "../index.ts";
+import { ruleError } from "../rule-error.ts";
+import type { CheckResult, RunnerSummary } from "../types.ts";
 import {
   BaselineError,
   entriesFor,
@@ -18,8 +18,8 @@ import {
   verifiableIn,
   type Baseline,
   type BaselineEntry,
-} from "./baseline";
-import { readBaselineFile, writeBaselineFile } from "./file";
+} from "./baseline.ts";
+import { readBaselineFile, writeBaselineFile } from "./file.ts";
 
 afterEach(cleanupProjects);
 

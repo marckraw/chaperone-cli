@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
-import type { CommentIntegrityRule } from "../types";
-import { findCommentProblems, runCommentIntegrityRule } from "./comment-integrity";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
+import type { CommentIntegrityRule } from "../types.ts";
+import { findCommentProblems, runCommentIntegrityRule } from "./comment-integrity.ts";
 
 afterEach(cleanupProjects);
 

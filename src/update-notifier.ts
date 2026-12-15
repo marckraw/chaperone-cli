@@ -1,7 +1,7 @@
 import { homedir } from "os";
 import { join } from "path";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
-import { VERSION } from "./version";
+import { VERSION } from "./version.ts";
 
 const CACHE_DIR = join(homedir(), ".chaperone");
 const CACHE_FILE = join(CACHE_DIR, "update-check.json");

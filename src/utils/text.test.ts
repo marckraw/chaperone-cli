@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { countLines, createLineIndex, nonEmptyMatches, truncate } from "./text";
+import { countLines, createLineIndex, nonEmptyMatches, truncate } from "./text.ts";
 
 describe("countLines", () => {
   test("does not count the trailing newline as a line", () => {

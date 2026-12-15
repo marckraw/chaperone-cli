@@ -12,7 +12,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, posix, relative, resolve as resolvePath } from "node:path";
-import { parseJsonc } from "./jsonc";
+import { parseJsonc } from "./jsonc.ts";
 
 const RESOLVE_EXTENSIONS = [
   ".ts",

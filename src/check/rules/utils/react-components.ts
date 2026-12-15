@@ -13,8 +13,8 @@
  * props (`function Card({ title })`) are never mistaken for the body.
  */
 
-import { analyzeBrackets, jsxEnabledFor, tokenize, type BracketStructure, type Token } from "../../../utils/js-lexer";
-import { createLineIndex, type LineIndex } from "../../../utils/text";
+import { analyzeBrackets, jsxEnabledFor, tokenize, type BracketStructure, type Token } from "../../../utils/js-lexer.ts";
+import { createLineIndex, type LineIndex } from "../../../utils/text.ts";
 
 export interface ReactComponentCandidate {
   name: string;

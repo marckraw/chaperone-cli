@@ -1,12 +1,12 @@
 import { relative } from "node:path";
-import { execCommand, findBinary, type ExecResult } from "../../utils/process";
+import { execCommand, findBinary, type ExecResult } from "../../utils/process.ts";
 import {
   ESLINT_FLAT_CONFIG_FILES,
   ESLINT_LEGACY_CONFIG_FILES,
   findConfigFile,
   packageJsonHasKey,
-} from "../../utils/tool-configs";
-import type { CheckResult } from "../types";
+} from "../../utils/tool-configs.ts";
+import type { CheckResult } from "../types.ts";
 import {
   DEFAULT_RUNNER_TIMEOUT_MS,
   runnerFailure,
@@ -14,7 +14,7 @@ import {
   type RunnerAvailability,
   type RunnerOptions,
   type RunnerResult,
-} from "./types";
+} from "./types.ts";
 
 /**
  * ESLint JSON output format

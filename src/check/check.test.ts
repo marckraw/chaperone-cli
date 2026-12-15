@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { check } from "./index";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
+import { check } from "./index.ts";
 
 afterEach(cleanupProjects);
 

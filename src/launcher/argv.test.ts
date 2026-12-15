@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { launcherCommand, resolveConfigPath, scanArgs } from "./argv";
+import { launcherCommand, resolveConfigPath, scanArgs } from "./argv.ts";
 
 describe("scanArgs", () => {
   test("finds --cwd and --config in both spellings", () => {

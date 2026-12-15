@@ -1,4 +1,4 @@
-import type { CustomRule, ToolConfig } from "../check/types";
+import type { CustomRule, ToolConfig } from "../check/types.ts";
 
 export interface IntegrationsConfig {
   respectEslintIgnore?: boolean;

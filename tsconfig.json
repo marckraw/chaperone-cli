@@ -1,8 +1,11 @@
 {
   "compilerOptions": {
     "target": "ESNext",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
@@ -14,7 +17,7 @@
     "noImplicitOverride": true,
     "noPropertyAccessFromIndexSignature": true,
     "forceConsistentCasingInFileNames": true,
-    "types": ["bun-types"]
+    "types": ["node", "bun-types"]
   },
   "include": ["src/**/*", "build.ts", "tools/**/*"],
   "exclude": ["node_modules", "bin", "dist", "tools/oxlint/anti-slop"]

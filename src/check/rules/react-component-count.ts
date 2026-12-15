@@ -1,7 +1,7 @@
-import type { CheckResult, ReactComponentCountRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { findReactComponents } from "./utils/react-components";
-import { getRuleContext } from "./utils/rule-context";
+import type { CheckResult, ReactComponentCountRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { findReactComponents } from "./utils/react-components.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 /**
  * Run react-component-count rule to limit how many React components live in a file.

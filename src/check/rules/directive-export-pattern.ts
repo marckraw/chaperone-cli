@@ -1,8 +1,8 @@
-import { analyzeBrackets, jsxEnabledFor, tokenize, type Token } from "../../utils/js-lexer";
-import { createLineIndex } from "../../utils/text";
-import type { CheckResult, DirectiveExportPatternRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { getRuleContext } from "./utils/rule-context";
+import { analyzeBrackets, jsxEnabledFor, tokenize, type Token } from "../../utils/js-lexer.ts";
+import { createLineIndex } from "../../utils/text.ts";
+import type { CheckResult, DirectiveExportPatternRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 interface NamedExport {
   name: string;

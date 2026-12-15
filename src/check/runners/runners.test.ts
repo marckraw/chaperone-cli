@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
-import type { ExecResult } from "../../utils/process";
-import { DEFAULT_CONFIG } from "../types";
-import { interpretESLintRun, parseESLintOutput } from "./eslint";
-import { runAllTools } from "./index";
-import { interpretPrettierRun, parsePrettierOutput } from "./prettier";
-import { checksNothing, interpretTypeScriptRun, parseTypeScriptOutput } from "./typescript";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
+import type { ExecResult } from "../../utils/process.ts";
+import { DEFAULT_CONFIG } from "../types.ts";
+import { interpretESLintRun, parseESLintOutput } from "./eslint.ts";
+import { runAllTools } from "./index.ts";
+import { interpretPrettierRun, parsePrettierOutput } from "./prettier.ts";
+import { checksNothing, interpretTypeScriptRun, parseTypeScriptOutput } from "./typescript.ts";
 
 afterEach(cleanupProjects);
 

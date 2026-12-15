@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { captureGroupsOf, replaceWithTransforms, splitWords, transformCase } from "./captures";
+import { captureGroupsOf, replaceWithTransforms, splitWords, transformCase } from "./captures.ts";
 
 describe("transformCase", () => {
   test.each(["fan-stack", "fan_stack", "fanStack", "FanStack", "FAN_STACK", "fan stack"])("%s in every case", (value) => {

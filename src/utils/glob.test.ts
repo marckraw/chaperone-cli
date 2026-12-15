@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
 import {
   checkGlobSyntax,
   compileExcludes,
   globSync,
   matchGlob,
+  scanFiles,
   staticPrefix,
   walkFiles,
-} from "./glob";
+} from "./glob.ts";
 
 afterEach(cleanupProjects);
 
@@ -240,5 +241,29 @@ describe("excludes follow .gitignore: nothing below an excluded directory comes 
     } finally {
       chmodSync(join(root, "locked"), 0o755);
     }
+  });
+});
+
+describe("scanFiles lists files as Bun.Glob#scanSync did (package exports targets)", () => {
+  const files = {
+    "dist/a.d.ts": "",
+    "dist/(group)/b.d.ts": "",
+    "dist/sub/c.d.ts": "",
+    "dist/.d.d.ts": "",
+    "dist/.hidden/e.d.ts": "",
+    "other/f.d.ts": "",
+  };
+
+  test("keeps the pattern's leading ./ and lists only matching files", () => {
+    const root = makeProject(files);
+    expect(scanFiles("./dist/*.d.ts", root)).toEqual(["./dist/a.d.ts"]);
+    expect(scanFiles("dist/*.d.ts", root)).toEqual(["dist/a.d.ts"]);
+    expect(scanFiles("./dist/**/*.d.ts", root)).toEqual(["./dist/(group)/b.d.ts", "./dist/a.d.ts", "./dist/sub/c.d.ts"]);
+  });
+
+  test("skips dotfiles and dot directories, even where the pattern names them", () => {
+    const root = makeProject(files);
+    expect(scanFiles("./dist/*", root)).toEqual(["./dist/a.d.ts"]);
+    expect(scanFiles("./dist/.hidden/*", root)).toEqual([]);
   });
 });

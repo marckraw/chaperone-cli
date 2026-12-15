@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { VALID_RULES } from "../testing/rule-fixtures";
-import { REMOVED_RULE_TYPES, RULE_TYPES, validateConfigShape, validateRule } from "./config-schema";
+import { VALID_RULES } from "../testing/rule-fixtures.ts";
+import { REMOVED_RULE_TYPES, RULE_TYPES, validateConfigShape, validateRule } from "./config-schema.ts";
 
 const PATH = ["rules", "custom", 0];
 

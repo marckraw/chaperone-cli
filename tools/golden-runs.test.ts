@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { differences, normalize } from "./golden-runs";
+import { differences, normalize } from "./golden-runs.ts";
 
 describe("normalize", () => {
   test("drops durations, hides the repository path and the Node version, keeps the rest", () => {

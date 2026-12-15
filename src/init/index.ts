@@ -2,16 +2,16 @@
  * Main init orchestrator for Chaperone
  */
 
-import { detectProjectTools } from "./detector";
-import { writeConfig, getConfigFilename } from "./config-writer";
-import { inputList } from "./prompts";
-import { EXIT, parseArgs, UsageError } from "../utils/args";
-import { VERSION } from "../version";
+import { detectProjectTools } from "./detector.ts";
+import { writeConfig, getConfigFilename } from "./config-writer.ts";
+import { inputList } from "./prompts.ts";
+import { EXIT, parseArgs, UsageError } from "../utils/args.ts";
+import { VERSION } from "../version.ts";
 import type {
   ChaperoneConfig,
   DetectionResult,
   InitOptions,
-} from "./types";
+} from "./types.ts";
 
 const CONFIG_VERSION = "1.0.0";
 
@@ -203,7 +203,7 @@ export async function runInit(args: string[]): Promise<number> {
 }
 
 // Re-export types and functions for external use
-export { detectProjectTools } from "./detector";
+export { detectProjectTools } from "./detector.ts";
 export type {
   ChaperoneConfig,
   DetectionResult,
@@ -212,4 +212,4 @@ export type {
   ESLintDetection,
   PrettierDetection,
   PackageManagerDetection,
-} from "./types";
+} from "./types.ts";

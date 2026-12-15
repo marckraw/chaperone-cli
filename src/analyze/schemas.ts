@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RULE_SCHEMAS, type RuleType } from "../check/config-schema";
+import { RULE_SCHEMAS, type RuleType } from "../check/config-schema.ts";
 
 /**
  * Rule types `chaperone analyze` asks the model to produce.

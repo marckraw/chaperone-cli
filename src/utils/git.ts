@@ -2,7 +2,7 @@
  * Git helpers for `chaperone check --since <ref>` and `chaperone baseline`.
  */
 
-import { execCommand } from "./process";
+import { execCommand } from "./process.ts";
 
 export class GitError extends Error {
   constructor(message: string) {

@@ -9,12 +9,12 @@
  * into it with no error at all. This rule names each case at its line.
  */
 
-import type { CheckResult, CommentIntegrityRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { type Comment, jsxEnabledFor, tokenize } from "../../utils/js-lexer";
-import { createLineIndex } from "../../utils/text";
-import { findingMessage } from "./utils/findings";
-import { getRuleContext } from "./utils/rule-context";
+import type { CheckResult, CommentIntegrityRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { type Comment, jsxEnabledFor, tokenize } from "../../utils/js-lexer.ts";
+import { createLineIndex } from "../../utils/text.ts";
+import { findingMessage } from "./utils/findings.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 export interface CommentProblem {
   line: number;

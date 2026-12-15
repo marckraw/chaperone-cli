@@ -6,8 +6,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { machineConfigFile, readMachineDefault } from "./context";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
+import { machineConfigFile, readMachineDefault } from "./context.ts";
 
 afterEach(cleanupProjects);
 

@@ -10,7 +10,7 @@ import {
   readPin,
   shouldShowPinHint,
   type PinState,
-} from "./pin";
+} from "./pin.ts";
 
 describe("normalizeVersion", () => {
   test("accepts exact versions, with or without a leading v", () => {

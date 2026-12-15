@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createPalette, shouldUseColor, stripAnsi } from "./ansi";
-import { createSpinner } from "./spinner";
+import { createPalette, shouldUseColor, stripAnsi } from "./ansi.ts";
+import { createSpinner } from "./spinner.ts";
 
 describe("shouldUseColor", () => {
   test("colours only interactive terminals by default", () => {

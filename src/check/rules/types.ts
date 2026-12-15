@@ -1,6 +1,6 @@
-import type { CheckResult, CustomRule } from "../types";
-import type { FileIndex } from "../../utils/file-index";
-import type { ImportEntry } from "./utils/import-extractor";
+import type { CheckResult, CustomRule } from "../types.ts";
+import type { FileIndex } from "../../utils/file-index.ts";
+import type { ImportEntry } from "./utils/import-extractor.ts";
 
 /**
  * Debug callback for reporting rule execution

@@ -2,7 +2,7 @@
  * Helpers shared by the text, json and ai formatters.
  */
 
-import type { CheckResult, CheckSummary, ConfigDiagnostic, RuleSummary, RunnerSummary } from "../types";
+import type { CheckResult, CheckSummary, ConfigDiagnostic, RuleSummary, RunnerSummary } from "../types.ts";
 
 export const SOURCE_ORDER = ["typescript", "eslint", "prettier", "custom", "ai-instructions"];
 

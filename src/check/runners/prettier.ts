@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
-import { execCommand, findBinary, type ExecResult } from "../../utils/process";
-import { findConfigFile, packageJsonHasKey, PRETTIER_CONFIG_FILES } from "../../utils/tool-configs";
-import type { CheckResult } from "../types";
+import { execCommand, findBinary, type ExecResult } from "../../utils/process.ts";
+import { findConfigFile, packageJsonHasKey, PRETTIER_CONFIG_FILES } from "../../utils/tool-configs.ts";
+import type { CheckResult } from "../types.ts";
 import {
   DEFAULT_RUNNER_TIMEOUT_MS,
   runnerFailure,
@@ -10,7 +10,7 @@ import {
   type RunnerAvailability,
   type RunnerOptions,
   type RunnerResult,
-} from "./types";
+} from "./types.ts";
 
 const SUMMARY_LINE =
   /^(Checking formatting|All matched files use Prettier|Code style issues|Error occurred when checking code style)/i;

@@ -25,8 +25,8 @@ import {
   writeSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { LaunchError, NetworkError } from "./errors";
-import { CHECKSUMS_FILE, findChecksum, releaseFileUrl } from "./paths";
+import { LaunchError, NetworkError } from "./errors.ts";
+import { CHECKSUMS_FILE, findChecksum, releaseFileUrl } from "./paths.ts";
 
 export interface InstallOptions {
   version: string;
@@ -59,12 +59,13 @@ function describe(error: unknown): string {
 
 /** A response with an error status (404 for a release that does not exist). */
 class HttpError extends NetworkError {
-  constructor(
-    readonly url: string,
-    readonly status: number,
-    message: string
-  ) {
+  readonly url: string;
+  readonly status: number;
+
+  constructor(url: string, status: number, message: string) {
     super(message);
+    this.url = url;
+    this.status = status;
   }
 }
 

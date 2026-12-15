@@ -2,8 +2,8 @@
  * The launcher's decisions and messages. Pure.
  */
 
-import type { LaunchMarker } from "./marker";
-import { DEFAULT_ENV, describeOrigin, type DefaultOrigin, type MachineDefault, type PinState } from "./pin";
+import type { LaunchMarker } from "./marker.ts";
+import { DEFAULT_ENV, describeOrigin, type DefaultOrigin, type MachineDefault, type PinState } from "./pin.ts";
 
 /** Environment values that switch something on: anything but "", "0" and "false". */
 export function isTruthyEnv(value: string | undefined): boolean {

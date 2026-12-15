@@ -1,6 +1,6 @@
-import { createPalette, type Palette } from "../../utils/ansi";
-import type { CheckResult, CheckSummary } from "../types";
-import { describeEntry } from "../baseline/baseline";
+import { createPalette, type Palette } from "../../utils/ansi.ts";
+import type { CheckResult, CheckSummary } from "../types.ts";
+import { describeEntry } from "../baseline/baseline.ts";
 import {
   baselinedByRule,
   describeBaselined,
@@ -11,7 +11,7 @@ import {
   groupBySource,
   orderedSources,
   statusLine,
-} from "./shared";
+} from "./shared.ts";
 
 export interface TextFormatOptions {
   /** List only errors (counts still include warnings) */

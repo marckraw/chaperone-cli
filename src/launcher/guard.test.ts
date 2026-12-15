@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatMarker, isOwnMarker, parseMarker, type LaunchMarker } from "./marker";
+import { formatMarker, isOwnMarker, parseMarker, type LaunchMarker } from "./marker.ts";
 import {
   compareVersionsDescending,
   defaultInUse,
@@ -7,8 +7,8 @@ import {
   formatVersionLine,
   isTruthyEnv,
   planLaunch,
-} from "./plan";
-import { NO_DEFAULT, type MachineDefault, type PinState } from "./pin";
+} from "./plan.ts";
+import { NO_DEFAULT, type MachineDefault, type PinState } from "./pin.ts";
 
 describe("the launch marker", () => {
   test("round-trips", () => {

@@ -4,7 +4,7 @@
  * reported the rule's baseline entries are unverified rather than stale.
  */
 
-import type { CheckResult } from "./types";
+import type { CheckResult } from "./types.ts";
 
 /** `result`, marked as the rule failing to check */
 export function ruleError<T extends CheckResult>(result: T): T & { ruleError: true } {

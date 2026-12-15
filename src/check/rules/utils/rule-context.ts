@@ -1,7 +1,7 @@
-import { createFileIndex } from "../../../utils/file-index";
-import { createModuleResolver } from "../../../utils/module-resolver";
-import type { RuleContext, RuleRunnerOptions } from "../types";
-import { extractImports, type ImportEntry } from "./import-extractor";
+import { createFileIndex } from "../../../utils/file-index.ts";
+import { createModuleResolver } from "../../../utils/module-resolver.ts";
+import type { RuleContext, RuleRunnerOptions } from "../types.ts";
+import { extractImports, type ImportEntry } from "./import-extractor.ts";
 
 export interface RuleContextOptions {
   /** Resolve tsconfig `paths`/`baseUrl` aliases (config: integrations.useTypescriptPaths, default true) */

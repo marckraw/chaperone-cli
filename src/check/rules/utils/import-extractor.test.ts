@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { extractImports } from "./import-extractor";
+import { extractImports } from "./import-extractor.ts";
 
 const sources = (code: string, filePath = "file.tsx") =>
   extractImports(code, { filePath }).map((entry) => entry.source);

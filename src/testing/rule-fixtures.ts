@@ -1,4 +1,4 @@
-import type { RuleType } from "../check/config-schema";
+import type { RuleType } from "../check/config-schema.ts";
 
 /** One valid example of every rule type. */
 export const VALID_RULES: Record<RuleType, Record<string, unknown>> = {

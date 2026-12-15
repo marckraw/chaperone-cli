@@ -1,14 +1,14 @@
-import type { ChaperonePreset } from "./types";
-import { pureFunctionsPreset } from "./pure-functions";
-import { presentationalComponentsPreset } from "./presentational-components";
-import { packageEssentialsPreset } from "./package-essentials";
-import { layeredArchitecturePreset } from "./layered-architecture";
-import { reactLayeredPreset } from "./react-layered";
-import { reactNativeExpoPreset } from "./react-native-expo";
-import { reactServerComponentsPreset } from "./react-server-components";
-import { singleReactComponentPerFilePreset } from "./single-react-component-per-file";
+import type { ChaperonePreset } from "./types.ts";
+import { pureFunctionsPreset } from "./pure-functions.ts";
+import { presentationalComponentsPreset } from "./presentational-components.ts";
+import { packageEssentialsPreset } from "./package-essentials.ts";
+import { layeredArchitecturePreset } from "./layered-architecture.ts";
+import { reactLayeredPreset } from "./react-layered.ts";
+import { reactNativeExpoPreset } from "./react-native-expo.ts";
+import { reactServerComponentsPreset } from "./react-server-components.ts";
+import { singleReactComponentPerFilePreset } from "./single-react-component-per-file.ts";
 
-export type { ChaperonePreset } from "./types";
+export type { ChaperonePreset } from "./types.ts";
 
 /**
  * Registry of built-in presets.

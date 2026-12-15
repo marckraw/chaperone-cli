@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { FAKE_BACKPACK, RESERVED_NAMES } from "../../testing/backbase-fixtures";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
+import { FAKE_BACKPACK, RESERVED_NAMES } from "../../testing/backbase-fixtures.ts";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 
 afterEach(cleanupProjects);
 

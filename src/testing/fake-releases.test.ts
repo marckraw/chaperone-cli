@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanupProjects } from "./fixtures";
-import { fakeBinary, startReleaseServer, type ReleaseServer } from "./fake-releases";
+import { cleanupProjects } from "./fixtures.ts";
+import { fakeBinary, startReleaseServer, type ReleaseServer } from "./fake-releases.ts";
 
 afterEach(cleanupProjects);
 

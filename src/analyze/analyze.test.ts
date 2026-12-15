@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ConfigError } from "../check/config-loader";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { analyze } from "./index";
-import { mergeRulesIntoRawConfig } from "./config-merger";
-import { customRuleSchema } from "./schemas";
-import type { ExtractionResponse } from "./types";
+import { ConfigError } from "../check/config-loader.ts";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
+import { analyze } from "./index.ts";
+import { mergeRulesIntoRawConfig } from "./config-merger.ts";
+import { customRuleSchema } from "./schemas.ts";
+import type { ExtractionResponse } from "./types.ts";
 
 afterEach(cleanupProjects);
 
