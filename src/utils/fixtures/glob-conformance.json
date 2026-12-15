@@ -1,0 +1,1143 @@
+{
+ "note": "Recorded from Bun.Glob (Chaperone 0.12.1) by MAR-6002. Do not edit by hand: a difference means matching changed.",
+ "paths": [
+  "index.ts",
+  "a.ts",
+  ".eslintrc.js",
+  ".env",
+  "package.json",
+  "vite.config.ts",
+  "foo.config.js",
+  "foo.config.ts",
+  "tsconfig.json",
+  "src/a.ts",
+  "src/b.ts",
+  "src/c.ts",
+  "src/ab.ts",
+  "src/index.ts",
+  "src/a+b.ts",
+  "src/a b.ts",
+  "src/.hidden.ts",
+  "src/types.d.ts",
+  "src/x.mjs",
+  "src/x.cjs",
+  "src/x.story.tsx",
+  "src/c++/x.ts",
+  "src/a/x.ts",
+  "src/b/c/x.ts",
+  "src/b/d/x.ts",
+  "src/b/e/x.ts",
+  "src/sub/y.ts",
+  "src/app/[id]/page.tsx",
+  "src/app/x/page.tsx",
+  "src/app/i/page.tsx",
+  "src/app/d/page.tsx",
+  "src/app/(group)/page.tsx",
+  "src/app/(group)/nested/layout.tsx",
+  "src/app/[...slug]/page.tsx",
+  "src/components/Button.tsx",
+  "src/components/Button.test.tsx",
+  "src/components/Button.stories.tsx",
+  "src/components/Button.presentational.tsx",
+  "src/components/Button.spec.jsx",
+  "src/components/ui/Card.tsx",
+  "src/lib/math.pure.ts",
+  "src/lib/math.pure.test.ts",
+  "src/lib/__tests__/math.test.ts",
+  "src/hooks/useThing.ts",
+  "src/entities/user/model.ts",
+  "src/entities/user.ts",
+  "src/features/auth/index.ts",
+  "src/shared/x.tsx",
+  "src/widgets/w.tsx",
+  "src/debug/log.ts",
+  "src/deep/debug/log.ts",
+  ".storybook/main.ts",
+  "packages/ui/.storybook/preview.tsx",
+  "packages/ui/package.json",
+  "packages/ui/src/index.ts",
+  "packages/ui/src/.generated/x.ts",
+  "apps/web/src/main.tsx",
+  "apps/web/src/.gitkeep",
+  "apps/web/.chaperone.json",
+  "apps/web/out/a.js",
+  "node_modules/x/index.js",
+  "packages/ui/node_modules/y/index.js",
+  "dist/a.js",
+  "src/dist/b.js",
+  "debug.log",
+  "src/generated/a.ts",
+  "app/page.tsx",
+  "app/(marketing)/about/page.tsx",
+  "lib/a.ts",
+  "test/a.test.ts"
+ ],
+ "match": {
+  "**/*.d.ts": [
+   "src/types.d.ts"
+  ],
+  "**/*.presentational.tsx": [
+   "src/components/Button.presentational.tsx"
+  ],
+  "**/*.pure.test.ts": [
+   "src/lib/math.pure.test.ts"
+  ],
+  "**/*.pure.ts": [
+   "src/lib/math.pure.ts"
+  ],
+  "**/*.spec.{tsx,jsx}": [
+   "src/components/Button.spec.jsx"
+  ],
+  "**/*.stories.{tsx,jsx}": [
+   "src/components/Button.stories.tsx"
+  ],
+  "**/*.story.{tsx,jsx}": [
+   "src/x.story.tsx"
+  ],
+  "**/*.test.tsx": [
+   "src/components/Button.test.tsx"
+  ],
+  "**/*.test.{ts,tsx}": [
+   "src/components/Button.test.tsx",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "test/a.test.ts"
+  ],
+  "**/*.test.{tsx,jsx}": [
+   "src/components/Button.test.tsx"
+  ],
+  "**/*.ts": [
+   "index.ts",
+   "a.ts",
+   "vite.config.ts",
+   "foo.config.ts",
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts",
+   "src/sub/y.ts",
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "src/hooks/useThing.ts",
+   "src/entities/user/model.ts",
+   "src/entities/user.ts",
+   "src/features/auth/index.ts",
+   "src/debug/log.ts",
+   "src/deep/debug/log.ts",
+   ".storybook/main.ts",
+   "packages/ui/src/index.ts",
+   "packages/ui/src/.generated/x.ts",
+   "src/generated/a.ts",
+   "lib/a.ts",
+   "test/a.test.ts"
+  ],
+  "**/*.{tsx,jsx}": [
+   "src/x.story.tsx",
+   "src/app/[id]/page.tsx",
+   "src/app/x/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx",
+   "src/app/(group)/page.tsx",
+   "src/app/(group)/nested/layout.tsx",
+   "src/app/[...slug]/page.tsx",
+   "src/components/Button.tsx",
+   "src/components/Button.test.tsx",
+   "src/components/Button.stories.tsx",
+   "src/components/Button.presentational.tsx",
+   "src/components/Button.spec.jsx",
+   "src/components/ui/Card.tsx",
+   "src/shared/x.tsx",
+   "src/widgets/w.tsx",
+   "packages/ui/.storybook/preview.tsx",
+   "apps/web/src/main.tsx",
+   "app/page.tsx",
+   "app/(marketing)/about/page.tsx"
+  ],
+  "**/__tests__/**": [
+   "src/lib/__tests__/math.test.ts"
+  ],
+  "**/debug/**": [
+   "src/debug/log.ts",
+   "src/deep/debug/log.ts"
+  ],
+  "app/**/*": [
+   "app/page.tsx",
+   "app/(marketing)/about/page.tsx"
+  ],
+  "src/**/*": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/x.mjs",
+   "src/x.cjs",
+   "src/x.story.tsx",
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts",
+   "src/sub/y.ts",
+   "src/app/[id]/page.tsx",
+   "src/app/x/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx",
+   "src/app/(group)/page.tsx",
+   "src/app/(group)/nested/layout.tsx",
+   "src/app/[...slug]/page.tsx",
+   "src/components/Button.tsx",
+   "src/components/Button.test.tsx",
+   "src/components/Button.stories.tsx",
+   "src/components/Button.presentational.tsx",
+   "src/components/Button.spec.jsx",
+   "src/components/ui/Card.tsx",
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "src/hooks/useThing.ts",
+   "src/entities/user/model.ts",
+   "src/entities/user.ts",
+   "src/features/auth/index.ts",
+   "src/shared/x.tsx",
+   "src/widgets/w.tsx",
+   "src/debug/log.ts",
+   "src/deep/debug/log.ts",
+   "src/dist/b.js",
+   "src/generated/a.ts"
+  ],
+  "src/**/*.presentational.tsx": [
+   "src/components/Button.presentational.tsx"
+  ],
+  "src/**/*.pure.ts": [
+   "src/lib/math.pure.ts"
+  ],
+  "src/**/*.tsx": [
+   "src/x.story.tsx",
+   "src/app/[id]/page.tsx",
+   "src/app/x/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx",
+   "src/app/(group)/page.tsx",
+   "src/app/(group)/nested/layout.tsx",
+   "src/app/[...slug]/page.tsx",
+   "src/components/Button.tsx",
+   "src/components/Button.test.tsx",
+   "src/components/Button.stories.tsx",
+   "src/components/Button.presentational.tsx",
+   "src/components/ui/Card.tsx",
+   "src/shared/x.tsx",
+   "src/widgets/w.tsx"
+  ],
+  "src/**/*.{ts,tsx,js,jsx}": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/x.story.tsx",
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts",
+   "src/sub/y.ts",
+   "src/app/[id]/page.tsx",
+   "src/app/x/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx",
+   "src/app/(group)/page.tsx",
+   "src/app/(group)/nested/layout.tsx",
+   "src/app/[...slug]/page.tsx",
+   "src/components/Button.tsx",
+   "src/components/Button.test.tsx",
+   "src/components/Button.stories.tsx",
+   "src/components/Button.presentational.tsx",
+   "src/components/Button.spec.jsx",
+   "src/components/ui/Card.tsx",
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "src/hooks/useThing.ts",
+   "src/entities/user/model.ts",
+   "src/entities/user.ts",
+   "src/features/auth/index.ts",
+   "src/shared/x.tsx",
+   "src/widgets/w.tsx",
+   "src/debug/log.ts",
+   "src/deep/debug/log.ts",
+   "src/dist/b.js",
+   "src/generated/a.ts"
+  ],
+  "src/**/*.{ts,tsx}": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/x.story.tsx",
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts",
+   "src/sub/y.ts",
+   "src/app/[id]/page.tsx",
+   "src/app/x/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx",
+   "src/app/(group)/page.tsx",
+   "src/app/(group)/nested/layout.tsx",
+   "src/app/[...slug]/page.tsx",
+   "src/components/Button.tsx",
+   "src/components/Button.test.tsx",
+   "src/components/Button.stories.tsx",
+   "src/components/Button.presentational.tsx",
+   "src/components/ui/Card.tsx",
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "src/hooks/useThing.ts",
+   "src/entities/user/model.ts",
+   "src/entities/user.ts",
+   "src/features/auth/index.ts",
+   "src/shared/x.tsx",
+   "src/widgets/w.tsx",
+   "src/debug/log.ts",
+   "src/deep/debug/log.ts",
+   "src/generated/a.ts"
+  ],
+  "src/app/**/*.{ts,tsx}": [
+   "src/app/[id]/page.tsx",
+   "src/app/x/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx",
+   "src/app/(group)/page.tsx",
+   "src/app/(group)/nested/layout.tsx",
+   "src/app/[...slug]/page.tsx"
+  ],
+  "src/components/**/*": [
+   "src/components/Button.tsx",
+   "src/components/Button.test.tsx",
+   "src/components/Button.stories.tsx",
+   "src/components/Button.presentational.tsx",
+   "src/components/Button.spec.jsx",
+   "src/components/ui/Card.tsx"
+  ],
+  "src/entities/*": [
+   "src/entities/user.ts"
+  ],
+  "src/entities/**/*.{ts,tsx}": [
+   "src/entities/user/model.ts",
+   "src/entities/user.ts"
+  ],
+  "src/features/*": [],
+  "src/hooks/**/*": [
+   "src/hooks/useThing.ts"
+  ],
+  "src/lib/**/*": [
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts"
+  ],
+  "*": [
+   "index.ts",
+   "a.ts",
+   ".eslintrc.js",
+   ".env",
+   "package.json",
+   "vite.config.ts",
+   "foo.config.js",
+   "foo.config.ts",
+   "tsconfig.json",
+   "debug.log"
+  ],
+  "*.ts": [
+   "index.ts",
+   "a.ts",
+   "vite.config.ts",
+   "foo.config.ts"
+  ],
+  "**": [
+   "index.ts",
+   "a.ts",
+   ".eslintrc.js",
+   ".env",
+   "package.json",
+   "vite.config.ts",
+   "foo.config.js",
+   "foo.config.ts",
+   "tsconfig.json",
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/x.mjs",
+   "src/x.cjs",
+   "src/x.story.tsx",
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts",
+   "src/sub/y.ts",
+   "src/app/[id]/page.tsx",
+   "src/app/x/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx",
+   "src/app/(group)/page.tsx",
+   "src/app/(group)/nested/layout.tsx",
+   "src/app/[...slug]/page.tsx",
+   "src/components/Button.tsx",
+   "src/components/Button.test.tsx",
+   "src/components/Button.stories.tsx",
+   "src/components/Button.presentational.tsx",
+   "src/components/Button.spec.jsx",
+   "src/components/ui/Card.tsx",
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "src/hooks/useThing.ts",
+   "src/entities/user/model.ts",
+   "src/entities/user.ts",
+   "src/features/auth/index.ts",
+   "src/shared/x.tsx",
+   "src/widgets/w.tsx",
+   "src/debug/log.ts",
+   "src/deep/debug/log.ts",
+   ".storybook/main.ts",
+   "packages/ui/.storybook/preview.tsx",
+   "packages/ui/package.json",
+   "packages/ui/src/index.ts",
+   "packages/ui/src/.generated/x.ts",
+   "apps/web/src/main.tsx",
+   "apps/web/src/.gitkeep",
+   "apps/web/.chaperone.json",
+   "apps/web/out/a.js",
+   "node_modules/x/index.js",
+   "packages/ui/node_modules/y/index.js",
+   "dist/a.js",
+   "src/dist/b.js",
+   "debug.log",
+   "src/generated/a.ts",
+   "app/page.tsx",
+   "app/(marketing)/about/page.tsx",
+   "lib/a.ts",
+   "test/a.test.ts"
+  ],
+  "**/*": [
+   "index.ts",
+   "a.ts",
+   ".eslintrc.js",
+   ".env",
+   "package.json",
+   "vite.config.ts",
+   "foo.config.js",
+   "foo.config.ts",
+   "tsconfig.json",
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/x.mjs",
+   "src/x.cjs",
+   "src/x.story.tsx",
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts",
+   "src/sub/y.ts",
+   "src/app/[id]/page.tsx",
+   "src/app/x/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx",
+   "src/app/(group)/page.tsx",
+   "src/app/(group)/nested/layout.tsx",
+   "src/app/[...slug]/page.tsx",
+   "src/components/Button.tsx",
+   "src/components/Button.test.tsx",
+   "src/components/Button.stories.tsx",
+   "src/components/Button.presentational.tsx",
+   "src/components/Button.spec.jsx",
+   "src/components/ui/Card.tsx",
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "src/hooks/useThing.ts",
+   "src/entities/user/model.ts",
+   "src/entities/user.ts",
+   "src/features/auth/index.ts",
+   "src/shared/x.tsx",
+   "src/widgets/w.tsx",
+   "src/debug/log.ts",
+   "src/deep/debug/log.ts",
+   ".storybook/main.ts",
+   "packages/ui/.storybook/preview.tsx",
+   "packages/ui/package.json",
+   "packages/ui/src/index.ts",
+   "packages/ui/src/.generated/x.ts",
+   "apps/web/src/main.tsx",
+   "apps/web/src/.gitkeep",
+   "apps/web/.chaperone.json",
+   "apps/web/out/a.js",
+   "node_modules/x/index.js",
+   "packages/ui/node_modules/y/index.js",
+   "dist/a.js",
+   "src/dist/b.js",
+   "debug.log",
+   "src/generated/a.ts",
+   "app/page.tsx",
+   "app/(marketing)/about/page.tsx",
+   "lib/a.ts",
+   "test/a.test.ts"
+  ],
+  "src/**": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/x.mjs",
+   "src/x.cjs",
+   "src/x.story.tsx",
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts",
+   "src/sub/y.ts",
+   "src/app/[id]/page.tsx",
+   "src/app/x/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx",
+   "src/app/(group)/page.tsx",
+   "src/app/(group)/nested/layout.tsx",
+   "src/app/[...slug]/page.tsx",
+   "src/components/Button.tsx",
+   "src/components/Button.test.tsx",
+   "src/components/Button.stories.tsx",
+   "src/components/Button.presentational.tsx",
+   "src/components/Button.spec.jsx",
+   "src/components/ui/Card.tsx",
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "src/hooks/useThing.ts",
+   "src/entities/user/model.ts",
+   "src/entities/user.ts",
+   "src/features/auth/index.ts",
+   "src/shared/x.tsx",
+   "src/widgets/w.tsx",
+   "src/debug/log.ts",
+   "src/deep/debug/log.ts",
+   "src/dist/b.js",
+   "src/generated/a.ts"
+  ],
+  "src/*": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/x.mjs",
+   "src/x.cjs",
+   "src/x.story.tsx"
+  ],
+  "src/*.ts": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts"
+  ],
+  "./src/**/*.ts": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts",
+   "src/sub/y.ts",
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "src/hooks/useThing.ts",
+   "src/entities/user/model.ts",
+   "src/entities/user.ts",
+   "src/features/auth/index.ts",
+   "src/debug/log.ts",
+   "src/deep/debug/log.ts",
+   "src/generated/a.ts"
+  ],
+  "././src/*.ts": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts"
+  ],
+  " src/*.ts ": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts"
+  ],
+  "**/.storybook/**": [
+   ".storybook/main.ts",
+   "packages/ui/.storybook/preview.tsx"
+  ],
+  ".storybook/*": [
+   ".storybook/main.ts"
+  ],
+  "**/.*": [
+   ".eslintrc.js",
+   ".env",
+   "src/.hidden.ts",
+   "apps/web/src/.gitkeep",
+   "apps/web/.chaperone.json"
+  ],
+  "**/.*/**": [
+   ".storybook/main.ts",
+   "packages/ui/.storybook/preview.tsx",
+   "packages/ui/src/.generated/x.ts"
+  ],
+  "*.{js,mjs,cjs}": [
+   ".eslintrc.js",
+   "foo.config.js"
+  ],
+  "src/*.{mjs,cjs}": [
+   "src/x.mjs",
+   "src/x.cjs"
+  ],
+  "{src,lib}/**/*.ts": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts",
+   "src/sub/y.ts",
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "src/hooks/useThing.ts",
+   "src/entities/user/model.ts",
+   "src/entities/user.ts",
+   "src/features/auth/index.ts",
+   "src/debug/log.ts",
+   "src/deep/debug/log.ts",
+   "src/generated/a.ts",
+   "lib/a.ts"
+  ],
+  "src/{a,b/{c,d}}/*.ts": [
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts"
+  ],
+  "src/{,sub/}*.ts": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/sub/y.ts"
+  ],
+  "src/?.ts": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts"
+  ],
+  "src/??.ts": [
+   "src/ab.ts"
+  ],
+  "src/[ab].ts": [
+   "src/a.ts",
+   "src/b.ts"
+  ],
+  "src/[!a].ts": [
+   "src/b.ts",
+   "src/c.ts"
+  ],
+  "src/[^a].ts": [
+   "src/b.ts",
+   "src/c.ts"
+  ],
+  "src/[a-b].ts": [
+   "src/a.ts",
+   "src/b.ts"
+  ],
+  "src/app/[id]/page.tsx": [
+   "src/app/[id]/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx"
+  ],
+  "src/app/(group)/page.tsx": [
+   "src/app/(group)/page.tsx"
+  ],
+  "src/app/(group)/**": [
+   "src/app/(group)/page.tsx",
+   "src/app/(group)/nested/layout.tsx"
+  ],
+  "src/app/[...slug]/page.tsx": [
+   "src/app/[...slug]/page.tsx"
+  ],
+  "src/app/*/page.tsx": [
+   "src/app/[id]/page.tsx",
+   "src/app/x/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx",
+   "src/app/(group)/page.tsx",
+   "src/app/[...slug]/page.tsx"
+  ],
+  "src/c++/*.ts": [
+   "src/c++/x.ts"
+  ],
+  "src/a+b.ts": [
+   "src/a+b.ts"
+  ],
+  "src/a b.ts": [
+   "src/a b.ts"
+  ],
+  "src/\\[id\\]/*.tsx": [],
+  "src/app/\\[id\\]/*.tsx": [
+   "src/app/[id]/page.tsx"
+  ],
+  "src/**/index.ts": [
+   "src/index.ts",
+   "src/features/auth/index.ts"
+  ],
+  "**/index.{ts,tsx}": [
+   "index.ts",
+   "src/index.ts",
+   "src/features/auth/index.ts",
+   "packages/ui/src/index.ts"
+  ],
+  "apps/*/src/**/*": [
+   "apps/web/src/main.tsx",
+   "apps/web/src/.gitkeep"
+  ],
+  "packages/**/package.json": [
+   "packages/ui/package.json"
+  ],
+  "**/node_modules/**": [
+   "node_modules/x/index.js",
+   "packages/ui/node_modules/y/index.js"
+  ],
+  "*.config.{js,ts}": [
+   "vite.config.ts",
+   "foo.config.js",
+   "foo.config.ts"
+  ],
+  "**/*.test.*": [
+   "src/components/Button.test.tsx",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "test/a.test.ts"
+  ],
+  "**/*.*.ts": [
+   "vite.config.ts",
+   "foo.config.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "test/a.test.ts"
+  ],
+  "src/**/x.ts": [
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts"
+  ],
+  "src/**/**/x.ts": [
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts"
+  ],
+  "**/src/**": [
+   "src/a.ts",
+   "src/b.ts",
+   "src/c.ts",
+   "src/ab.ts",
+   "src/index.ts",
+   "src/a+b.ts",
+   "src/a b.ts",
+   "src/.hidden.ts",
+   "src/types.d.ts",
+   "src/x.mjs",
+   "src/x.cjs",
+   "src/x.story.tsx",
+   "src/c++/x.ts",
+   "src/a/x.ts",
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts",
+   "src/sub/y.ts",
+   "src/app/[id]/page.tsx",
+   "src/app/x/page.tsx",
+   "src/app/i/page.tsx",
+   "src/app/d/page.tsx",
+   "src/app/(group)/page.tsx",
+   "src/app/(group)/nested/layout.tsx",
+   "src/app/[...slug]/page.tsx",
+   "src/components/Button.tsx",
+   "src/components/Button.test.tsx",
+   "src/components/Button.stories.tsx",
+   "src/components/Button.presentational.tsx",
+   "src/components/Button.spec.jsx",
+   "src/components/ui/Card.tsx",
+   "src/lib/math.pure.ts",
+   "src/lib/math.pure.test.ts",
+   "src/lib/__tests__/math.test.ts",
+   "src/hooks/useThing.ts",
+   "src/entities/user/model.ts",
+   "src/entities/user.ts",
+   "src/features/auth/index.ts",
+   "src/shared/x.tsx",
+   "src/widgets/w.tsx",
+   "src/debug/log.ts",
+   "src/deep/debug/log.ts",
+   "packages/ui/src/index.ts",
+   "packages/ui/src/.generated/x.ts",
+   "apps/web/src/main.tsx",
+   "apps/web/src/.gitkeep",
+   "src/dist/b.js",
+   "src/generated/a.ts"
+  ],
+  "apps/**": [
+   "apps/web/src/main.tsx",
+   "apps/web/src/.gitkeep",
+   "apps/web/.chaperone.json",
+   "apps/web/out/a.js"
+  ],
+  "packages/*/src/**/*.ts": [
+   "packages/ui/src/index.ts",
+   "packages/ui/src/.generated/x.ts"
+  ],
+  "**/out/**": [
+   "apps/web/out/a.js"
+  ],
+  "src/b/*/x.ts": [
+   "src/b/c/x.ts",
+   "src/b/d/x.ts",
+   "src/b/e/x.ts"
+  ]
+ },
+ "exclude": [
+  {
+   "patterns": [
+    "node_modules"
+   ],
+   "excluded": [
+    "node_modules/x/index.js",
+    "packages/ui/node_modules/y/index.js"
+   ]
+  },
+  {
+   "patterns": [
+    "dist"
+   ],
+   "excluded": [
+    "dist/a.js",
+    "src/dist/b.js"
+   ]
+  },
+  {
+   "patterns": [
+    "/dist"
+   ],
+   "excluded": [
+    "dist/a.js"
+   ]
+  },
+  {
+   "patterns": [
+    "*.log"
+   ],
+   "excluded": [
+    "debug.log"
+   ]
+  },
+  {
+   "patterns": [
+    "src/generated"
+   ],
+   "excluded": [
+    "src/generated/a.ts"
+   ]
+  },
+  {
+   "patterns": [
+    "apps/*/out"
+   ],
+   "excluded": [
+    "apps/web/out/a.js"
+   ]
+  },
+  {
+   "patterns": [
+    "**/__tests__/**"
+   ],
+   "excluded": [
+    "src/lib/__tests__/math.test.ts"
+   ]
+  },
+  {
+   "patterns": [
+    ".storybook"
+   ],
+   "excluded": [
+    ".storybook/main.ts",
+    "packages/ui/.storybook/preview.tsx"
+   ]
+  },
+  {
+   "patterns": [
+    "src/generated/**"
+   ],
+   "excluded": [
+    "src/generated/a.ts"
+   ]
+  },
+  {
+   "patterns": [
+    "dist",
+    "!src/dist"
+   ],
+   "excluded": [
+    "dist/a.js"
+   ]
+  },
+  {
+   "patterns": [
+    "src/**",
+    "!src/lib"
+   ],
+   "excluded": [
+    "src/a.ts",
+    "src/b.ts",
+    "src/c.ts",
+    "src/ab.ts",
+    "src/index.ts",
+    "src/a+b.ts",
+    "src/a b.ts",
+    "src/.hidden.ts",
+    "src/types.d.ts",
+    "src/x.mjs",
+    "src/x.cjs",
+    "src/x.story.tsx",
+    "src/c++/x.ts",
+    "src/a/x.ts",
+    "src/b/c/x.ts",
+    "src/b/d/x.ts",
+    "src/b/e/x.ts",
+    "src/sub/y.ts",
+    "src/app/[id]/page.tsx",
+    "src/app/x/page.tsx",
+    "src/app/i/page.tsx",
+    "src/app/d/page.tsx",
+    "src/app/(group)/page.tsx",
+    "src/app/(group)/nested/layout.tsx",
+    "src/app/[...slug]/page.tsx",
+    "src/components/Button.tsx",
+    "src/components/Button.test.tsx",
+    "src/components/Button.stories.tsx",
+    "src/components/Button.presentational.tsx",
+    "src/components/Button.spec.jsx",
+    "src/components/ui/Card.tsx",
+    "src/lib/math.pure.ts",
+    "src/lib/math.pure.test.ts",
+    "src/lib/__tests__/math.test.ts",
+    "src/hooks/useThing.ts",
+    "src/entities/user/model.ts",
+    "src/entities/user.ts",
+    "src/features/auth/index.ts",
+    "src/shared/x.tsx",
+    "src/widgets/w.tsx",
+    "src/debug/log.ts",
+    "src/deep/debug/log.ts",
+    "src/dist/b.js",
+    "src/generated/a.ts"
+   ]
+  },
+  {
+   "patterns": [
+    "**/.*"
+   ],
+   "excluded": [
+    ".eslintrc.js",
+    ".env",
+    "src/.hidden.ts",
+    ".storybook/main.ts",
+    "packages/ui/.storybook/preview.tsx",
+    "packages/ui/src/.generated/x.ts",
+    "apps/web/src/.gitkeep",
+    "apps/web/.chaperone.json"
+   ]
+  },
+  {
+   "patterns": [
+    ".*"
+   ],
+   "excluded": [
+    ".eslintrc.js",
+    ".env",
+    "src/.hidden.ts",
+    ".storybook/main.ts",
+    "packages/ui/.storybook/preview.tsx",
+    "packages/ui/src/.generated/x.ts",
+    "apps/web/src/.gitkeep",
+    "apps/web/.chaperone.json"
+   ]
+  },
+  {
+   "patterns": [
+    "src/app/[id]"
+   ],
+   "excluded": [
+    "src/app/[id]/page.tsx",
+    "src/app/i/page.tsx",
+    "src/app/d/page.tsx"
+   ]
+  },
+  {
+   "patterns": [
+    "packages/*/node_modules"
+   ],
+   "excluded": [
+    "packages/ui/node_modules/y/index.js"
+   ]
+  },
+  {
+   "patterns": [
+    "**/*.d.ts"
+   ],
+   "excluded": [
+    "src/types.d.ts"
+   ]
+  },
+  {
+   "patterns": [
+    "src/*.ts"
+   ],
+   "excluded": [
+    "src/a.ts",
+    "src/b.ts",
+    "src/c.ts",
+    "src/ab.ts",
+    "src/index.ts",
+    "src/a+b.ts",
+    "src/a b.ts",
+    "src/.hidden.ts",
+    "src/types.d.ts"
+   ]
+  },
+  {
+   "patterns": [
+    "*.config.*"
+   ],
+   "excluded": [
+    "vite.config.ts",
+    "foo.config.js",
+    "foo.config.ts"
+   ]
+  },
+  {
+   "patterns": [
+    "src/a b.ts"
+   ],
+   "excluded": [
+    "src/a b.ts"
+   ]
+  },
+  {
+   "patterns": [
+    "  # comment",
+    "",
+    "debug.log"
+   ],
+   "excluded": [
+    "debug.log"
+   ]
+  }
+ ]
+}
