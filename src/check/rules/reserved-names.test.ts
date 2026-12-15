@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { assertMatchObject } from "../../testing/assert.ts";
 import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 import { FAKE_BACKPACK, RESERVED_NAMES } from "../../testing/backbase-fixtures.ts";
 import { createRuleContext } from "./utils/rule-context.ts";
@@ -18,13 +20,13 @@ describe("reserved-names", () => {
       "src/components/Button/Button.tsx": "export const Button = () => <button />;",
       "src/components/CustomHero.tsx": "export const CustomHero = () => <section />;",
     });
-    expect(result.filesChecked).toBe(2);
-    expect(result.results).toHaveLength(1);
-    expect(result.results[0]).toMatchObject({ file: "src/components/Button/Button.tsx", severity: "error", context: { symbol: "Button" } });
+    assert.strictEqual(result.filesChecked, 2);
+    assert.strictEqual(result.results.length, 1);
+    assertMatchObject(result.results[0], { file: "src/components/Button/Button.tsx", severity: "error", context: { symbol: "Button" } });
   });
 
   test("a clean fixture project passes", async () => {
-    expect((await run({ "src/components/CustomButton.tsx": "export const CustomButton = () => <button />;" })).results).toEqual([]);
+    assert.deepStrictEqual((await run({ "src/components/CustomButton.tsx": "export const CustomButton = () => <button />;" })).results, []);
   });
 
   test("reads root declarations and barrel aliases when exports has no named subpaths", async () => {
@@ -33,7 +35,7 @@ describe("reserved-names", () => {
       "node_modules/@ef-global/backpack/index.d.ts": 'export { Card as Panel } from "./Card";',
       "src/components/Other.ts": "export const Panel = 1; export const Card = 2;",
     }, { compare: ["exported-identifier"] });
-    expect(result.results.map((entry) => entry.context?.symbol)).toEqual(["Panel"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.symbol), ["Panel"]);
   });
 
   test("falls back to types/typings declarations without an exports map", async () => {
@@ -41,7 +43,7 @@ describe("reserved-names", () => {
       "node_modules/@ef-global/backpack/package.json": '{"typings":"./index.d.ts"}',
       "src/components/Card.ts": "export {};",
     });
-    expect(result.results.map((entry) => entry.context?.symbol)).toEqual(["Card"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.symbol), ["Card"]);
   });
 
   test("takes explicit subpath names directly from the exports map", async () => {
@@ -50,7 +52,7 @@ describe("reserved-names", () => {
       "node_modules/@ef-global/backpack/index.d.ts": "",
       "src/components/Button.ts": "",
     }, { compare: ["file-name"] });
-    expect(result.results.map((entry) => entry.context?.symbol)).toEqual(["Button"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.symbol), ["Button"]);
   });
 
   test("expands wildcard exports against installed files", async () => {
@@ -60,7 +62,7 @@ describe("reserved-names", () => {
       "node_modules/@ef-global/backpack/dist/Button.d.ts": "export default function Button(): void;",
       "src/components/Button.ts": "",
     });
-    expect(result.results.map((entry) => entry.context?.symbol)).toEqual(["Button"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.symbol), ["Button"]);
   });
 
   test("ignores metadata, asset subpaths and lowercase modules that export no matching identifier", async () => {
@@ -78,8 +80,8 @@ describe("reserved-names", () => {
       "src/components/styles/Custom.ts": "",
       "src/components/Logo/Custom.ts": "",
     });
-    expect(result.filesChecked).toBe(4);
-    expect(result.results).toEqual([]);
+    assert.strictEqual(result.filesChecked, 4);
+    assert.deepStrictEqual(result.results, []);
   });
 
   test("reserves actual lowercase identifiers and PascalCase component subpaths", async () => {
@@ -94,7 +96,7 @@ describe("reserved-names", () => {
       "src/components/utils/Custom.ts": "",
       "src/components/Button/Custom.ts": "",
     });
-    expect(result.results.map((entry) => entry.context?.symbol).sort()).toEqual(["Button", "utils"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.symbol).sort(), ["Button", "utils"]);
   });
 
   test("defaults to value exports, with an opt-in for types and explicit type-only re-exports", async () => {
@@ -108,48 +110,52 @@ describe("reserved-names", () => {
       "src/components/Other.ts": "export const ButtonProps = 1, Button = 1, cn = 1, TypeOnlyButton = 1, TypeOnlyStar = 1;",
     };
     const values = await run(files);
-    expect(values.results.map((entry) => entry.context?.symbol).sort()).toEqual(["Button", "cn"]);
+    assert.deepStrictEqual(values.results.map((entry) => entry.context?.symbol).sort(), ["Button", "cn"]);
     const all = await run(files, { includeTypes: true });
-    expect(all.results.map((entry) => entry.context?.symbol).sort()).toEqual(["Button", "ButtonProps", "TypeOnlyButton", "TypeOnlyStar", "cn"]);
+    assert.deepStrictEqual(all.results.map((entry) => entry.context?.symbol).sort(), ["Button", "ButtonProps", "TypeOnlyButton", "TypeOnlyStar", "cn"]);
   });
 
   test("ignores local type-only exports by default too", async () => {
     const files = { "src/components/Other.ts": "export interface Button {} export type Card = string;" };
-    expect((await run(files)).results).toEqual([]);
-    expect((await run(files, { includeTypes: true })).results.map((entry) => entry.context?.symbol)).toEqual(["Button", "Card"]);
+    assert.deepStrictEqual((await run(files)).results, []);
+    assert.deepStrictEqual((await run(files, { includeTypes: true })).results.map((entry) => entry.context?.symbol), ["Button", "Card"]);
   });
 
-  test.each([
+  for (const missing of [
     'export * from "@missing/peer/components";',
     'export { MissingButton } from "@missing/peer/components";',
     "export * from `@missing/peer/components`;",
-  ])("warns about a missing peer and continues checking available exports", async (missing) => {
-    const result = await run({
-      "node_modules/@ef-global/backpack/index.d.ts": 'export * from "./public";',
-      "node_modules/@ef-global/backpack/public.d.ts": `${missing} export { Card } from "./Card";`,
-      "src/components/MissingButton.ts": "",
-      "src/components/Card.ts": "",
+  ]) {
+    test(`warns about a missing peer and continues checking available exports`, async () => {
+      const result = await run({
+        "node_modules/@ef-global/backpack/index.d.ts": 'export * from "./public";',
+        "node_modules/@ef-global/backpack/public.d.ts": `${missing} export { Card } from "./Card";`,
+        "src/components/MissingButton.ts": "",
+        "src/components/Card.ts": "",
+      });
+      assert.strictEqual(result.results.length, 2);
+      assertMatchObject(result.results[0], { severity: "warning", line: 1 });
+      assert.ok(result.results[0]?.message.includes('missing peer "@missing/peer"'));
+      assertMatchObject(result.results[1], { severity: "error", context: { symbol: "Card" } });
     });
-    expect(result.results).toHaveLength(2);
-    expect(result.results[0]).toMatchObject({ severity: "warning", line: 1 });
-    expect(result.results[0]?.message).toContain('missing peer "@missing/peer"');
-    expect(result.results[1]).toMatchObject({ severity: "error", context: { symbol: "Card" } });
-  });
+  }
 
-  test.each([
+  for (const missing of [
     'export * from "@missing/peer";',
     'export { Card } from "@missing/peer";',
-  ])("all names behind missing peers are a rule error, even with warning severity", async (missing) => {
-    const result = await run({
-      "node_modules/@ef-global/backpack/package.json": '{"exports":{".":{"types":"./index.d.ts"}}}',
-      "node_modules/@ef-global/backpack/index.d.ts": missing,
-      "src/components/Card.tsx": "export const Card = () => <article />;",
-    }, { severity: "warning" });
-    expect(result.results).toHaveLength(1);
-    expect(result.results[0]).toMatchObject({ severity: "error", ruleError: true });
-    expect(result.results[0]?.message).toContain("No exported names could be read");
-    expect(result.results[0]?.message).toContain("@missing/peer");
-  });
+  ]) {
+    test(`all names behind missing peers are a rule error, even with warning severity`, async () => {
+      const result = await run({
+        "node_modules/@ef-global/backpack/package.json": '{"exports":{".":{"types":"./index.d.ts"}}}',
+        "node_modules/@ef-global/backpack/index.d.ts": missing,
+        "src/components/Card.tsx": "export const Card = () => <article />;",
+      }, { severity: "warning" });
+      assert.strictEqual(result.results.length, 1);
+      assertMatchObject(result.results[0], { severity: "error", ruleError: true });
+      assert.ok(result.results[0]?.message.includes("No exported names could be read"));
+      assert.ok(result.results[0]?.message.includes("@missing/peer"));
+    });
+  }
 
   test("a numeric module specifier is a missing peer too, and the available exports are kept", async () => {
     const result = await run({
@@ -157,85 +163,88 @@ describe("reserved-names", () => {
       "node_modules/@ef-global/backpack/public.d.ts": 'export * from 123; export { Card } from "./Card";',
       "src/components/Card.ts": "",
     });
-    expect(result.results).toHaveLength(2);
-    expect(result.results[0]).toMatchObject({ severity: "warning", line: 1 });
-    expect(result.results[0]?.message).toContain('missing peer "123"');
-    expect(result.results[1]).toMatchObject({ severity: "error", context: { symbol: "Card" } });
+    assert.strictEqual(result.results.length, 2);
+    assertMatchObject(result.results[0], { severity: "warning", line: 1 });
+    assert.ok(result.results[0]?.message.includes('missing peer "123"'));
+    assertMatchObject(result.results[1], { severity: "error", context: { symbol: "Card" } });
   });
 
-  test.each(['export * from "./missing";', "export * from `./missing`;"])(
-    "an unresolved relative re-export is a rule error: %s",
-    async (missing) => {
+  for (const missing of ['export * from "./missing";', "export * from `./missing`;"]) {
+    test(`an unresolved relative re-export is a rule error: ${missing}`, async () => {
       const result = await run({
         "node_modules/@ef-global/backpack/package.json": '{"exports":{".":{"types":"./index.d.ts"}}}',
         "node_modules/@ef-global/backpack/index.d.ts": missing,
         "src/components/Card.ts": "export const Card = 1;",
       });
-      expect(result.results).toHaveLength(1);
-      expect(result.results[0]).toMatchObject({ severity: "error", ruleError: true });
-      expect(result.results[0]?.message).toContain("Cannot resolve exported module");
-    }
-  );
+      assert.strictEqual(result.results.length, 1);
+      assertMatchObject(result.results[0], { severity: "error", ruleError: true });
+      assert.ok(result.results[0]?.message.includes("Cannot resolve exported module"));
+    });
+  }
 
   test("file, folder and exported identifiers can be selected independently", async () => {
     const files = { "src/components/Button/Other.ts": "\nexport const Card = 1;" };
-    expect((await run(files, { compare: ["file-name"] })).results).toEqual([]);
-    expect((await run(files, { compare: ["folder-name"] })).results[0]?.context?.symbol).toBe("Button");
-    expect((await run(files, { compare: ["exported-identifier"] })).results[0]?.context?.symbol).toBe("Card");
+    assert.deepStrictEqual((await run(files, { compare: ["file-name"] })).results, []);
+    assert.strictEqual((await run(files, { compare: ["folder-name"] })).results[0]?.context?.symbol, "Button");
+    assert.strictEqual((await run(files, { compare: ["exported-identifier"] })).results[0]?.context?.symbol, "Card");
   });
 
   test("also catches non-exported component declarations in differently named files", async () => {
     const result = await run({ "src/components/Custom.tsx": "const Button = () => <button />; export default Button;" });
-    expect(result.results[0]).toMatchObject({ line: 1, context: { symbol: "Button" } });
+    assertMatchObject(result.results[0], { line: 1, context: { symbol: "Button" } });
   });
 
-  test.each([
+  for (const source of [
     "export default function Button() { return null; }",
     "const Button = () => null; export default Button;",
     "export default class Button {}",
-  ])("checks named default exports even when they render nothing", async (source) => {
-    const result = await run({ "src/components/Custom.tsx": source }, { compare: ["exported-identifier"] });
-    expect(result.results.map((entry) => entry.context?.symbol)).toEqual(["Button"]);
-  });
+  ]) {
+    test(`checks named default exports even when they render nothing`, async () => {
+      const result = await run({ "src/components/Custom.tsx": source }, { compare: ["exported-identifier"] });
+      assert.deepStrictEqual(result.results.map((entry) => entry.context?.symbol), ["Button"]);
+    });
+  }
 
   test("case sensitivity defaults to true; allow uses the same comparison", async () => {
     const files = { "src/components/button.ts": "" };
-    expect((await run(files)).results).toEqual([]);
-    expect((await run(files, { caseSensitive: false })).results).toHaveLength(1);
-    expect((await run(files, { caseSensitive: false, allow: ["BUTTON"] })).results).toEqual([]);
-    expect((await run({ "src/components/Button.ts": "" }, { allow: ["button"] })).results).toHaveLength(1);
+    assert.deepStrictEqual((await run(files)).results, []);
+    assert.strictEqual((await run(files, { caseSensitive: false })).results.length, 1);
+    assert.deepStrictEqual((await run(files, { caseSensitive: false, allow: ["BUTTON"] })).results, []);
+    assert.strictEqual((await run({ "src/components/Button.ts": "" }, { allow: ["button"] })).results.length, 1);
   });
 
   test("respects excludes, warning severity and custom messages", async () => {
     const files = { "src/components/Button.ts": "", "src/components/Card.ts": "" };
     const result = await run(files, { exclude: ["**/Button.ts"], severity: "warning", message: "Choose a custom name" });
-    expect(result.filesChecked).toBe(1);
-    expect(result.results[0]).toMatchObject({ severity: "warning", message: 'Choose a custom name (file name "Card" is reserved by @ef-global/backpack)' });
+    assert.strictEqual(result.filesChecked, 1);
+    assertMatchObject(result.results[0], { severity: "warning", message: 'Choose a custom name (file name "Card" is reserved by @ef-global/backpack)' });
   });
 
   test("uses the full package names but reports only changed local files under --since", async () => {
     const cwd = makeProject({ ...FAKE_BACKPACK, "src/components/Button.ts": "", "src/components/Card.ts": "" });
     const context = createRuleContext(cwd, ["node_modules"], { changedFiles: new Set(["src/components/Card.ts"]) });
     const result = await runReservedNamesRule(RESERVED_NAMES, { cwd, include: [], exclude: [], context });
-    expect(result.filesChecked).toBe(2);
-    expect(result.results.map((entry) => entry.context?.symbol)).toEqual(["Card"]);
+    assert.strictEqual(result.filesChecked, 2);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.symbol), ["Card"]);
   });
 
-  test.each([
+  for (const broken of [
     { "node_modules/@ef-global/backpack/package.json": "{" },
     { "node_modules/@ef-global/backpack/index.d.ts": "export const Button: =;" },
     { "node_modules/@ef-global/backpack/index.d.ts": 'export * from "./missing";' },
     { "src/components/Other.ts": "export const =;" },
-  ] as Record<string, string>[])("fails clearly on malformed package or source files", async (broken) => {
-    const result = await run({ "src/components/Button.ts": "", ...broken });
-    expect(result.results.some((entry) => entry.severity === "error" && entry.message.startsWith("Cannot check reserved names:"))).toBe(true);
-  });
+  ] as Record<string, string>[]) {
+    test(`fails clearly on malformed package or source files`, async () => {
+      const result = await run({ "src/components/Button.ts": "", ...broken });
+      assert.strictEqual(result.results.some((entry) => entry.severity === "error" && entry.message.startsWith("Cannot check reserved names:")), true);
+    });
+  }
 
   test("a missing package and a package with no readable names are errors", async () => {
     const cwd = makeProject({ "src/components/Button.ts": "" });
     const missing = await runReservedNamesRule(RESERVED_NAMES, { cwd, include: [], exclude: [] });
-    expect(missing.results[0]?.message).toContain("was not found");
+    assert.ok(missing.results[0]?.message.includes("was not found"));
     const empty = await run({ "node_modules/@ef-global/backpack/package.json": "{}", "node_modules/@ef-global/backpack/index.d.ts": "" });
-    expect(empty.results[0]?.message).toContain("No exported names");
+    assert.ok(empty.results[0]?.message.includes("No exported names"));
   });
 });

@@ -104,10 +104,10 @@ Creating .chaperone.json...
 ```
 
 ## Verification Steps
-1. `bun run src/cli.ts init --help` - shows init help
-2. `bun run src/cli.ts init --dry-run` - shows detection without writing
-3. `bun run src/cli.ts init` - interactive mode works
-4. `bun run src/cli.ts init --yes` - non-interactive creates config
+1. `node src/cli.ts init --help` - shows init help
+2. `node src/cli.ts init --dry-run` - shows detection without writing
+3. `node src/cli.ts init` - interactive mode works
+4. `node src/cli.ts init --yes` - non-interactive creates config
 5. Verify `.chaperone.json` created with correct detected tools
 6. Test on a project with TS + ESLint + Prettier
 7. Test on a project with no tools

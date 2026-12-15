@@ -29,25 +29,22 @@
         "message": "Package.json should have name, version, and description fields"
       },
       {
-        "id": "no-npm-commands",
+        "id": "no-bun-commands",
         "severity": "error",
         "source": "CLAUDE.md",
-        "originalText": "Do NOT use npm, yarn, or pnpm",
+        "originalText": "Use npm, not Bun, yarn or pnpm",
         "type": "regex",
-        "pattern": "\\bnpm\\s+(install|run|start|test|build)",
+        "pattern": "\\bbunx\\s|\\bbun\\s+(install|run|test|add|link|x)\\b",
         "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
-        "exclude": [
-          "CLAUDE.md",
-          "**/*.md"
-        ],
-        "message": "Use 'bun' commands instead of npm. This project is built with Bun.",
+        "exclude": ["CHANGELOG.md"],
+        "message": "Use npm commands (npm install, npm run, npm test, npx). Chaperone runs on Node; Bun only compiles the release binaries (build.ts) until MAR-6005.",
         "mustMatch": false
       },
       {
         "id": "no-yarn-commands",
         "severity": "error",
         "source": "CLAUDE.md",
-        "originalText": "Do NOT use npm, yarn, or pnpm",
+        "originalText": "Use npm, not Bun, yarn or pnpm",
         "type": "regex",
         "pattern": "\\byarn\\s+(install|run|start|test|build|add)",
         "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
@@ -55,14 +52,14 @@
           "CLAUDE.md",
           "**/*.md"
         ],
-        "message": "Use 'bun' commands instead of yarn. This project is built with Bun.",
+        "message": "Use npm commands instead of yarn. This project uses npm.",
         "mustMatch": false
       },
       {
         "id": "no-pnpm-commands",
         "severity": "error",
         "source": "CLAUDE.md",
-        "originalText": "Do NOT use npm, yarn, or pnpm",
+        "originalText": "Use npm, not Bun, yarn or pnpm",
         "type": "regex",
         "pattern": "\\bpnpm\\s+(install|run|start|test|build|add)",
         "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
@@ -70,22 +67,7 @@
           "CLAUDE.md",
           "**/*.md"
         ],
-        "message": "Use 'bun' commands instead of pnpm. This project is built with Bun.",
-        "mustMatch": false
-      },
-      {
-        "id": "no-npx-usage",
-        "severity": "error",
-        "source": "CLAUDE.md",
-        "originalText": "❌ `npx` → ✅ `bunx`",
-        "type": "regex",
-        "pattern": "\\bnpx\\s+",
-        "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
-        "exclude": [
-          "CLAUDE.md",
-          "**/*.md"
-        ],
-        "message": "Use 'bunx' instead of npx. This project is built with Bun.",
+        "message": "Use npm commands instead of pnpm. This project uses npm.",
         "mustMatch": false
       },
       {
@@ -100,20 +82,20 @@
         "mustMatch": false
       },
       {
-        "id": "require-bun-runtime",
+        "id": "require-node-runtime",
         "severity": "error",
         "source": "CLAUDE.md",
-        "originalText": "ALWAYS use Bun",
+        "originalText": "Chaperone runs on Node",
         "type": "package-fields",
         "requiredFields": [
           "scripts.dev",
           "scripts.build"
         ],
         "fieldPatterns": {
-          "scripts.dev": "^bun\\s+",
-          "scripts.build": "^bun\\s+"
+          "scripts.dev": "^node\\s+",
+          "scripts.build": "^node\\s+"
         },
-        "message": "Package.json scripts must use 'bun' commands, not npm/yarn/pnpm"
+        "message": "package.json scripts run on Node: dev and build start with node"
       },
 
       {
@@ -132,9 +114,9 @@
         "severity": "error",
         "type": "regex",
         "pattern": "\\bBun\\.\\w+\\s*\\(|\\bnew\\s+Bun\\.|\\btypeof\\s+Bun\\.|\\bBun\\.\\w+\\.\\w|from\\s+[\"']bun[\"']",
-        "files": "src/**/*.ts",
-        "exclude": ["**/*.test.ts", "src/testing/fake-releases.ts"],
-        "message": "Chaperone runs on Node (MAR-6001): use node: modules (child_process, fs, http) and src/utils (which, glob), not Bun's APIs. Tests keep bun:test until MAR-6004.",
+        "files": "{src,tools}/**/*.ts",
+        "exclude": ["tools/oxlint/anti-slop/**"],
+        "message": "Chaperone runs on Node (MAR-6001): use node: modules (child_process, fs, http), node:test and src/utils (which, glob), not Bun's APIs.",
         "mustMatch": false
       },
 
@@ -321,8 +303,8 @@
       "detected": false
     },
     "packageManager": {
-      "name": "bun",
-      "lockfile": "bun.lockb"
+      "name": "npm",
+      "lockfile": "package-lock.json"
     }
   },
   "integrations": {

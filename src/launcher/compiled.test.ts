@@ -1,14 +1,16 @@
 /**
  * The launcher inside a compiled binary (`bun build --compile --minify --bytecode`), where the lazy
  * imports and execve run the way users run them. Skipped unless CHAPERONE_TEST_BINARY names a
- * built binary; CI sets it after `bun run build`:
+ * built binary; CI sets it after `npm run build`:
  *
- *   bun run build && CHAPERONE_TEST_BINARY=bin/chaperone-darwin-arm64 bun test src/launcher/compiled.test.ts
+ *   npm run build && CHAPERONE_TEST_BINARY=bin/chaperone-darwin-arm64 node --test src/launcher/compiled.test.ts
  *
  * As in launcher.test.ts, releases come from a local server and the cache is a temporary directory.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { assertMatchObject } from "../testing/assert.ts";
 import { readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cleanupProjects, makeProject, writeFiles } from "../testing/fixtures.ts";
@@ -30,7 +32,7 @@ import {
 } from "../testing/fake-releases.ts";
 
 const BINARY = process.env["CHAPERONE_TEST_BINARY"] ? resolve(process.env["CHAPERONE_TEST_BINARY"]) : null;
-const compiledTest = BINARY && process.platform !== "win32" ? test : test.skip;
+const SKIP_COMPILED = !(BINARY && process.platform !== "win32");
 const SLOW = 20_000;
 
 for (const fixture of [
@@ -45,24 +47,24 @@ for (const fixture of [
     symbol: "hero",
   },
 ]) {
-  compiledTest(`the compiled binary checks ${fixture.rule.type} without TypeScript installed in the fixture`, async () => {
+  test(`the compiled binary checks ${fixture.rule.type} without TypeScript installed in the fixture`, { skip: SKIP_COMPILED, timeout: SLOW }, async () => {
     const box = sandbox(null, { rules: { custom: [fixture.rule] } });
     writeFiles(box.project, fixture.files);
     const result = await run(box, offlineUrl(), ["check", "--format", "json"]);
-    expect(result.exitCode).toBe(1);
+    assert.strictEqual(result.exitCode, 1);
     const output = JSON.parse(result.stdout);
-    expect(output.results).toHaveLength(1);
-    expect(output.results[0]).toMatchObject({
+    assert.strictEqual(output.results.length, 1);
+    assertMatchObject(output.results[0], {
       rule: `${fixture.rule.type}/${fixture.rule.id}`,
       context: { symbol: fixture.symbol },
     });
-  }, SLOW);
+  });
 
-  compiledTest(`the compiled binary preserves ${fixture.rule.type} baseline entries on rule errors`, async () => {
+  test(`the compiled binary preserves ${fixture.rule.type} baseline entries on rule errors`, { skip: SKIP_COMPILED, timeout: SLOW }, async () => {
     const box = sandbox(null, { rules: { custom: [fixture.rule] } });
     writeFiles(box.project, fixture.files);
-    expect((await run(box, offlineUrl(), ["baseline"])).exitCode).toBe(0);
-    expect((await run(box, offlineUrl(), ["check", "--format", "json"])).exitCode).toBe(0);
+    assert.strictEqual((await run(box, offlineUrl(), ["baseline"])).exitCode, 0);
+    assert.strictEqual((await run(box, offlineUrl(), ["check", "--format", "json"])).exitCode, 0);
     const path = join(box.project, ".chaperone-baseline.json");
     const before = readFileSync(path, "utf8");
     if (fixture.rule.type === "reserved-names") {
@@ -70,14 +72,14 @@ for (const fixture of [
     } else {
       writeFiles(box.project, { "src/components/component-list.ts": "export default { hero: ;" });
     }
-    expect((await run(box, offlineUrl(), ["baseline", "--allow-growth"])).exitCode).toBe(2);
-    expect(readFileSync(path, "utf8")).toBe(before);
+    assert.strictEqual((await run(box, offlineUrl(), ["baseline", "--allow-growth"])).exitCode, 2);
+    assert.strictEqual(readFileSync(path, "utf8"), before);
     const checked = await run(box, offlineUrl(), ["check", "--format", "json"]);
-    expect(checked.exitCode).toBe(1);
+    assert.strictEqual(checked.exitCode, 1);
     const output = JSON.parse(checked.stdout);
-    expect(output.baseline.stale).toEqual([]);
-    expect(output.baseline.unverified).toEqual(JSON.parse(before).entries);
-  }, SLOW);
+    assert.deepStrictEqual(output.baseline.stale, []);
+    assert.deepStrictEqual(output.baseline.unverified, JSON.parse(before).entries);
+  });
 }
 
 const servers: ReleaseServer[] = [];
@@ -100,66 +102,66 @@ async function binaryVersion(): Promise<string> {
 }
 
 describe("the compiled binary", () => {
-  compiledTest("downloads, verifies and runs a pinned version, passing arguments and the exit code through", async () => {
+  test("downloads, verifies and runs a pinned version, passing arguments and the exit code through", { skip: SKIP_COMPILED, timeout: SLOW }, async () => {
     const box = sandbox("0.8.0");
-    const server = startReleaseServer({ "0.8.0": { binary: fakeBinary("0.8.0") } });
+    const server = await startReleaseServer({ "0.8.0": { binary: fakeBinary("0.8.0") } });
     servers.push(server);
 
     const result = await run(box, server.url, ["check", "--format", "json", "two words"], { env: { FAKE_EXIT: "2" } });
 
-    expect(result.stderr).toContain(`verified ${ASSET} 0.8.0`);
-    expect(result.exitCode).toBe(2);
-    expect(report(result)).toMatchObject({ label: "0.8.0", argv: ["check", "--format", "json", "two words"] });
+    assert.ok(result.stderr.includes(`verified ${ASSET} 0.8.0`));
+    assert.strictEqual(result.exitCode, 2);
+    assertMatchObject(report(result), { label: "0.8.0", argv: ["check", "--format", "json", "two words"] });
     // exec: the pinned binary took over the launcher's process
-    expect(report(result).pid).toBe(result.pid);
-    expect(cachedFiles(box, "0.8.0")).toEqual([ASSET]);
+    assert.strictEqual(report(result).pid, result.pid);
+    assert.deepStrictEqual(cachedFiles(box, "0.8.0"), [ASSET]);
 
     const version = await run(box, offlineUrl(), ["--version"]);
-    expect(version.stdout).toStartWith("chaperone v0.8.0 (pinned in .chaperone.json, launched by v");
-  }, SLOW);
+    assert.ok(version.stdout.startsWith("chaperone v0.8.0 (pinned in .chaperone.json, launched by v"));
+  });
 
-  compiledTest("refuses a download whose checksum does not match", async () => {
+  test("refuses a download whose checksum does not match", { skip: SKIP_COMPILED, timeout: SLOW }, async () => {
     const box = sandbox("0.8.0");
-    const server = startReleaseServer({ "0.8.0": { binary: fakeBinary("0.8.0"), sums: `${"f".repeat(64)}  ${ASSET}\n` } });
+    const server = await startReleaseServer({ "0.8.0": { binary: fakeBinary("0.8.0"), sums: `${"f".repeat(64)}  ${ASSET}\n` } });
     servers.push(server);
     const result = await run(box, server.url, ["check"]);
-    expect(result.exitCode).toBe(2);
-    expect(result.stderr).toContain("does not match SHA256SUMS.txt");
-    expect(cachedFiles(box, "0.8.0")).toEqual([]);
-  }, SLOW);
+    assert.strictEqual(result.exitCode, 2);
+    assert.ok(result.stderr.includes("does not match SHA256SUMS.txt"));
+    assert.deepStrictEqual(cachedFiles(box, "0.8.0"), []);
+  });
 
-  compiledTest("runs its own check when the repository pins nothing", async () => {
+  test("runs its own check when the repository pins nothing", { skip: SKIP_COMPILED, timeout: SLOW }, async () => {
     const result = await run(sandbox(null), offlineUrl(), ["check", "--format", "json"]);
-    expect(result.exitCode).toBe(0);
-    expect(JSON.parse(result.stdout).success).toBe(true);
-  }, SLOW);
+    assert.strictEqual(result.exitCode, 0);
+    assert.strictEqual(JSON.parse(result.stdout).success, true);
+  });
 
-  compiledTest("sets a machine default, then runs it where nothing is pinned", async () => {
+  test("sets a machine default, then runs it where nothing is pinned", { skip: SKIP_COMPILED, timeout: SLOW }, async () => {
     const box = sandbox(null);
-    const server = startReleaseServer({ "0.8.0": { binary: fakeBinary("0.8.0") } });
+    const server = await startReleaseServer({ "0.8.0": { binary: fakeBinary("0.8.0") } });
     servers.push(server);
 
     const set = await run(box, server.url, ["default", "0.8.0"]);
-    expect(set.exitCode).toBe(0);
-    expect(set.stderr).toContain(`verified ${ASSET} 0.8.0`);
-    expect(JSON.parse(readFileSync(machineConfigPath(box), "utf-8"))).toEqual({ defaultVersion: "0.8.0" });
+    assert.strictEqual(set.exitCode, 0);
+    assert.ok(set.stderr.includes(`verified ${ASSET} 0.8.0`));
+    assert.deepStrictEqual(JSON.parse(readFileSync(machineConfigPath(box), "utf-8")), { defaultVersion: "0.8.0" });
 
     const result = await run(box, offlineUrl(), ["check", "two words"], { env: { FAKE_EXIT: "1" } });
-    expect(result.exitCode).toBe(1);
-    expect(report(result)).toMatchObject({ label: "0.8.0", argv: ["check", "two words"], pid: result.pid });
+    assert.strictEqual(result.exitCode, 1);
+    assertMatchObject(report(result), { label: "0.8.0", argv: ["check", "two words"], pid: result.pid });
 
     const version = await run(box, offlineUrl(), ["--version"]);
-    expect(version.stdout).toStartWith("chaperone v0.8.0 (machine default in ~/.config/chaperone/config.json, launched by v");
-  }, SLOW);
+    assert.ok(version.stdout.startsWith("chaperone v0.8.0 (machine default in ~/.config/chaperone/config.json, launched by v"));
+  });
 
-  compiledTest("pins its own version", async () => {
+  test("pins its own version", { skip: SKIP_COMPILED, timeout: SLOW }, async () => {
     const box = sandbox(null);
     const version = await binaryVersion();
     const result = await run(box, offlineUrl(), ["pin"]);
-    expect(result.exitCode).toBe(0);
-    expect(JSON.parse(readFileSync(join(box.project, ".chaperone.json"), "utf-8")).chaperoneVersion).toBe(version);
+    assert.strictEqual(result.exitCode, 0);
+    assert.strictEqual(JSON.parse(readFileSync(join(box.project, ".chaperone.json"), "utf-8")).chaperoneVersion, version);
     // Pinned to itself: it runs its own check, with no download
     const check = await run(box, offlineUrl(), ["check", "--format", "json"]);
-    expect(JSON.parse(check.stdout).success).toBe(true);
-  }, SLOW);
+    assert.strictEqual(JSON.parse(check.stdout).success, true);
+  });
 });

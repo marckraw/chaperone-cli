@@ -40,13 +40,16 @@
   "overrides": [
     {
       // Tests: noise there, not bugs.
-      // - await-thenable: `await expect(promise).rejects.toThrow()` is right, but bun-types types the
-      //   matchers as returning void; dropping the await would leave the assertion floating.
-      // - no-unsafe-argument: asymmetric matchers (expect.stringContaining, ...) and JSON.parse are any.
+      // - no-floating-promises: node:test's test() and describe() return promises the runner
+      //   awaits itself. Any other promise (a forgotten `await assert.rejects(...)`) still counts.
+      // - no-unsafe-argument: JSON.parse is any, and tests pass what it returns to assertions.
       // - SAFETY comments: for casts in source; a test's casts set up the case it tests.
       "files": ["**/*.test.ts"],
       "rules": {
-        "typescript/await-thenable": "off",
+        "typescript/no-floating-promises": [
+          "error",
+          { "allowForKnownSafeCalls": [{ "from": "package", "package": "node:test", "name": ["test", "describe", "it", "suite"] }] }
+        ],
         "typescript/no-unsafe-argument": "off",
         "anti-slop/require-safety-comment-for-type-assertion": "off"
       }

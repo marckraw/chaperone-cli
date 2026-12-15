@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -49,7 +50,7 @@ describe("runReactComponentCountRule", () => {
       }
     );
 
-    expect(result.results).toHaveLength(0);
+    assert.strictEqual(result.results.length, 0);
   });
 
   test("flags files with multiple top-level React components", async () => {
@@ -72,10 +73,10 @@ describe("runReactComponentCountRule", () => {
       }
     );
 
-    expect(result.results).toHaveLength(1);
-    expect(result.results[0]?.line).toBe(5);
-    expect(result.results[0]?.context?.actualValue).toContain("Button");
-    expect(result.results[0]?.context?.actualValue).toContain("ButtonIcon");
+    assert.strictEqual(result.results.length, 1);
+    assert.strictEqual(result.results[0]?.line, 5);
+    assert.ok(result.results[0]?.context?.actualValue!.includes("Button"));
+    assert.ok(result.results[0]?.context?.actualValue!.includes("ButtonIcon"));
   });
 
   test("ignores hooks and PascalCase values that are not React components", async () => {
@@ -97,7 +98,7 @@ describe("runReactComponentCountRule", () => {
       }
     );
 
-    expect(result.results).toHaveLength(0);
+    assert.strictEqual(result.results.length, 0);
   });
 
   test("counts memo and forwardRef component declarations", async () => {
@@ -120,9 +121,9 @@ describe("runReactComponentCountRule", () => {
       }
     );
 
-    expect(result.results).toHaveLength(1);
-    expect(result.results[0]?.context?.actualValue).toContain("Button");
-    expect(result.results[0]?.context?.actualValue).toContain("ButtonIcon");
+    assert.strictEqual(result.results.length, 1);
+    assert.ok(result.results[0]?.context?.actualValue!.includes("Button"));
+    assert.ok(result.results[0]?.context?.actualValue!.includes("ButtonIcon"));
   });
 });
 
@@ -142,7 +143,7 @@ describe("runReactComponentCountRule: component detection", () => {
       include: [],
       exclude: [],
     });
-    expect(result.results).toEqual([]);
+    assert.deepStrictEqual(result.results, []);
     const strict = await runReactComponentCountRule({ ...RULE, maxComponents: 1 }, { cwd, include: [], exclude: [] });
     return strict.results[0]?.context?.detectedPatterns ?? [];
   }
@@ -154,37 +155,31 @@ describe("runReactComponentCountRule: component detection", () => {
 
     const result = await runReactComponentCountRule(RULE, { cwd, include: [], exclude: [] });
 
-    expect(result.results).toHaveLength(1);
-    expect(result.results[0]?.line).toBe(5);
-    expect(result.results[0]?.context?.actualValue).toBe("2: Card, CardHeader");
+    assert.strictEqual(result.results.length, 1);
+    assert.strictEqual(result.results[0]?.line, 5);
+    assert.strictEqual(result.results[0]?.context?.actualValue, "2: Card, CardHeader");
   });
 
   test("handles return type annotations, default exports and JSX text with apostrophes", async () => {
-    expect(
-      await componentsIn(
+    assert.deepStrictEqual(await componentsIn(
         `export default function ({ a }: Props): JSX.Element {\n  return <p>Don't {a}</p>;\n}\nfunction Second(): { node: unknown } | null {\n  return null;\n}\nfunction Third(props: Props): React.ReactNode {\n  return <span>it's "fine"</span>;\n}\n`
-      )
-    ).toEqual(["default export", "Third"]);
+      ), ["default export", "Third"]);
   });
 
   test("counts class components, arrows and memo/forwardRef wrappers, but not nested helpers", async () => {
-    expect(
-      await componentsIn(
+    assert.deepStrictEqual(await componentsIn(
         `class Legacy extends React.Component {\n  render() { return <div />; }\n}\n` +
           `export const Arrow = ({ x }: Props) => <span>{x}</span>;\n` +
           `const Generic = <T,>({ items }: { items: T[] }) => <ul>{items.length}</ul>;\n` +
           `const Wrapped = memo(function Wrapped() { return <b />; });\n` +
           `export function Parent() {\n  function Nested() { return <i />; }\n  const Inner = () => <em />;\n  return <Nested />;\n}\n`
-      )
-    ).toEqual(["Legacy", "Arrow", "Generic", "Wrapped", "Parent"]);
+      ), ["Legacy", "Arrow", "Generic", "Wrapped", "Parent"]);
   });
 
   test("ignores constants and functions that do not render", async () => {
-    expect(
-      await componentsIn(
+    assert.deepStrictEqual(await componentsIn(
         `const Title = "x"\nconst Config = { a: 1 }\nexport function Compute(a: number) {\n  return a < 2 ? a : 2;\n}\nexport function Only() {\n  return <div />;\n}\n`
-      )
-    ).toEqual([]);
+      ), []);
   });
 });
 
@@ -207,7 +202,7 @@ describe("runReactComponentCountRule: generic wrappers", () => {
       { type: "react-component-count", id: "one", severity: "error", files: "src/**/*.tsx" },
       { cwd, include: [], exclude: [] }
     );
-    expect(result.results[0]?.context?.actualValue).toBe("2: MenuContent, MenuItem");
+    assert.strictEqual(result.results[0]?.context?.actualValue, "2: MenuContent, MenuItem");
   });
 });
 
@@ -223,7 +218,7 @@ describe("runReactComponentCountRule: default exports and generic classes", () =
       { type: "react-component-count", id: "one", severity: "error", files: "src/**/*.tsx" },
       { cwd, include: [], exclude: [] }
     );
-    expect(result.results.map((entry) => [entry.file, entry.context?.actualValue])).toEqual([
+    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.context?.actualValue]), [
       ["src/a.tsx", "2: Named, default export"],
       ["src/b.tsx", "2: Named, default export"],
       ["src/c.tsx", "2: Named, C"],

@@ -1,13 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
 import { countLines, createLineIndex, nonEmptyMatches, truncate } from "./text.ts";
 
 describe("countLines", () => {
   test("does not count the trailing newline as a line", () => {
-    expect(countLines("a\nb\nc\n")).toBe(3);
-    expect(countLines("a\nb\nc")).toBe(3);
-    expect(countLines("")).toBe(0);
-    expect(countLines("\n")).toBe(1);
-    expect(countLines("a\r\nb\r\n")).toBe(2);
+    assert.strictEqual(countLines("a\nb\nc\n"), 3);
+    assert.strictEqual(countLines("a\nb\nc"), 3);
+    assert.strictEqual(countLines(""), 0);
+    assert.strictEqual(countLines("\n"), 1);
+    assert.strictEqual(countLines("a\r\nb\r\n"), 2);
   });
 });
 
@@ -15,33 +16,33 @@ describe("createLineIndex", () => {
   test("maps offsets to lines and columns", () => {
     const content = "ab\ncd\n\nef";
     const index = createLineIndex(content);
-    expect(index.lineAt(0)).toBe(1);
-    expect(index.lineAt(3)).toBe(2);
-    expect(index.columnAt(4)).toBe(2);
-    expect(index.lineAt(content.indexOf("e"))).toBe(4);
-    expect(index.line(2)).toBe("cd");
-    expect(index.line(3)).toBe("");
+    assert.strictEqual(index.lineAt(0), 1);
+    assert.strictEqual(index.lineAt(3), 2);
+    assert.strictEqual(index.columnAt(4), 2);
+    assert.strictEqual(index.lineAt(content.indexOf("e")), 4);
+    assert.strictEqual(index.line(2), "cd");
+    assert.strictEqual(index.line(3), "");
   });
 });
 
 describe("nonEmptyMatches", () => {
   test("skips zero-length matches without looping forever", () => {
     const matches = [...nonEmptyMatches("a TODO b TODO", /TODO|/g)].map((match) => match.index);
-    expect(matches).toEqual([2, 9]);
+    assert.deepStrictEqual(matches, [2, 9]);
   });
 
   test("handles unicode surrogate pairs with the u flag", () => {
-    expect([...nonEmptyMatches("😀x😀", /x|(?:)/gu)].map((match) => match[0])).toEqual(["x"]);
+    assert.deepStrictEqual([...nonEmptyMatches("😀x😀", /x|(?:)/gu)].map((match) => match[0]), ["x"]);
   });
 
   test("requires a global regex", () => {
-    expect(() => [...nonEmptyMatches("a", /a/)]).toThrow("global");
+    assert.throws(() => [...nonEmptyMatches("a", /a/)], { message: /global/ });
   });
 });
 
 describe("truncate", () => {
   test("shortens long text", () => {
-    expect(truncate("abcdef", 4)).toBe("abc…");
-    expect(truncate("abc", 4)).toBe("abc");
+    assert.strictEqual(truncate("abcdef", 4), "abc…");
+    assert.strictEqual(truncate("abc", 4), "abc");
   });
 });

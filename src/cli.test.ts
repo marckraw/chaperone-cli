@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { assertMatchObject } from "./testing/assert.ts";
 import { cleanupProjects, makeProject, writeFiles } from "./testing/fixtures.ts";
 import { VERSION } from "./version.ts";
 
-const CLI = join(import.meta.dir, "cli.ts");
+const CLI = join(import.meta.dirname, "cli.ts");
 
 afterEach(cleanupProjects);
 
@@ -21,8 +25,9 @@ interface CliRun {
  */
 function runCli(args: string[], cwd: string, env: Record<string, string> = {}): CliRun {
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("CHAPERONE_")));
-  const result = Bun.spawnSync([process.execPath, CLI, ...args], {
+  const result = spawnSync(process.execPath, [CLI, ...args], {
     cwd,
+    encoding: "utf8",
     env: {
       ...inherited,
       XDG_CONFIG_HOME: makeProject(),
@@ -31,13 +36,11 @@ function runCli(args: string[], cwd: string, env: Record<string, string> = {}): 
       FORCE_COLOR: "",
       ...env,
     },
-    stdout: "pipe",
-    stderr: "pipe",
   });
   return {
-    exitCode: result.exitCode,
-    stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
+    exitCode: result.status ?? 1,
+    stdout: result.stdout,
+    stderr: result.stderr,
   };
 }
 
@@ -63,12 +66,22 @@ const NO_FIXME_WARNING = { ...NO_TODO, id: "no-fixme", severity: "warning", patt
 describe("chaperone check exit codes", () => {
   test("exits 0 when everything passes", () => {
     const cwd = projectWithRules([NO_TODO], { "src/a.ts": "export const a = 1;\n" });
-    expect(runCli(["check"], cwd).exitCode).toBe(0);
+    assert.strictEqual(runCli(["check"], cwd).exitCode, 0);
   });
 
   test("exits 1 when the check finds errors", () => {
     const cwd = projectWithRules([NO_TODO], { "src/a.ts": "// TODO\n" });
-    expect(runCli(["check"], cwd).exitCode).toBe(1);
+    assert.strictEqual(runCli(["check"], cwd).exitCode, 1);
+  });
+
+  test("prints all of a large report to a pipe before it exits", () => {
+    // Node writes to a pipe asynchronously on macOS: exiting before stdout drains would cut the
+    // report off at 64 KB.
+    const files = Object.fromEntries(Array.from({ length: 300 }, (_, index) => [`src/f${index}.ts`, "// TODO\n".repeat(5)]));
+    const run = runCli(["check", "--format", "json"], projectWithRules([NO_TODO], files));
+    assert.strictEqual(run.exitCode, 1);
+    assert.ok(run.stdout.length > 200_000);
+    assert.strictEqual(JSON.parse(run.stdout).results.length, 1500);
   });
 
   test("exits 2 on an invalid configuration and reports every problem", () => {
@@ -77,39 +90,38 @@ describe("chaperone check exit codes", () => {
       { id: "old", type: "relationship", severity: "error" },
     ]);
     const run = runCli(["check"], cwd);
-    expect(run.exitCode).toBe(2);
-    expect(run.stderr).toContain('did you mean "error"');
-    expect(run.stderr).toContain("removed in chaperone 0.5.0");
-    expect(run.stdout).toBe("");
+    assert.strictEqual(run.exitCode, 2);
+    assert.ok(run.stderr.includes('did you mean "error"'));
+    assert.ok(run.stderr.includes("removed in chaperone 0.5.0"));
+    assert.strictEqual(run.stdout, "");
   });
 
   test("exits 2 on unknown options, bad formats and unknown commands", () => {
     const cwd = projectWithRules([NO_TODO]);
-    expect(runCli(["check", "--bogus"], cwd).exitCode).toBe(2);
-    expect(runCli(["check", "--format", "xml"], cwd).exitCode).toBe(2);
-    expect(runCli(["check", "--format"], cwd).exitCode).toBe(2);
-    expect(runCli(["frobnicate"], cwd).exitCode).toBe(2);
+    assert.strictEqual(runCli(["check", "--bogus"], cwd).exitCode, 2);
+    assert.strictEqual(runCli(["check", "--format", "xml"], cwd).exitCode, 2);
+    assert.strictEqual(runCli(["check", "--format"], cwd).exitCode, 2);
+    assert.strictEqual(runCli(["frobnicate"], cwd).exitCode, 2);
   });
 
   test("exits 2, not 1, when a command crashes", () => {
     const cwd = projectWithRules([NO_TODO], {
       // Make the commands module throw while it loads, as an unexpected crash would.
-      "crash.ts":
-        'import { plugin } from "bun";\n' +
-        'plugin({ name: "crash", setup(build) { build.onLoad({ filter: /src[\\\\/]main\\.ts$/ }, () => { throw new Error("simulated crash"); }); } });\n',
+      "crash.mjs":
+        'import { registerHooks } from "node:module";\n' +
+        'registerHooks({ load(url, context, nextLoad) { if (/src\\/main\\.ts$/.test(url)) throw new Error("simulated crash"); return nextLoad(url, context); } });\n',
     });
-    const result = Bun.spawnSync([process.execPath, "--preload", join(cwd, "crash.ts"), CLI, "check"], {
+    const result = spawnSync(process.execPath, ["--import", pathToFileURL(join(cwd, "crash.mjs")).href, CLI, "check"], {
       cwd,
+      encoding: "utf8",
       env: {
         ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("CHAPERONE_"))),
         XDG_CONFIG_HOME: makeProject(),
         CHAPERONE_NO_UPDATE_CHECK: "1",
       },
-      stdout: "pipe",
-      stderr: "pipe",
     });
-    expect(result.exitCode).toBe(2);
-    expect(result.stderr.toString()).toContain("chaperone: Error: simulated crash");
+    assert.strictEqual(result.status, 2);
+    assert.ok(result.stderr.includes("chaperone: Error: simulated crash"));
   });
 });
 
@@ -131,21 +143,21 @@ describe("chaperone check with ESLint", () => {
     return cwd;
   }
 
-  const posixTest = process.platform === "win32" ? test.skip : test;
+  const SKIP_POSIX = process.platform === "win32";
 
-  posixTest("a formatter from rules.eslint.args replaces the JSON one", () => {
+  test("a formatter from rules.eslint.args replaces the JSON one", { skip: SKIP_POSIX }, () => {
     const cwd = projectWithFakeESLint(["--format", "./fake-formatter.js"], 'console.log("[]");\n');
-    expect(runCli(["check"], cwd).exitCode).toBe(0);
+    assert.strictEqual(runCli(["check"], cwd).exitCode, 0);
   });
 
-  posixTest("output that is not ESLint's file results is a runner error, exit code 1", () => {
+  test("output that is not ESLint's file results is a runner error, exit code 1", { skip: SKIP_POSIX }, () => {
     const cwd = projectWithFakeESLint(["--format", "./fake-formatter.js"], 'console.log("[{}]");\n');
     const run = runCli(["check", "--format", "json"], cwd);
-    expect(run.exitCode).toBe(1);
+    assert.strictEqual(run.exitCode, 1);
     const report = JSON.parse(run.stdout);
-    expect(report.results).toEqual([
-      expect.objectContaining({ rule: "eslint/runner-error", severity: "error", message: expect.stringContaining("ESLint runner crashed: ") }),
-    ]);
+    assert.strictEqual(report.results.length, 1);
+    assertMatchObject(report.results[0], { rule: "eslint/runner-error", severity: "error" });
+    assert.ok(report.results[0].message.includes("ESLint runner crashed: "));
   });
 });
 
@@ -153,48 +165,48 @@ describe("chaperone check machine output", () => {
   test("--format json prints nothing but parseable JSON on stdout", () => {
     const cwd = projectWithRules([NO_TODO], { "src/a.ts": "// TODO\n" });
     const run = runCli(["check", "--format", "json"], cwd);
-    expect(run.stdout.startsWith("{")).toBe(true);
+    assert.strictEqual(run.stdout.startsWith("{"), true);
     const parsed = JSON.parse(run.stdout);
-    expect(parsed.success).toBe(false);
-    expect(parsed.summary.totalErrors).toBe(1);
+    assert.strictEqual(parsed.success, false);
+    assert.strictEqual(parsed.summary.totalErrors, 1);
   });
 
   test("--format json reports configuration errors as JSON too", () => {
     const cwd = projectWithRules([{ ...NO_TODO, files: undefined }]);
     const run = runCli(["check", "--format", "json"], cwd);
-    expect(run.exitCode).toBe(2);
+    assert.strictEqual(run.exitCode, 2);
     const parsed = JSON.parse(run.stdout);
-    expect(parsed.error).toBe("invalid-config");
-    expect(parsed.diagnostics[0].message).toBe('missing required field "files"');
+    assert.strictEqual(parsed.error, "invalid-config");
+    assert.strictEqual(parsed.diagnostics[0].message, 'missing required field "files"');
   });
 
   test("no ANSI escape codes when stdout is not a terminal", () => {
     const cwd = projectWithRules([NO_TODO], { "src/a.ts": "// TODO\n" });
     for (const format of ["text", "json", "ai"]) {
       const run = runCli(["check", "--format", format], cwd);
-      expect(run.stdout).not.toContain("\x1b");
+      assert.ok(!run.stdout.includes("\x1b"));
     }
   });
 
   test("FORCE_COLOR colours text output", () => {
     const cwd = projectWithRules([NO_TODO], { "src/a.ts": "// TODO\n" });
-    expect(runCli(["check"], cwd, { FORCE_COLOR: "1" }).stdout).toContain("\x1b[");
+    assert.ok(runCli(["check"], cwd, { FORCE_COLOR: "1" }).stdout.includes("\x1b["));
   });
 
   test("--quiet lists only errors in every format", () => {
     const cwd = projectWithRules([NO_TODO, NO_FIXME_WARNING], { "src/a.ts": "// TODO\n// FIXME\n" });
 
     const json = JSON.parse(runCli(["check", "--format", "json", "--quiet"], cwd).stdout);
-    expect(json.results.map((result: { rule: string }) => result.rule)).toEqual(["regex/no-todo"]);
-    expect(json.summary.totalWarnings).toBe(1);
+    assert.deepStrictEqual(json.results.map((result: { rule: string }) => result.rule), ["regex/no-todo"]);
+    assert.strictEqual(json.summary.totalWarnings, 1);
 
     const ai = runCli(["check", "--format", "ai", "--quiet"], cwd).stdout;
-    expect(ai).toContain("regex/no-todo");
-    expect(ai).not.toContain("regex/no-fixme");
+    assert.ok(ai.includes("regex/no-todo"));
+    assert.ok(!ai.includes("regex/no-fixme"));
 
     const text = runCli(["check", "--quiet"], cwd).stdout;
-    expect(text).toContain("regex/no-todo");
-    expect(text).not.toContain("regex/no-fixme");
+    assert.ok(text.includes("regex/no-todo"));
+    assert.ok(!text.includes("regex/no-fixme"));
   });
 });
 
@@ -205,38 +217,37 @@ describe("chaperone check visibility", () => {
     });
 
     const json = JSON.parse(runCli(["check", "--format", "json"], cwd).stdout);
-    expect(json.status).toBe("passed-with-gaps");
-    expect(json.rules).toEqual([
-      expect.objectContaining({ id: "vue-only", status: "no-files", filesChecked: 0 }),
-    ]);
+    assert.strictEqual(json.status, "passed-with-gaps");
+    assert.strictEqual(json.rules.length, 1);
+    assertMatchObject(json.rules[0], { id: "vue-only", status: "no-files", filesChecked: 0 });
 
     const text = runCli(["check"], cwd).stdout;
-    expect(text).toContain("PASSED, but not everything was checked");
-    expect(text).toContain('"files" glob "src/**/*.vue" matched no files');
+    assert.ok(text.includes("PASSED, but not everything was checked"));
+    assert.ok(text.includes('"files" glob "src/**/*.vue" matched no files'));
 
     const ai = runCli(["check", "--format", "ai"], cwd).stdout;
-    expect(ai).toContain('Rule "vue-only" (regex): "files" glob "src/**/*.vue" matched no files');
+    assert.ok(ai.includes('Rule "vue-only" (regex): "files" glob "src/**/*.vue" matched no files'));
   });
 });
 
 describe("chaperone init", () => {
-  // init turns on the TypeScript runner, so the check starts tsc: well under a second here, but past
-  // bun's 5 s default on a cold CI runner (1 Oct, PR #24), which left stdout empty.
-  test("writes a config that loads without warnings", () => {
+  // init turns on the TypeScript runner, so the check starts tsc: well under a second here, but more
+  // than 5 s on a cold CI runner (1 Oct, PR #24).
+  test("writes a config that loads without warnings", { timeout: 30_000 }, () => {
     const cwd = makeProject({ "tsconfig.json": "{}", "src/a.ts": "export const a = 1;\n" });
-    expect(runCli(["init", "--yes"], cwd).exitCode).toBe(0);
+    assert.strictEqual(runCli(["init", "--yes"], cwd).exitCode, 0);
     // A new project runs the version that created its config
-    expect(JSON.parse(readFileSync(join(cwd, ".chaperone.json"), "utf-8")).chaperoneVersion).toBe(VERSION);
+    assert.strictEqual(JSON.parse(readFileSync(join(cwd, ".chaperone.json"), "utf-8")).chaperoneVersion, VERSION);
 
     const json = JSON.parse(runCli(["check", "--format", "json"], cwd).stdout);
-    expect(json.diagnostics).toEqual([]);
-    expect(runCli(["init", "--yes"], cwd).exitCode).toBe(2);
-  }, 30_000);
+    assert.deepStrictEqual(json.diagnostics, []);
+    assert.strictEqual(runCli(["init", "--yes"], cwd).exitCode, 2);
+  });
 });
 
 describe("chaperone check --since", () => {
   const git = (cwd: string, ...args: string[]) =>
-    Bun.spawnSync(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd });
+    spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd });
 
   test("limits custom rules to files changed since the ref", () => {
     const cwd = projectWithRules([NO_TODO], { "src/old.ts": "// TODO old\n", "src/edited.ts": "export {};\n" });
@@ -247,34 +258,34 @@ describe("chaperone check --since", () => {
     writeFileSync(join(cwd, "src/new.ts"), "// TODO new\n");
 
     const full = JSON.parse(runCli(["check", "--format", "json"], cwd).stdout);
-    expect(full.summary.totalErrors).toBe(3);
+    assert.strictEqual(full.summary.totalErrors, 3);
 
     const run = runCli(["check", "--format", "json", "--since", "HEAD"], cwd);
     const json = JSON.parse(run.stdout);
-    expect(json.results.map((result: { file: string }) => result.file).sort()).toEqual([
+    assert.deepStrictEqual(json.results.map((result: { file: string }) => result.file).sort(), [
       "src/edited.ts",
       "src/new.ts",
     ]);
-    expect(json.since).toEqual({ ref: "HEAD", changedFiles: 2 });
-    expect(json.gaps).toContain("custom rules only checked the 2 file(s) changed since HEAD");
-    expect(run.exitCode).toBe(1);
+    assert.deepStrictEqual(json.since, { ref: "HEAD", changedFiles: 2 });
+    assert.ok(json.gaps.includes("custom rules only checked the 2 file(s) changed since HEAD"));
+    assert.strictEqual(run.exitCode, 1);
   });
 
   test("exits 2 for an unknown ref or outside a git repository", () => {
     const cwd = projectWithRules([NO_TODO]);
-    expect(runCli(["check", "--since", "HEAD"], cwd).stderr).toContain("not inside one");
+    assert.ok(runCli(["check", "--since", "HEAD"], cwd).stderr.includes("not inside one"));
     git(cwd, "init", "-q");
     const run = runCli(["check", "--since", "no-such-ref"], cwd);
-    expect(run.exitCode).toBe(2);
-    expect(run.stderr).toContain('unknown git ref "no-such-ref"');
+    assert.strictEqual(run.exitCode, 2);
+    assert.ok(run.stderr.includes('unknown git ref "no-such-ref"'));
   });
 });
 
 describe("chaperone check --cwd", () => {
   test("exits 2 when the directory does not exist", () => {
     const run = runCli(["check", "--cwd", "/definitely/not/here", "--format", "json"], makeProject());
-    expect(run.exitCode).toBe(2);
-    expect(JSON.parse(run.stdout).message).toContain("directory not found");
+    assert.strictEqual(run.exitCode, 2);
+    assert.ok(JSON.parse(run.stdout).message.includes("directory not found"));
   });
 });
 
@@ -290,18 +301,18 @@ describe("chaperone baseline", () => {
       "src/b.ts": "// TODO legacy b\nexport const b = 2;\n",
     });
     const run = runCli(["baseline"], cwd);
-    expect(run.exitCode).toBe(0);
-    expect(run.stdout).toContain(`Created ${BASELINE}: 2 entries (2 violations).`);
+    assert.strictEqual(run.exitCode, 0);
+    assert.ok(run.stdout.includes(`Created ${BASELINE}: 2 entries (2 violations).`));
     // A new baseline lists every entry it records
-    expect(run.stdout).toContain("  + regex/no-todo  src/a.ts  No TODOs\n  + regex/no-todo  src/b.ts  No TODOs");
+    assert.ok(run.stdout.includes("  + regex/no-todo  src/a.ts  No TODOs\n  + regex/no-todo  src/b.ts  No TODOs"));
     return cwd;
   }
 
   test("check passes over the baselined violations", () => {
     const cwd = legacyProject();
     const run = runCli(["check"], cwd);
-    expect(run.exitCode).toBe(0);
-    expect(run.stdout).toContain("Baselined: 2 (2 errors), not counted");
+    assert.strictEqual(run.exitCode, 0);
+    assert.ok(run.stdout.includes("Baselined: 2 (2 errors), not counted"));
   });
 
   test("a new violation fails the check, which names only the new one", () => {
@@ -309,24 +320,24 @@ describe("chaperone baseline", () => {
     writeFileSync(join(cwd, "src/c.ts"), "// TODO new\n");
 
     const run = runCli(["check"], cwd);
-    expect(run.exitCode).toBe(1);
-    expect(run.stdout).toContain("src/c.ts:1");
-    expect(run.stdout).not.toContain("src/a.ts:1");
-    expect(run.stdout).not.toContain("src/b.ts:1");
+    assert.strictEqual(run.exitCode, 1);
+    assert.ok(run.stdout.includes("src/c.ts:1"));
+    assert.ok(!run.stdout.includes("src/a.ts:1"));
+    assert.ok(!run.stdout.includes("src/b.ts:1"));
 
     const json = JSON.parse(runCli(["check", "--format", "json"], cwd).stdout);
-    expect(json.results.map((result: { file: string }) => result.file)).toEqual(["src/c.ts"]);
-    expect(json.summary.totalErrors).toBe(1);
-    expect(json.baseline.baselined.errors).toBe(2);
-    expect(json.baseline.baselined.results.map((result: { file: string }) => result.file).sort()).toEqual([
+    assert.deepStrictEqual(json.results.map((result: { file: string }) => result.file), ["src/c.ts"]);
+    assert.strictEqual(json.summary.totalErrors, 1);
+    assert.strictEqual(json.baseline.baselined.errors, 2);
+    assert.deepStrictEqual(json.baseline.baselined.results.map((result: { file: string }) => result.file).sort(), [
       "src/a.ts",
       "src/b.ts",
     ]);
 
     const ai = runCli(["check", "--format", "ai"], cwd).stdout;
-    expect(ai).toContain("**src/c.ts:1:4**");
-    expect(ai).not.toContain("**src/a.ts");
-    expect(ai).toContain("**Baselined:** 2 (2 errors), not counted and not listed");
+    assert.ok(ai.includes("**src/c.ts:1:4**"));
+    assert.ok(!ai.includes("**src/a.ts"));
+    assert.ok(ai.includes("**Baselined:** 2 (2 errors), not counted and not listed"));
   });
 
   test("fixing an old violation passes and reports the stale entry; baseline then shrinks the file", () => {
@@ -334,18 +345,18 @@ describe("chaperone baseline", () => {
     writeFileSync(join(cwd, "src/a.ts"), "export const a = 1;\n");
 
     const run = runCli(["check"], cwd);
-    expect(run.exitCode).toBe(0);
-    expect(run.stdout).toContain("1 stale entry no longer occurs");
-    expect(run.stdout).toContain("regex/no-todo  src/a.ts  No TODOs");
+    assert.strictEqual(run.exitCode, 0);
+    assert.ok(run.stdout.includes("1 stale entry no longer occurs"));
+    assert.ok(run.stdout.includes("regex/no-todo  src/a.ts  No TODOs"));
     const json = JSON.parse(runCli(["check", "--format", "json"], cwd).stdout);
-    expect(json.baseline.stale.map((entry: { file: string }) => entry.file)).toEqual(["src/a.ts"]);
-    expect(runCli(["check", "--format", "ai"], cwd).stdout).toContain("1 stale entry no longer occurs");
+    assert.deepStrictEqual(json.baseline.stale.map((entry: { file: string }) => entry.file), ["src/a.ts"]);
+    assert.ok(runCli(["check", "--format", "ai"], cwd).stdout.includes("1 stale entry no longer occurs"));
 
     const shrink = runCli(["baseline"], cwd);
-    expect(shrink.exitCode).toBe(0);
-    expect(shrink.stdout).toContain("Removed 1 entry that no longer occurs:\n  - regex/no-todo  src/a.ts  No TODOs");
-    expect(readBaseline(cwd).entries.map((entry) => entry.file)).toEqual(["src/b.ts"]);
-    expect(runCli(["check"], cwd).stdout).not.toContain("stale");
+    assert.strictEqual(shrink.exitCode, 0);
+    assert.ok(shrink.stdout.includes("Removed 1 entry that no longer occurs:\n  - regex/no-todo  src/a.ts  No TODOs"));
+    assert.deepStrictEqual(readBaseline(cwd).entries.map((entry) => entry.file), ["src/b.ts"]);
+    assert.ok(!runCli(["check"], cwd).stdout.includes("stale"));
   });
 
   test("growing the baseline is refused unless --allow-growth, which prints what it added", () => {
@@ -353,22 +364,22 @@ describe("chaperone baseline", () => {
     writeFileSync(join(cwd, "src/c.ts"), "// TODO new\n");
 
     const refused = runCli(["baseline"], cwd);
-    expect(refused.exitCode).toBe(1);
-    expect(refused.stdout).toContain("Not added: 1 violation is not in the baseline, and the baseline only shrinks:");
-    expect(refused.stdout).toContain("! regex/no-todo  src/c.ts  No TODOs");
-    expect(readBaseline(cwd).entries).toHaveLength(2);
+    assert.strictEqual(refused.exitCode, 1);
+    assert.ok(refused.stdout.includes("Not added: 1 violation is not in the baseline, and the baseline only shrinks:"));
+    assert.ok(refused.stdout.includes("! regex/no-todo  src/c.ts  No TODOs"));
+    assert.strictEqual(readBaseline(cwd).entries.length, 2);
 
     const grown = runCli(["baseline", "--allow-growth"], cwd);
-    expect(grown.exitCode).toBe(0);
-    expect(grown.stdout).toContain("Added 1 entry (--allow-growth):\n  + regex/no-todo  src/c.ts  No TODOs");
-    expect(readBaseline(cwd).entries).toHaveLength(3);
-    expect(runCli(["check"], cwd).exitCode).toBe(0);
+    assert.strictEqual(grown.exitCode, 0);
+    assert.ok(grown.stdout.includes("Added 1 entry (--allow-growth):\n  + regex/no-todo  src/c.ts  No TODOs"));
+    assert.strictEqual(readBaseline(cwd).entries.length, 3);
+    assert.strictEqual(runCli(["check"], cwd).exitCode, 0);
   });
 
   test("deleting the committed baseline cannot grow it: baseline starts from HEAD", () => {
     const cwd = legacyProject();
     const git = (...args: string[]) =>
-      Bun.spawnSync(["git", "-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd });
+      spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd });
     git("init", "-q");
     git("add", ".");
     git("commit", "-q", "-m", "init");
@@ -376,11 +387,11 @@ describe("chaperone baseline", () => {
     rmSync(join(cwd, BASELINE));
     writeFileSync(join(cwd, "src/c.ts"), "// TODO new\n");
     const run = runCli(["baseline"], cwd);
-    expect(run.exitCode).toBe(1);
-    expect(run.stdout).toContain("missing from the working tree: starting from the one committed at HEAD");
-    expect(run.stdout).toContain("! regex/no-todo  src/c.ts  No TODOs");
-    expect(readBaseline(cwd).entries.map((entry) => entry.file)).toEqual(["src/a.ts", "src/b.ts"]);
-    expect(runCli(["check"], cwd).exitCode).toBe(1);
+    assert.strictEqual(run.exitCode, 1);
+    assert.ok(run.stdout.includes("missing from the working tree: starting from the one committed at HEAD"));
+    assert.ok(run.stdout.includes("! regex/no-todo  src/c.ts  No TODOs"));
+    assert.deepStrictEqual(readBaseline(cwd).entries.map((entry) => entry.file), ["src/a.ts", "src/b.ts"]);
+    assert.strictEqual(runCli(["check"], cwd).exitCode, 1);
   });
 
   describe("a rule that cannot check", () => {
@@ -388,32 +399,32 @@ describe("chaperone baseline", () => {
 
     test("leaves the baseline alone: baseline exits 2, check keeps the entry as unverified", () => {
       const cwd = projectWithRules([META], { "package.json": '{ "name": "x" }\n' });
-      expect(runCli(["baseline"], cwd).exitCode).toBe(0);
+      assert.strictEqual(runCli(["baseline"], cwd).exitCode, 0);
       const before = readFileSync(join(cwd, BASELINE), "utf-8");
 
       writeFileSync(join(cwd, "package.json"), "{ not json");
       const run = runCli(["baseline"], cwd);
-      expect(run.exitCode).toBe(2);
-      expect(run.stderr).toContain("package-fields/meta could not check (package.json): Failed to parse package.json");
-      expect(readFileSync(join(cwd, BASELINE), "utf-8")).toBe(before);
+      assert.strictEqual(run.exitCode, 2);
+      assert.ok(run.stderr.includes("package-fields/meta could not check (package.json): Failed to parse package.json"));
+      assert.strictEqual(readFileSync(join(cwd, BASELINE), "utf-8"), before);
 
       const check = runCli(["check", "--format", "json"], cwd);
-      expect(check.exitCode).toBe(1);
+      assert.strictEqual(check.exitCode, 1);
       const json = JSON.parse(check.stdout);
-      expect(json.results[0].message).toContain("Failed to parse package.json");
-      expect(json.baseline.stale).toEqual([]);
-      expect(json.baseline.unverified.map((entry: { rule: string }) => entry.rule)).toEqual(["package-fields/meta"]);
+      assert.ok(json.results[0].message.includes("Failed to parse package.json"));
+      assert.deepStrictEqual(json.baseline.stale, []);
+      assert.deepStrictEqual(json.baseline.unverified.map((entry: { rule: string }) => entry.rule), ["package-fields/meta"]);
 
       // Fixed again, the legacy violation is still baselined
       writeFileSync(join(cwd, "package.json"), '{ "name": "x" }\n');
-      expect(runCli(["check"], cwd).exitCode).toBe(0);
+      assert.strictEqual(runCli(["check"], cwd).exitCode, 0);
     });
 
     test("is never baselined: creating the baseline exits 2 and writes nothing", () => {
       const cwd = projectWithRules([META], { "package.json": "{ not json" });
       const run = runCli(["baseline"], cwd);
-      expect(run.exitCode).toBe(2);
-      expect(existsSync(join(cwd, BASELINE))).toBe(false);
+      assert.strictEqual(run.exitCode, 2);
+      assert.strictEqual(existsSync(join(cwd, BASELINE)), false);
     });
   });
 
@@ -441,34 +452,34 @@ describe("chaperone baseline", () => {
     test("baselining one result does not hide a second one", () => {
       const cwd = projectWithRules([PLACEABLE], { "results.json": listing(result("FanStack")) });
       const created = runCli(["baseline"], cwd);
-      expect(created.exitCode).toBe(0);
-      expect(created.stdout).toContain("+ command/placeable  src/components/FanStack/FanStack.sb.ts  FanStack is not placeable");
-      expect(runCli(["check"], cwd).exitCode).toBe(0);
+      assert.strictEqual(created.exitCode, 0);
+      assert.ok(created.stdout.includes("+ command/placeable  src/components/FanStack/FanStack.sb.ts  FanStack is not placeable"));
+      assert.strictEqual(runCli(["check"], cwd).exitCode, 0);
 
       // Its message changed, but its fingerprint did not: still baselined. Hero is new.
       writeFileSync(join(cwd, "results.json"), listing(result("FanStack", "FanStack has no slot"), result("Hero")));
       const check = runCli(["check", "--format", "json"], cwd);
-      expect(check.exitCode).toBe(1);
+      assert.strictEqual(check.exitCode, 1);
       const json = JSON.parse(check.stdout);
-      expect(json.results.map((entry: { file: string }) => entry.file)).toEqual(["src/components/Hero/Hero.sb.ts"]);
-      expect(json.baseline.baselined.results.map((entry: { file: string }) => entry.file)).toEqual([
+      assert.deepStrictEqual(json.results.map((entry: { file: string }) => entry.file), ["src/components/Hero/Hero.sb.ts"]);
+      assert.deepStrictEqual(json.baseline.baselined.results.map((entry: { file: string }) => entry.file), [
         "src/components/FanStack/FanStack.sb.ts",
       ]);
 
       // The baseline only shrinks: Hero is refused, not recorded
       const refused = runCli(["baseline"], cwd);
-      expect(refused.exitCode).toBe(1);
-      expect(readBaseline(cwd).entries.map((entry) => entry.file)).toEqual(["src/components/FanStack/FanStack.sb.ts"]);
+      assert.strictEqual(refused.exitCode, 1);
+      assert.deepStrictEqual(readBaseline(cwd).entries.map((entry) => entry.file), ["src/components/FanStack/FanStack.sb.ts"]);
 
       // Fixing FanStack makes its entry stale, and baseline removes it
       writeFileSync(join(cwd, "results.json"), listing());
       const fixed = runCli(["check", "--format", "json"], cwd);
-      expect(fixed.exitCode).toBe(0);
-      expect(JSON.parse(fixed.stdout).baseline.stale.map((entry: { file: string }) => entry.file)).toEqual([
+      assert.strictEqual(fixed.exitCode, 0);
+      assert.deepStrictEqual(JSON.parse(fixed.stdout).baseline.stale.map((entry: { file: string }) => entry.file), [
         "src/components/FanStack/FanStack.sb.ts",
       ]);
-      expect(runCli(["baseline"], cwd).exitCode).toBe(0);
-      expect(readBaseline(cwd).entries).toEqual([]);
+      assert.strictEqual(runCli(["baseline"], cwd).exitCode, 0);
+      assert.deepStrictEqual(readBaseline(cwd).entries, []);
     });
 
     test("without a fingerprint, two results in one file are two entries, matched by message and line", () => {
@@ -478,54 +489,54 @@ describe("chaperone baseline", () => {
         [FILE]: 'export default {\n  name: "fan-stack",\n  slots: [],\n};\n',
         "results.json": listing(unnamed("FanStack is not placeable", 2)),
       });
-      expect(runCli(["baseline"], cwd).exitCode).toBe(0);
+      assert.strictEqual(runCli(["baseline"], cwd).exitCode, 0);
 
       // A second result in the same file is new; the first stays baselined
       writeFileSync(join(cwd, "results.json"), listing(unnamed("FanStack has no slots", 3), unnamed("FanStack is not placeable", 2)));
       let json = JSON.parse(runCli(["check", "--format", "json"], cwd).stdout);
-      expect(json.results.map((entry: { message: string }) => entry.message)).toEqual(["FanStack has no slots"]);
-      expect(json.baseline.baselined.results.map((entry: { message: string }) => entry.message)).toEqual(["FanStack is not placeable"]);
+      assert.deepStrictEqual(json.results.map((entry: { message: string }) => entry.message), ["FanStack has no slots"]);
+      assert.deepStrictEqual(json.baseline.baselined.results.map((entry: { message: string }) => entry.message), ["FanStack is not placeable"]);
 
       // Both recorded: two entries in one file
-      expect(runCli(["baseline", "--allow-growth"], cwd).exitCode).toBe(0);
-      expect(readBaseline(cwd).entries.map((entry) => entry.file)).toEqual([FILE, FILE]);
-      expect(runCli(["check"], cwd).exitCode).toBe(0);
+      assert.strictEqual(runCli(["baseline", "--allow-growth"], cwd).exitCode, 0);
+      assert.deepStrictEqual(readBaseline(cwd).entries.map((entry) => entry.file), [FILE, FILE]);
+      assert.strictEqual(runCli(["check"], cwd).exitCode, 0);
 
       // Moving a result keeps it baselined while its line's text is the same; rewording one makes it new
       writeFileSync(join(cwd, FILE), '// moved\nexport default {\n  name: "fan-stack",\n  slots: [],\n};\n');
       writeFileSync(join(cwd, "results.json"), listing(unnamed("FanStack is not placeable", 3), unnamed("FanStack has no slot at all", 4)));
       json = JSON.parse(runCli(["check", "--format", "json"], cwd).stdout);
-      expect(json.results.map((entry: { message: string }) => entry.message)).toEqual(["FanStack has no slot at all"]);
-      expect(json.baseline.stale.map((entry: { message: string }) => entry.message)).toEqual(["FanStack has no slots"]);
+      assert.deepStrictEqual(json.results.map((entry: { message: string }) => entry.message), ["FanStack has no slot at all"]);
+      assert.deepStrictEqual(json.baseline.stale.map((entry: { message: string }) => entry.message), ["FanStack has no slots"]);
     });
 
     test("a list the command cannot produce leaves its entries unverified", () => {
       const cwd = projectWithRules([PLACEABLE], { "results.json": listing(result("FanStack")) });
-      expect(runCli(["baseline"], cwd).exitCode).toBe(0);
+      assert.strictEqual(runCli(["baseline"], cwd).exitCode, 0);
       writeFileSync(join(cwd, "results.json"), "Error: cannot load the component map");
       const check = runCli(["check", "--format", "json"], cwd);
-      expect(check.exitCode).toBe(1);
+      assert.strictEqual(check.exitCode, 1);
       const json = JSON.parse(check.stdout);
-      expect(json.results[0].message).toContain("Cannot read results");
-      expect(json.baseline.stale).toEqual([]);
-      expect(json.baseline.unverified.map((entry: { file: string }) => entry.file)).toEqual(["src/components/FanStack/FanStack.sb.ts"]);
-      expect(runCli(["baseline"], cwd).exitCode).toBe(2);
+      assert.ok(json.results[0].message.includes("Cannot read results"));
+      assert.deepStrictEqual(json.baseline.stale, []);
+      assert.deepStrictEqual(json.baseline.unverified.map((entry: { file: string }) => entry.file), ["src/components/FanStack/FanStack.sb.ts"]);
+      assert.strictEqual(runCli(["baseline"], cwd).exitCode, 2);
     });
   });
 
   test("--no-baseline reports every violation", () => {
     const cwd = legacyProject();
     const run = runCli(["check", "--no-baseline"], cwd);
-    expect(run.exitCode).toBe(1);
-    expect(run.stdout).not.toContain("Baselined");
+    assert.strictEqual(run.exitCode, 1);
+    assert.ok(!run.stdout.includes("Baselined"));
   });
 
   test("an invalid baseline exits 2, as JSON too", () => {
     const cwd = projectWithRules([NO_TODO], { "src/a.ts": "", [BASELINE]: "not json" });
     const run = runCli(["check", "--format", "json"], cwd);
-    expect(run.exitCode).toBe(2);
-    expect(JSON.parse(run.stdout).error).toBe("invalid-baseline");
-    expect(runCli(["baseline"], cwd).exitCode).toBe(2);
+    assert.strictEqual(run.exitCode, 2);
+    assert.strictEqual(JSON.parse(run.stdout).error, "invalid-baseline");
+    assert.strictEqual(runCli(["baseline"], cwd).exitCode, 2);
   });
 });
 
@@ -546,33 +557,37 @@ describe("Backbase rule canaries", () => {
     "src/components/component-list.ts": 'const LocalComponents = { hero: 1 }; export default { ...LocalComponents };',
   };
 
-  test.each(["json", "ai"])("reserved-names canary fails in %s and passes after renaming", (format) => {
-    const cwd = projectWithRules([reserved], { ...fixtures, "src/components/Button.tsx": "export const Button = () => <button />;" });
-    const failed = runCli(["check", "--format", format], cwd);
-    expect(failed.exitCode).toBe(1);
-    expect(failed.stdout).toContain("no-backpack-shadowing");
-    expect(failed.stdout).toContain("Button");
-    if (format === "json") {
-      expect(JSON.parse(failed.stdout).results).toHaveLength(1);
-      expect(JSON.parse(failed.stdout).results[0].rule).toBe("reserved-names/no-backpack-shadowing");
-    }
-    const clean = projectWithRules([reserved], fixtures);
-    expect(runCli(["check", "--format", format], clean).exitCode).toBe(0);
-  });
+  for (const format of ["json", "ai"]) {
+    test(`reserved-names canary fails in ${format} and passes after renaming`, () => {
+      const cwd = projectWithRules([reserved], { ...fixtures, "src/components/Button.tsx": "export const Button = () => <button />;" });
+      const failed = runCli(["check", "--format", format], cwd);
+      assert.strictEqual(failed.exitCode, 1);
+      assert.ok(failed.stdout.includes("no-backpack-shadowing"));
+      assert.ok(failed.stdout.includes("Button"));
+      if (format === "json") {
+        assert.strictEqual(JSON.parse(failed.stdout).results.length, 1);
+        assert.strictEqual(JSON.parse(failed.stdout).results[0].rule, "reserved-names/no-backpack-shadowing");
+      }
+      const clean = projectWithRules([reserved], fixtures);
+      assert.strictEqual(runCli(["check", "--format", format], clean).exitCode, 0);
+    });
+  }
 
-  test.each(["json", "ai"])("registered-in-map canary fails in %s and passes after registration", (format) => {
-    const cwd = projectWithRules([registered], { ...fixtures, "src/components/component-list.ts": "export default {};" });
-    const failed = runCli(["check", "--format", format], cwd);
-    expect(failed.exitCode).toBe(1);
-    expect(failed.stdout).toContain("schema-is-registered");
-    expect(failed.stdout).toContain("hero");
-    if (format === "json") {
-      expect(JSON.parse(failed.stdout).results).toHaveLength(1);
-      expect(JSON.parse(failed.stdout).results[0].rule).toBe("registered-in-map/schema-is-registered");
-    }
-    const clean = projectWithRules([registered], fixtures);
-    expect(runCli(["check", "--format", format], clean).exitCode).toBe(0);
-  });
+  for (const format of ["json", "ai"]) {
+    test(`registered-in-map canary fails in ${format} and passes after registration`, () => {
+      const cwd = projectWithRules([registered], { ...fixtures, "src/components/component-list.ts": "export default {};" });
+      const failed = runCli(["check", "--format", format], cwd);
+      assert.strictEqual(failed.exitCode, 1);
+      assert.ok(failed.stdout.includes("schema-is-registered"));
+      assert.ok(failed.stdout.includes("hero"));
+      if (format === "json") {
+        assert.strictEqual(JSON.parse(failed.stdout).results.length, 1);
+        assert.strictEqual(JSON.parse(failed.stdout).results[0].rule, "registered-in-map/schema-is-registered");
+      }
+      const clean = projectWithRules([registered], fixtures);
+      assert.strictEqual(runCli(["check", "--format", format], clean).exitCode, 0);
+    });
+  }
 
   describe("native rule baselines", () => {
     const BASELINE = ".chaperone-baseline.json";
@@ -617,29 +632,29 @@ describe("Backbase rule canaries", () => {
       describe(scenario.name, () => {
         function legacyProject(): string {
           const cwd = projectWithRules([scenario.rule], { ...fixtures, ...scenario.legacyFiles });
-          expect(runCli(["baseline"], cwd).exitCode).toBe(0);
-          expect(JSON.parse(readFileSync(join(cwd, BASELINE), "utf8")).entries).toHaveLength(2);
+          assert.strictEqual(runCli(["baseline"], cwd).exitCode, 0);
+          assert.strictEqual(JSON.parse(readFileSync(join(cwd, BASELINE), "utf8")).entries.length, 2);
           return cwd;
         }
 
         test("baselined violations pass", () => {
           const cwd = legacyProject();
           const checked = runCli(["check", "--format", "json"], cwd);
-          expect(checked.exitCode).toBe(0);
+          assert.strictEqual(checked.exitCode, 0);
           const output = JSON.parse(checked.stdout);
-          expect(output.results).toEqual([]);
-          expect(output.baseline.baselined.errors).toBe(2);
-          expect(output.baseline.unverified).toEqual([]);
+          assert.deepStrictEqual(output.results, []);
+          assert.strictEqual(output.baseline.baselined.errors, 2);
+          assert.deepStrictEqual(output.baseline.unverified, []);
         });
 
         test("a new violation fails while the old violations remain baselined", () => {
           const cwd = legacyProject();
           writeFiles(cwd, { [scenario.newFile[0]]: scenario.newFile[1] });
           const checked = runCli(["check", "--format", "json"], cwd);
-          expect(checked.exitCode).toBe(1);
+          assert.strictEqual(checked.exitCode, 1);
           const output = JSON.parse(checked.stdout);
-          expect(output.results.map((result: { file: string }) => result.file)).toEqual([scenario.newFile[0]]);
-          expect(output.baseline.baselined.errors).toBe(2);
+          assert.deepStrictEqual(output.results.map((result: { file: string }) => result.file), [scenario.newFile[0]]);
+          assert.strictEqual(output.baseline.baselined.errors, 2);
         });
 
         test("rule errors keep every entry unverified and baseline exits 2 without writing", () => {
@@ -652,69 +667,71 @@ describe("Backbase rule canaries", () => {
           scenario.breakRule(cwd);
 
           const checked = runCli(["check", "--format", "json"], cwd);
-          expect(checked.exitCode).toBe(1);
+          assert.strictEqual(checked.exitCode, 1);
           const output = JSON.parse(checked.stdout);
-          expect(output.results.some((result: { message: string }) => result.message.startsWith(scenario.errorText))).toBe(true);
-          expect(output.baseline.stale).toEqual([]);
-          expect(output.baseline.unverified).toEqual(entries);
+          assert.strictEqual(output.results.some((result: { message: string }) => result.message.startsWith(scenario.errorText)), true);
+          assert.deepStrictEqual(output.baseline.stale, []);
+          assert.deepStrictEqual(output.baseline.unverified, entries);
           for (const args of [["baseline"], ["baseline", "--allow-growth"]]) {
             const refused = runCli(args, cwd);
-            expect(refused.exitCode).toBe(2);
-            expect(refused.stderr).toContain(scenario.errorText);
-            expect(readFileSync(path, "utf8")).toBe(before);
-            expect(statSync(path).ino).toBe(stat.ino);
-            expect(statSync(path).mtimeMs).toBe(stat.mtimeMs);
+            assert.strictEqual(refused.exitCode, 2);
+            assert.ok(refused.stderr.includes(scenario.errorText));
+            assert.strictEqual(readFileSync(path, "utf8"), before);
+            assert.strictEqual(statSync(path).ino, stat.ino);
+            assert.strictEqual(statSync(path).mtimeMs, stat.mtimeMs);
           }
           // Repairing the rule still exposes the new violation; its error was never recorded.
           writeFiles(cwd, scenario.repairFiles);
           const recovered = runCli(["check", "--format", "json"], cwd);
-          expect(recovered.exitCode).toBe(1);
-          expect(JSON.parse(recovered.stdout).results.map((result: { file: string }) => result.file)).toEqual([scenario.newFile[0]]);
+          assert.strictEqual(recovered.exitCode, 1);
+          assert.deepStrictEqual(JSON.parse(recovered.stdout).results.map((result: { file: string }) => result.file), [scenario.newFile[0]]);
         });
 
         test("rule errors cannot create a baseline, even with --allow-growth", () => {
           const cwd = projectWithRules([scenario.rule], { ...fixtures, ...scenario.legacyFiles });
           scenario.breakRule(cwd);
           for (const args of [["baseline"], ["baseline", "--allow-growth"]]) {
-            expect(runCli(args, cwd).exitCode).toBe(2);
-            expect(existsSync(join(cwd, BASELINE))).toBe(false);
+            assert.strictEqual(runCli(args, cwd).exitCode, 2);
+            assert.strictEqual(existsSync(join(cwd, BASELINE)), false);
           }
         });
       });
     }
 
-    test.each([
+    for (const missing of [
       'export * from "@missing/peer";',
       'export { Card } from "@missing/peer";',
-    ])("zero readable names from missing peers cannot pass or update a baseline", (missing) => {
-      const cwd = projectWithRules([reserved], {
-        ...fixtures, ...packageExports,
-        "src/components/Button.tsx": "export const Button = () => <button />;",
-      });
-      expect(runCli(["baseline"], cwd).exitCode).toBe(0);
-      const path = join(cwd, BASELINE);
-      const before = readFileSync(path, "utf8");
-      const inode = statSync(path).ino;
-      writeFiles(cwd, { "src/components/Card.tsx": "export const Card = () => <article />;" });
-      writeFileSync(join(cwd, "node_modules/@ef-global/backpack/index.d.ts"), missing);
+    ]) {
+      test(`zero readable names from missing peers cannot pass or update a baseline`, () => {
+        const cwd = projectWithRules([reserved], {
+          ...fixtures, ...packageExports,
+          "src/components/Button.tsx": "export const Button = () => <button />;",
+        });
+        assert.strictEqual(runCli(["baseline"], cwd).exitCode, 0);
+        const path = join(cwd, BASELINE);
+        const before = readFileSync(path, "utf8");
+        const inode = statSync(path).ino;
+        writeFiles(cwd, { "src/components/Card.tsx": "export const Card = () => <article />;" });
+        writeFileSync(join(cwd, "node_modules/@ef-global/backpack/index.d.ts"), missing);
 
-      const checked = runCli(["check", "--format", "json"], cwd);
-      expect(checked.exitCode).toBe(1);
-      const output = JSON.parse(checked.stdout);
-      expect(output.results[0].severity).toBe("error");
-      expect(output.results[0].message).toContain("No exported names could be read");
-      expect(output.results[0].message).toContain("@missing/peer");
-      expect(output.baseline.stale).toEqual([]);
-      expect(output.baseline.unverified).toEqual(JSON.parse(before).entries);
-      for (const args of [["baseline"], ["baseline", "--allow-growth"]]) {
-        expect(runCli(args, cwd).exitCode).toBe(2);
-        expect(readFileSync(path, "utf8")).toBe(before);
-        expect(statSync(path).ino).toBe(inode);
-      }
-      rmSync(path);
-      expect(runCli(["baseline"], cwd).exitCode).toBe(2);
-      expect(existsSync(path)).toBe(false);
-    });
+        const checked = runCli(["check", "--format", "json"], cwd);
+        assert.strictEqual(checked.exitCode, 1);
+        const output = JSON.parse(checked.stdout);
+        assert.strictEqual(output.results[0].severity, "error");
+        assert.ok(output.results[0].message.includes("No exported names could be read"));
+        assert.ok(output.results[0].message.includes("@missing/peer"));
+        assert.deepStrictEqual(output.baseline.stale, []);
+        assert.deepStrictEqual(output.baseline.unverified, JSON.parse(before).entries);
+        for (const args of [["baseline"], ["baseline", "--allow-growth"]]) {
+          assert.strictEqual(runCli(args, cwd).exitCode, 2);
+          assert.strictEqual(readFileSync(path, "utf8"), before);
+          assert.strictEqual(statSync(path).ino, inode);
+        }
+        rmSync(path);
+        assert.strictEqual(runCli(["baseline"], cwd).exitCode, 2);
+        assert.strictEqual(existsSync(path), false);
+      });
+    }
   });
 
 });

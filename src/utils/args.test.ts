@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
 import { parseArgs, UsageError } from "./args.ts";
 
 const SPEC = {
@@ -9,7 +10,7 @@ const SPEC = {
 
 describe("parseArgs", () => {
   test("parses booleans, values and --flag=value", () => {
-    expect(parseArgs(["-q", "--format", "json", "--cwd=/tmp/x"], SPEC)).toEqual({
+    assert.deepStrictEqual(parseArgs(["-q", "--format", "json", "--cwd=/tmp/x"], SPEC), {
       quiet: true,
       format: "json",
       cwd: "/tmp/x",
@@ -17,23 +18,23 @@ describe("parseArgs", () => {
   });
 
   test("rejects unknown options", () => {
-    expect(() => parseArgs(["--bogus"], SPEC)).toThrow(new UsageError("Unknown option: --bogus"));
+    assert.throws(() => parseArgs(["--bogus"], SPEC), { message: "Unknown option: --bogus" });
   });
 
   test("rejects unexpected positional arguments", () => {
-    expect(() => parseArgs(["src"], SPEC)).toThrow("Unexpected argument: src");
+    assert.throws(() => parseArgs(["src"], SPEC), { message: /Unexpected argument: src/ });
   });
 
   test("rejects values outside the allowed choices", () => {
-    expect(() => parseArgs(["--format", "xml"], SPEC)).toThrow('Invalid value for --format: "xml"');
+    assert.throws(() => parseArgs(["--format", "xml"], SPEC), { message: /Invalid value for --format: "xml"/ });
   });
 
   test("rejects missing values", () => {
-    expect(() => parseArgs(["--format"], SPEC)).toThrow("Option --format requires a value");
-    expect(() => parseArgs(["--cwd", "--quiet"], SPEC)).toThrow("Option --cwd requires a value");
+    assert.throws(() => parseArgs(["--format"], SPEC), { message: /Option --format requires a value/ });
+    assert.throws(() => parseArgs(["--cwd", "--quiet"], SPEC), { message: /Option --cwd requires a value/ });
   });
 
   test("rejects values on boolean flags", () => {
-    expect(() => parseArgs(["--quiet=yes"], SPEC)).toThrow("does not take a value");
+    assert.throws(() => parseArgs(["--quiet=yes"], SPEC), { message: /does not take a value/ });
   });
 });

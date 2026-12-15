@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { assertMatchObject } from "../../testing/assert.ts";
 import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 import type { CommentIntegrityRule } from "../types.ts";
 import { findCommentProblems, runCommentIntegrityRule } from "./comment-integrity.ts";
@@ -27,7 +29,7 @@ describe("findCommentProblems", () => {
       "  *height;",
       "function* gen() {}",
     ].join("\n");
-    expect(findCommentProblems(content, "a.ts")).toEqual([]);
+    assert.deepStrictEqual(findCommentProblems(content, "a.ts"), []);
   });
 
   test("names the first line of a comment whose /** a merge dropped, once", () => {
@@ -42,7 +44,7 @@ describe("findCommentProblems", () => {
       '  "reaction.changed": { messageId: string };',
       "};",
     ].join("\n");
-    expect(findCommentProblems(content, "server-events.ts")).toEqual([
+    assert.deepStrictEqual(findCommentProblems(content, "server-events.ts"), [
       {
         line: 6,
         message: "a comment's line with no comment open: a merge may have dropped the /** above it",
@@ -61,12 +63,12 @@ describe("findCommentProblems", () => {
       'export const mentionMark = "size-5";',
     ].join("\n");
     const problems = findCommentProblems(content, "sidebar.styles.ts");
-    expect(problems.map((problem) => problem.line)).toEqual([4]);
-    expect(problems[0]!.message).toContain("inside the comment from line 1");
+    assert.deepStrictEqual(problems.map((problem) => problem.line), [4]);
+    assert.ok(problems[0]!.message.includes("inside the comment from line 1"));
   });
 
   test("names a comment that never closes", () => {
-    expect(lines("const a = 1;\n/**\n * Lost.\n")).toEqual([2]);
+    assert.deepStrictEqual(lines("const a = 1;\n/**\n * Lost.\n"), [2]);
   });
 
   test("reads JSX: text, self-closing tags and comments in braces", () => {
@@ -81,7 +83,7 @@ describe("findCommentProblems", () => {
       " */",
       "export const Next = () => <Other value={x} />;",
     ].join("\n");
-    expect(lines(content, "row.tsx")).toEqual([]);
+    assert.deepStrictEqual(lines(content, "row.tsx"), []);
   });
 });
 
@@ -98,8 +100,8 @@ describe("runCommentIntegrityRule", () => {
       "src/broken.ts": "export const a = 1;\n * lost opener\n */\nexport const b = 2;\n",
     });
     const result = await runCommentIntegrityRule(RULE, { cwd, include: [], exclude: [] });
-    expect(result.filesChecked).toBe(2);
-    expect(result.results.map(({ file, line, rule, message }) => ({ file, line, rule, message }))).toEqual([
+    assert.strictEqual(result.filesChecked, 2);
+    assert.deepStrictEqual(result.results.map(({ file, line, rule, message }) => ({ file, line, rule, message })), [
       {
         file: "src/broken.ts",
         line: 2,
@@ -121,10 +123,8 @@ describe("runCommentIntegrityRule", () => {
       "src/a.ts": "/**\n * First.\n\nexport const a = 1;\n/**\n * Second.\n */\nexport const b = 2;\n",
     });
     const [problem] = (await runCommentIntegrityRule(RULE, { cwd, include: [], exclude: [] })).results;
-    expect(problem).toMatchObject({ file: "src/a.ts", line: 5 });
-    expect(problem!.message).toBe(
-      "A merge broke a comment (a comment opens inside the comment from line 1: a merge may have dropped that one's */)"
-    );
-    expect(problem!.context?.locations).toEqual(["src/a.ts:1", "src/a.ts:5"]);
+    assertMatchObject(problem, { file: "src/a.ts", line: 5 });
+    assert.strictEqual(problem!.message, "A merge broke a comment (a comment opens inside the comment from line 1: a merge may have dropped that one's */)");
+    assert.deepStrictEqual(problem!.context?.locations, ["src/a.ts:1", "src/a.ts:5"]);
   });
 });

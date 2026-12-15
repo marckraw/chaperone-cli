@@ -29,7 +29,7 @@ jobs:
           if echo "${CHANGED_FILES}" | grep -Eq '^(src/|build\.ts$|package\.json$)'; then
             if ! echo "${CHANGED_FILES}" | grep -Eq '^\.changeset/.+\.md$'; then
               echo "Missing .changeset/*.md file for code/package changes."
-              echo "Run 'bun run changeset' and commit the generated file."
+              echo "Run 'npx changeset' and commit the generated file."
               exit 1
             fi
           fi

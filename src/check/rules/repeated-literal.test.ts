@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { assertMatchObject } from "../../testing/assert.ts";
 import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 import { validateRule } from "../config-schema.ts";
 import type { RepeatedLiteralRule } from "../types.ts";
@@ -37,36 +39,34 @@ describe("runRepeatedLiteralRule", () => {
       "src/c.tsx": `export const C = () => (\n  <p className="flex items-center gap-2 px-4" />\n);\n`,
     });
 
-    expect(result.results).toHaveLength(1);
+    assert.strictEqual(result.results.length, 1);
     const [found] = result.results;
-    expect(found).toMatchObject({ file: "src/a.tsx", line: 1, rule: "repeated-literal/classes", severity: "error" });
-    expect(found!.message).toBe('"flex items-center gap-2 px-4" appears 3 times, at most 2 allowed');
-    expect(found!.context?.locations).toEqual(["src/a.tsx:1:42", "src/b.tsx:1:42", "src/c.tsx:2:16"]);
-    expect(result.filesChecked).toBe(3);
+    assertMatchObject(found, { file: "src/a.tsx", line: 1, rule: "repeated-literal/classes", severity: "error" });
+    assert.strictEqual(found!.message, '"flex items-center gap-2 px-4" appears 3 times, at most 2 allowed');
+    assert.deepStrictEqual(found!.context?.locations, ["src/a.tsx:1:42", "src/b.tsx:1:42", "src/c.tsx:2:16"]);
+    assert.strictEqual(result.filesChecked, 3);
   });
 
   test("a custom message comes first, with the literal in parentheses", async () => {
     const files = { "src/a.ts": 'export const a = ["a b c d", "a b c d", "a b c d"];\n' };
-    expect((await run(files, { message: "Extract it" })).results[0]!.message).toBe(
-      'Extract it ("a b c d" appears 3 times, at most 2 allowed)'
-    );
+    assert.strictEqual((await run(files, { message: "Extract it" })).results[0]!.message, 'Extract it ("a b c d" appears 3 times, at most 2 allowed)');
   });
 
   test("two copies pass, and maxOccurrences moves the limit", async () => {
     const files = { "src/a.tsx": card("a b c d"), "src/b.tsx": card("a b c d") };
-    expect((await run(files)).results).toEqual([]);
-    expect((await run(files, { maxOccurrences: 1 })).results).toHaveLength(1);
+    assert.deepStrictEqual((await run(files)).results, []);
+    assert.strictEqual((await run(files, { maxOccurrences: 1 })).results.length, 1);
   });
 
   test("short literals and literals that do not match literalPattern never count", async () => {
     const files = {
       "src/a.ts": 'export const a = ["one two", "one two", "one two", "x-1 y z w", "x-1 y z w", "x-1 y z w"];\n',
     };
-    expect((await run(files, { minTokens: 3 })).results.map((entry) => entry.context?.matchedText)).toEqual([
+    assert.deepStrictEqual((await run(files, { minTokens: 3 })).results.map((entry) => entry.context?.matchedText), [
       "x-1 y z w",
     ]);
-    expect((await run(files, { minTokens: 1, literalPattern: "one \\w+" })).results).toHaveLength(1);
-    expect((await run(files, { minTokens: 1, literalPattern: "one" })).results).toEqual([]);
+    assert.strictEqual((await run(files, { minTokens: 1, literalPattern: "one \\w+" })).results.length, 1);
+    assert.deepStrictEqual((await run(files, { minTokens: 1, literalPattern: "one" })).results, []);
   });
 
   test("whitespace is normalized; with ignoreOrder, so is the order of the tokens", async () => {
@@ -75,10 +75,10 @@ describe("runRepeatedLiteralRule", () => {
       "src/b.ts": 'export const b = " a b\\tc d ";\n',
       "src/c.ts": 'export const c = "d c b a";\n',
     };
-    expect((await run(files)).results).toEqual([]);
+    assert.deepStrictEqual((await run(files)).results, []);
     const ordered = await run(files, { ignoreOrder: true });
-    expect(ordered.results).toHaveLength(1);
-    expect(ordered.results[0]!.context?.matchedText).toBe("a b c d");
+    assert.strictEqual(ordered.results.length, 1);
+    assert.strictEqual(ordered.results[0]!.context?.matchedText, "a b c d");
   });
 
   test("results are ordered by count, then by literal", async () => {
@@ -86,7 +86,7 @@ describe("runRepeatedLiteralRule", () => {
       { "src/a.ts": `export const a = [${['"b b b b"', '"a a a a"', '"c c c c"'].map((x) => `${x}, ${x}, ${x}`).join(", ")}, "c c c c"];\n` },
       { ignoreOrder: false }
     );
-    expect(result.results.map((entry) => entry.context?.matchedText)).toEqual(["c c c c", "a a a a", "b b b b"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.matchedText), ["c c c c", "a a a a", "b b b b"]);
   });
 
   test("comments, templates with ${...}, module specifiers and directives never count", async () => {
@@ -108,7 +108,7 @@ describe("runRepeatedLiteralRule", () => {
       },
       { maxOccurrences: 1 }
     );
-    expect(result.results.map((entry) => entry.context?.locations)).toEqual([["src/a.ts:10:14", "src/b.ts:2:11"]]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.locations), [["src/a.ts:10:14", "src/b.ts:2:11"]]);
   });
 
   test("literals between chaperone-ignore-start and chaperone-ignore-end do not count", async () => {
@@ -121,7 +121,7 @@ describe("runRepeatedLiteralRule", () => {
         "",
       ].join("\n"),
     });
-    expect(result.results).toEqual([]);
+    assert.deepStrictEqual(result.results, []);
   });
 });
 
@@ -130,25 +130,23 @@ describe("repeated-literal contexts", () => {
     findLiterals(content, { path, context: new RegExp(CLASS_CONTEXT, "mg") }).literals.map((entry) => entry.value);
 
   test("an attribute counts the literal right after it", () => {
-    expect(scan('const a = <div className="a b" title="c d" />;')).toEqual(["a b"]);
+    assert.deepStrictEqual(scan('const a = <div className="a b" title="c d" />;'), ["a b"]);
   });
 
   test("a match that ends at a bracket counts every literal inside it", () => {
-    expect(
-      scan('const a = <div className={cn("a b", on && "c d", { "e f": x })} title="no" />; const b = "no";')
-    ).toEqual(["a b", "c d", "e f"]);
-    expect(scan('const v = cva("base", { variants: { size: { sm: "h-8 px-2" } } }); const z = "no";', "src/a.ts")).toEqual([
+    assert.deepStrictEqual(scan('const a = <div className={cn("a b", on && "c d", { "e f": x })} title="no" />; const b = "no";'), ["a b", "c d", "e f"]);
+    assert.deepStrictEqual(scan('const v = cva("base", { variants: { size: { sm: "h-8 px-2" } } }); const z = "no";', "src/a.ts"), [
       "base",
       "h-8 px-2",
     ]);
   });
 
   test("only code is matched: not comments, strings or JSX text", () => {
-    expect(scan('// className="no"\nconst a = "className=" + "no";\nconst b = <p>className="no"</p>;')).toEqual([]);
+    assert.deepStrictEqual(scan('// className="no"\nconst a = "className=" + "no";\nconst b = <p>className="no"</p>;'), []);
   });
 
   test("a method called cn (x.cn(...)) is not the cn function", () => {
-    expect(scan('const a = tools.cn("no"); const b = cn("yes");', "src/a.ts")).toEqual(["yes"]);
+    assert.deepStrictEqual(scan('const a = tools.cn("no"); const b = cn("yes");', "src/a.ts"), ["yes"]);
   });
 
   test("contextFiles count every literal in the files they match", async () => {
@@ -160,13 +158,13 @@ describe("repeated-literal contexts", () => {
       },
       { contextPattern: CLASS_CONTEXT, contextFiles: ["**/*.styles.ts"] }
     );
-    expect(result.results[0]!.context?.locations).toEqual(["src/a.tsx:1:42", "src/b.tsx:1:59", "src/c.styles.ts:1:18"]);
+    assert.deepStrictEqual(result.results[0]!.context?.locations, ["src/a.tsx:1:42", "src/b.tsx:1:59", "src/c.styles.ts:1:18"]);
   });
 
   test("a contextPattern that matches nowhere is a notice, not a silent pass", async () => {
     const result = await run({ "src/a.ts": 'export const a = "a b c d";\n' }, { contextPattern: "\\bclasName=" });
-    expect(result.results).toEqual([]);
-    expect(result.notices?.[0]).toContain('"contextPattern" /\\bclasName=/ matched nowhere in 1 file(s)');
+    assert.deepStrictEqual(result.results, []);
+    assert.ok(result.notices?.[0]!.includes('"contextPattern" /\\bclasName=/ matched nowhere in 1 file(s)'));
   });
 });
 
@@ -182,7 +180,7 @@ describe("repeated-literal allow list", () => {
       ignoreOrder: true,
       allow: [{ literal: "flex-1 flex flex-col min-w-0", reason: "A text column in unrelated parts" }],
     });
-    expect(result.results).toEqual([]);
+    assert.deepStrictEqual(result.results, []);
   });
 
   test("an allow entry that excuses nothing is reported", async () => {
@@ -193,9 +191,9 @@ describe("repeated-literal allow list", () => {
         { literal: "grid gap-4 p-2 m-1", reason: "gone" },
       ],
     });
-    expect(result.results).toHaveLength(1);
-    expect(result.results[0]).toMatchObject({ file: ".chaperone.json", severity: "error" });
-    expect(result.results[0]!.message).toContain('allow entry "grid gap-4 p-2 m-1" no longer excuses anything');
+    assert.strictEqual(result.results.length, 1);
+    assertMatchObject(result.results[0], { file: ".chaperone.json", severity: "error" });
+    assert.ok(result.results[0]!.message.includes('allow entry "grid gap-4 p-2 m-1" no longer excuses anything'));
   });
 });
 
@@ -209,7 +207,7 @@ describe("repeated-literal with --since", () => {
     });
     const context = createRuleContext(cwd, [], { changedFiles: new Set(["src/a.ts"]) });
     const result = await runRepeatedLiteralRule(rule(), { cwd, ...OPTIONS, context });
-    expect(result.results.map((entry) => entry.context?.matchedText)).toEqual(["a b c d"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.matchedText), ["a b c d"]);
   });
 });
 
@@ -235,8 +233,8 @@ describe("repeated-literal performance", () => {
     const elapsed = performance.now() - started;
 
     // Three class strings per file; the {"…"} child is not in a class context
-    expect(literals).toBe(6000);
-    expect(elapsed).toBeLessThan(3000);
+    assert.strictEqual(literals, 6000);
+    assert.ok(elapsed < 3000);
   });
 });
 
@@ -245,41 +243,39 @@ describe("repeated-literal validation", () => {
   const diagnostics = (extra: Record<string, unknown>) => validateRule({ ...base, ...extra }, "c", []).diagnostics;
 
   test("a valid rule has no diagnostics", () => {
-    expect(
-      diagnostics({
+    assert.deepStrictEqual(diagnostics({
         minTokens: 4,
         contextPattern: CLASS_CONTEXT,
         contextFiles: ["**/*.styles.ts"],
         ignoreOrder: true,
         allow: [{ literal: "a b c d", reason: "why" }],
-      })
-    ).toEqual([]);
+      }), []);
   });
 
   test("an allow entry needs a reason", () => {
     const [missing] = diagnostics({ allow: [{ literal: "a b" }] });
-    expect(missing).toMatchObject({ level: "error", message: 'missing required field "allow[0].reason"' });
+    assertMatchObject(missing, { level: "error", message: 'missing required field "allow[0].reason"' });
     const [empty] = diagnostics({ allow: [{ literal: "a b", reason: "" }] });
-    expect(empty).toMatchObject({ level: "error", message: '"allow[0].reason" must not be empty' });
+    assertMatchObject(empty, { level: "error", message: '"allow[0].reason" must not be empty' });
   });
 
   test("unknown fields are warnings with a suggestion", () => {
     const [warning] = diagnostics({ maxOccurences: 3 });
-    expect(warning).toMatchObject({ level: "warning" });
-    expect(warning!.message).toContain('did you mean "maxOccurrences"?');
+    assertMatchObject(warning, { level: "warning" });
+    assert.ok(warning!.message.includes('did you mean "maxOccurrences"?'));
   });
 
   test("invalid patterns and limits are errors", () => {
-    expect(diagnostics({ contextPattern: "cn(" })[0]!.message).toContain('"contextPattern" is not a valid regular expression');
-    expect(diagnostics({ literalPattern: "[" })[0]!.message).toContain('"literalPattern" is not a valid regular expression');
-    expect(diagnostics({ maxOccurrences: 0 })[0]!.message).toBe('"maxOccurrences" must be at least 1');
-    expect(diagnostics({ contextFiles: ["src/{a"] })[0]!.message).toContain('"contextFiles[0]" is not a valid glob');
+    assert.ok(diagnostics({ contextPattern: "cn(" })[0]!.message.includes('"contextPattern" is not a valid regular expression'));
+    assert.ok(diagnostics({ literalPattern: "[" })[0]!.message.includes('"literalPattern" is not a valid regular expression'));
+    assert.strictEqual(diagnostics({ maxOccurrences: 0 })[0]!.message, '"maxOccurrences" must be at least 1');
+    assert.ok(diagnostics({ contextFiles: ["src/{a"] })[0]!.message.includes('"contextFiles[0]" is not a valid glob'));
   });
 
   test("warns about contextFiles without contextPattern, empty-matching contexts and repeated allow entries", () => {
-    expect(diagnostics({ contextFiles: ["**/*.styles.ts"] })[0]!.message).toContain("has no effect");
-    expect(diagnostics({ contextPattern: "className=|" })[0]!.message).toContain("can match an empty string");
+    assert.ok(diagnostics({ contextFiles: ["**/*.styles.ts"] })[0]!.message.includes("has no effect"));
+    assert.ok(diagnostics({ contextPattern: "className=|" })[0]!.message.includes("can match an empty string"));
     const repeated = diagnostics({ allow: [{ literal: "a b", reason: "x" }, { literal: " a b ", reason: "y" }] });
-    expect(repeated[0]).toMatchObject({ level: "warning", message: '"allow[1]" repeats "allow[0]" ("a b")' });
+    assertMatchObject(repeated[0], { level: "warning", message: '"allow[1]" repeats "allow[0]" ("a b")' });
   });
 });

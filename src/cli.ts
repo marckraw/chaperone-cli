@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 
 /**
  * Entry point. The launcher runs first: when the project pins another Chaperone version, it runs

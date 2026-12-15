@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
 import { differences, normalize } from "./golden-runs.ts";
 
 describe("normalize", () => {
@@ -8,7 +9,7 @@ describe("normalize", () => {
       rules: [{ id: "a", durationMs: 5 }],
       results: [{ message: "failed in /home/me/repo/scripts/x.mjs\nNode.js v24.1.0", line: 3 }],
     };
-    expect(normalize(raw, "/home/me/repo")).toEqual({
+    assert.deepStrictEqual(normalize(raw, "/home/me/repo"), {
       summary: { totalErrors: 2 },
       rules: [{ id: "a" }],
       results: [{ message: "failed in <repo>/scripts/x.mjs\nNode.js <version>", line: 3 }],
@@ -18,11 +19,11 @@ describe("normalize", () => {
 
 describe("differences", () => {
   test("none for equal values", () => {
-    expect(differences({ a: [1, { b: "x" }] }, { a: [1, { b: "x" }] })).toEqual([]);
+    assert.deepStrictEqual(differences({ a: [1, { b: "x" }] }, { a: [1, { b: "x" }] }), []);
   });
 
   test("names the path of every change, including order and length", () => {
-    expect(differences({ a: [1, 2], b: "x" }, { a: [2, 1, 3], b: "y", c: true })).toEqual([
+    assert.deepStrictEqual(differences({ a: [1, 2], b: "x" }, { a: [2, 1, 3], b: "y", c: true }), [
       ".a: 2 items before, 3 now",
       ".a[0]: 1 → 2",
       ".a[1]: 2 → 1",

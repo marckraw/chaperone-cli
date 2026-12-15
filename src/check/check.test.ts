@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
@@ -31,8 +32,8 @@ describe("check orchestration", () => {
 
     const summary = await check({ cwd, format: "json" });
 
-    expect(summary.success).toBe(true);
-    expect(readFileSync(join(cwd, "order.log"), "utf-8").trim().split("\n")).toEqual([
+    assert.strictEqual(summary.success, true);
+    assert.deepStrictEqual(readFileSync(join(cwd, "order.log"), "utf-8").trim().split("\n"), [
       "tsc start",
       "tsc end",
       "command",

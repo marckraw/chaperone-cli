@@ -4,16 +4,18 @@
  * test sets it.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
-import { ASSET, fakeBinary, startReleaseServer, type ReleaseServer } from "../testing/fake-releases.ts";
+import { ASSET, fakeBinary, runProcess, startReleaseServer, type ReleaseServer } from "../testing/fake-releases.ts";
+import { which } from "../utils/which.ts";
 
-const SCRIPT = join(import.meta.dir, "..", "..", "scripts", "install.sh");
-const hasCurl = Bun.which("curl") !== null && process.platform !== "win32";
-const scriptTest = hasCurl ? test : test.skip;
-// Each test starts several processes: give a slow CI runner room (bun's default is 5 s).
+const SCRIPT = join(import.meta.dirname, "..", "..", "scripts", "install.sh");
+const hasCurl = which("curl") !== null && process.platform !== "win32";
+const SKIP_SCRIPT = !(hasCurl);
+// Each test starts several processes: give a slow CI runner room.
 const SLOW = 20_000;
 /** As on a CI runner, where a pin from before 0.10 is installed as it is. */
 const ON_CI = { CI: "true" };
@@ -25,99 +27,96 @@ afterEach(async () => {
 });
 
 async function install(cwd: string, args: string[], env: Record<string, string> = {}) {
-  const server = startReleaseServer({
+  const server = await startReleaseServer({
     "0.10.0": { binary: fakeBinary("0.10.0") },
     "0.8.0": { binary: fakeBinary("0.8.0") },
     "0.7.1": { binary: fakeBinary("0.7.1") },
   });
   servers.push(server);
   const installDir = makeProject();
-  const child = Bun.spawn(["sh", SCRIPT, "--install-dir", installDir, ...args], {
+  const { exitCode, stdout, stderr } = await runProcess(["sh", SCRIPT, "--install-dir", installDir, ...args], {
     cwd,
     env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: makeProject(), CHAPERONE_RELEASES_URL: server.url, ...env },
-    stdout: "pipe",
-    stderr: "pipe",
+    killAfterMs: SLOW,
   });
-  const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
-  await child.exited;
   const installed = () => readFileSync(join(installDir, "chaperone"), "utf-8");
-  return { exitCode: child.exitCode, stdout, stderr, installed, requests: server.requests };
+  return { exitCode, stdout, stderr, installed, requests: server.requests };
 }
 
 const project = (config: string) => makeProject({ ".chaperone.json": config });
 
 describe("install.sh --version pinned", () => {
-  scriptTest("installs the version .chaperone.json pins", async () => {
+  test("installs the version .chaperone.json pins", { skip: SKIP_SCRIPT, timeout: SLOW }, async () => {
     const cwd = project('{\n  "chaperoneVersion": "0.10.0",\n  "version": "1.0.0"\n}\n');
     const run = await install(cwd, ["--version", "pinned"]);
-    expect(run.stderr).toBe("");
-    expect(run.exitCode).toBe(0);
-    expect(run.stdout).toContain("Installing chaperone v0.10.0 (pinned in .chaperone.json)");
-    expect(run.installed()).toBe(fakeBinary("0.10.0"));
-    expect(run.requests).toEqual(["/v0.10.0/SHA256SUMS.txt", `/v0.10.0/${ASSET}`]);
-  }, SLOW);
+    assert.strictEqual(run.stderr, "");
+    assert.strictEqual(run.exitCode, 0);
+    assert.ok(run.stdout.includes("Installing chaperone v0.10.0 (pinned in .chaperone.json)"));
+    assert.strictEqual(run.installed(), fakeBinary("0.10.0"));
+    assert.deepStrictEqual(run.requests, ["/v0.10.0/SHA256SUMS.txt", `/v0.10.0/${ASSET}`]);
+  });
 
-  scriptTest("CHAPERONE_VERSION=pinned, a v-prefixed pin, and a key split from its value", async () => {
+  test("CHAPERONE_VERSION=pinned, a v-prefixed pin, and a key split from its value", { skip: SKIP_SCRIPT, timeout: SLOW }, async () => {
     const cwd = project('{ "version": "1.0.0",\n  "chaperoneVersion":\n    "v0.10.0" }');
     const run = await install(cwd, [], { CHAPERONE_VERSION: "pinned" });
-    expect(run.exitCode).toBe(0);
-    expect(run.installed()).toBe(fakeBinary("0.10.0"));
-  }, SLOW);
+    assert.strictEqual(run.exitCode, 0);
+    assert.strictEqual(run.installed(), fakeBinary("0.10.0"));
+  });
 
-  scriptTest("--config reads another file", async () => {
+  test("--config reads another file", { skip: SKIP_SCRIPT, timeout: SLOW }, async () => {
     const cwd = project('{ "chaperoneVersion": "0.8.0" }');
     writeFileSync(join(cwd, "ci.json"), '{ "chaperoneVersion": "0.10.0" }');
     const run = await install(cwd, ["--version", "pinned", "--config", "ci.json"]);
-    expect(run.exitCode).toBe(0);
-    expect(run.stdout).toContain("(pinned in ci.json)");
-    expect(run.installed()).toBe(fakeBinary("0.10.0"));
-  }, SLOW);
+    assert.strictEqual(run.exitCode, 0);
+    assert.ok(run.stdout.includes("(pinned in ci.json)"));
+    assert.strictEqual(run.installed(), fakeBinary("0.10.0"));
+  });
 
-  scriptTest("outside CI, refuses a pin older than 0.10: it has no launcher, and would run in every repository", async () => {
+  test("outside CI, refuses a pin older than 0.10: it has no launcher, and would run in every repository", { skip: SKIP_SCRIPT, timeout: SLOW }, async () => {
     const run = await install(project('{ "chaperoneVersion": "0.8.0" }'), ["--version", "pinned"]);
-    expect(run.exitCode).toBe(1);
-    expect(run.stderr).toContain("Not installing chaperone 0.8.0: it predates version pinning");
-    expect(run.stderr).toContain("To install 0.8.0 here anyway: --version 0.8.0");
-    expect(run.requests).toEqual([]);
-  }, SLOW);
+    assert.strictEqual(run.exitCode, 1);
+    assert.ok(run.stderr.includes("Not installing chaperone 0.8.0: it predates version pinning"));
+    assert.ok(run.stderr.includes("To install 0.8.0 here anyway: --version 0.8.0"));
+    assert.deepStrictEqual(run.requests, []);
+  });
 
-  scriptTest("in CI, installs a pin older than 0.10 as it is, with a note", async () => {
+  test("in CI, installs a pin older than 0.10 as it is, with a note", { skip: SKIP_SCRIPT, timeout: SLOW }, async () => {
     const run = await install(project('{ "chaperoneVersion": "v0.7.1" }'), ["--version", "pinned"], ON_CI);
-    expect(run.exitCode).toBe(0);
-    expect(run.stdout).toContain("Note: chaperone v0.7.1 predates version pinning");
-    expect(run.installed()).toBe(fakeBinary("0.7.1"));
-  }, SLOW);
+    assert.strictEqual(run.exitCode, 0);
+    assert.ok(run.stdout.includes("Note: chaperone v0.7.1 predates version pinning"));
+    assert.strictEqual(run.installed(), fakeBinary("0.7.1"));
+  });
 
-  scriptTest("fails without a pin, with an invalid pin, with two pins, or without a config", async () => {
+  test("fails without a pin, with an invalid pin, with two pins, or without a config", { skip: SKIP_SCRIPT, timeout: SLOW }, async () => {
     const noPin = await install(project('{ "version": "1.0.0" }'), ["--version", "pinned"]);
-    expect(noPin.exitCode).toBe(1);
-    expect(noPin.stderr).toContain('has no "chaperoneVersion"');
+    assert.strictEqual(noPin.exitCode, 1);
+    assert.ok(noPin.stderr.includes('has no "chaperoneVersion"'));
 
     const range = await install(project('{ "chaperoneVersion": "^0.8.0" }'), ["--version", "pinned"]);
-    expect(range.exitCode).toBe(1);
-    expect(range.stderr).toContain('is "^0.8.0", not an exact version');
+    assert.strictEqual(range.exitCode, 1);
+    assert.ok(range.stderr.includes('is "^0.8.0", not an exact version'));
 
     // A pre-release the launcher would refuse is refused here too
     const prerelease = await install(project('{ "chaperoneVersion": "0.10.0-rc..1" }'), ["--version", "pinned"]);
-    expect(prerelease.exitCode).toBe(1);
-    expect(prerelease.stderr).toContain("not an exact version");
+    assert.strictEqual(prerelease.exitCode, 1);
+    assert.ok(prerelease.stderr.includes("not an exact version"));
 
     const twoPins = await install(
       project('{ "chaperoneVersion": "0.10.0", "project": { "chaperoneVersion": "0.8.0" } }'),
       ["--version", "pinned"]
     );
-    expect(twoPins.exitCode).toBe(1);
-    expect(twoPins.stderr).toContain('has 2 "chaperoneVersion" keys');
+    assert.strictEqual(twoPins.exitCode, 1);
+    assert.ok(twoPins.stderr.includes('has 2 "chaperoneVersion" keys'));
 
     const missing = await install(makeProject(), ["--version", "pinned"]);
-    expect(missing.exitCode).toBe(1);
-    expect(missing.stderr).toContain(".chaperone.json not found");
-    expect(missing.requests).toEqual([]);
-  }, SLOW);
+    assert.strictEqual(missing.exitCode, 1);
+    assert.ok(missing.stderr.includes(".chaperone.json not found"));
+    assert.deepStrictEqual(missing.requests, []);
+  });
 
-  scriptTest("an explicit version still wins, also one older than 0.10", async () => {
+  test("an explicit version still wins, also one older than 0.10", { skip: SKIP_SCRIPT, timeout: SLOW }, async () => {
     const run = await install(project('{ "chaperoneVersion": "0.10.0" }'), ["--version", "0.7.1"]);
-    expect(run.exitCode).toBe(0);
-    expect(run.installed()).toBe(fakeBinary("0.7.1"));
-  }, SLOW);
+    assert.strictEqual(run.exitCode, 0);
+    assert.strictEqual(run.installed(), fakeBinary("0.7.1"));
+  });
 });

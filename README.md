@@ -92,15 +92,14 @@ chaperone --version
 git clone https://github.com/marckraw/chaperone-cli.git
 cd chaperone-cli
 
-# Install Bun if you haven't already
-# https://bun.sh/docs/installation
-bun install
+# Node 24 or later
+npm install
 
 # Run directly
-bun run src/cli.ts --help
+node src/cli.ts --help
 
-# Or build a standalone executable
-bun run build
+# Or build a standalone executable (needs Bun, which compiles the release binaries)
+npm run build
 ./bin/chaperone-darwin-arm64 --help  # macOS Apple Silicon
 ```
 
@@ -1073,10 +1072,10 @@ Target branch: `master`
 For user-facing/code changes, include a changeset:
 
 ```bash
-bun run changeset
+npx changeset
 ```
 
-The PR check (`Changeset Check`) enforces this for changes under `src/`, `build.ts`, or `package.json`. The `CI` workflow runs `bun test`, Chaperone's own `check`, the same check with the compiled binary, and the launcher's tests against the compiled binary (`CHAPERONE_TEST_BINARY=bin/<binary> bun test src/launcher/compiled.test.ts`).
+The PR check (`Changeset Check`) enforces this for changes under `src/`, `build.ts`, or `package.json`. The `CI` workflow runs `npm test` on Node 24 and the newest Node, Chaperone's own `check`, the same check with the compiled binary, and the launcher's tests against the compiled binary (`CHAPERONE_TEST_BINARY=bin/<binary> node --test src/launcher/compiled.test.ts`).
 
 ### 2) Version PRs
 
@@ -1087,7 +1086,7 @@ On pushes to `master`, `Changeset Version PR` runs and opens/updates a version P
 After version bumps land on `master`, `Release Binaries`:
 - reads `package.json` version,
 - creates `v<version>` tag if missing,
-- builds Bun executables for all targets,
+- builds the executables for all targets (`bun build --compile`, until Chaperone ships on npm),
 - generates `SHA256SUMS.txt`,
 - publishes assets to GitHub Releases.
 
@@ -1102,14 +1101,16 @@ The launcher of every released version downloads pins by these names, and checks
 
 ## Development
 
+Node 24 or later, and npm:
+
 ```bash
-bun install          # Install dependencies
-bun test             # Run the tests
-bun run typecheck    # tsc --noEmit
-bun run check        # Chaperone checks itself
-bun run dev          # Run the CLI from source
-bun run build        # Build for the current platform
-bun run build:all    # Build for all platforms
+npm install          # Install dependencies
+npm test             # Run the tests (node --test)
+npm run typecheck    # tsc --noEmit
+npm run check        # Chaperone checks itself
+npm run dev          # Run the CLI from source
+npm run build        # Build for the current platform (needs bun on the PATH)
+npm run build:all    # Build for all platforms
 ```
 
 Running this checkout in a repository that pins a version runs the pinned version, as the installed binary would. To run the checkout itself there, set `CHAPERONE_IGNORE_PIN=1`. This repository does not pin a version: its own check runs the code under test.

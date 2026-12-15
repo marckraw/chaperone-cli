@@ -87,4 +87,6 @@ function main(): number {
   return 0;
 }
 
-if (import.meta.main) process.exit(main());
+// exitCode, not exit(): on Node, stdout to a pipe can still be writing (asynchronously on macOS), and
+// exit() would cut it off.
+if (import.meta.main) process.exitCode = main();

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
 import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
 import { VALID_RULES } from "../testing/rule-fixtures.ts";
 import { ConfigError, getEffectivePatterns, loadConfigWithDiagnostics } from "./config-loader.ts";
@@ -27,19 +28,19 @@ describe("loadConfigWithDiagnostics", () => {
   test("falls back to defaults with a warning when there is no config", () => {
     const cwd = makeProject();
     const loaded = loadConfigWithDiagnostics(cwd);
-    expect(loaded.configPath).toBeNull();
-    expect(loaded.config.rules?.custom).toEqual([]);
-    expect(loaded.diagnostics[0]!.message).toContain("no .chaperone.json found");
+    assert.strictEqual(loaded.configPath, null);
+    assert.deepStrictEqual(loaded.config.rules?.custom, []);
+    assert.ok(loaded.diagnostics[0]!.message.includes("no .chaperone.json found"));
   });
 
   test("fails when an explicit config path does not exist", () => {
     const cwd = makeProject();
-    expect(loadError(cwd, "missing.json").message).toContain("config file not found");
+    assert.ok(loadError(cwd, "missing.json").message.includes("config file not found"));
   });
 
   test("fails on invalid JSON", () => {
     const cwd = makeProject({ ".chaperone.json": "{ nope" });
-    expect(loadError(cwd).diagnostics[0]!.message).toContain("invalid JSON");
+    assert.ok(loadError(cwd).diagnostics[0]!.message.includes("invalid JSON"));
   });
 
   test("collects every error instead of stopping at the first", () => {
@@ -56,8 +57,8 @@ describe("loadConfigWithDiagnostics", () => {
     });
     const error = loadError(cwd);
     const errors = error.diagnostics.filter((diagnostic) => diagnostic.level === "error");
-    expect(errors.map((diagnostic) => diagnostic.ruleId)).toEqual(["a", "b", "c"]);
-    expect(error.message).toContain("3 errors");
+    assert.deepStrictEqual(errors.map((diagnostic) => diagnostic.ruleId), ["a", "b", "c"]);
+    assert.ok(error.message.includes("3 errors"));
   });
 
   test("removes disabled rules even without extends", () => {
@@ -67,8 +68,8 @@ describe("loadConfigWithDiagnostics", () => {
       }),
     });
     const loaded = loadConfigWithDiagnostics(cwd);
-    expect(loaded.config.rules?.custom?.map((rule) => rule.id)).toEqual(["no-console"]);
-    expect(loaded.disabledRules).toEqual([{ id: "pkg", source: ".chaperone.json" }]);
+    assert.deepStrictEqual(loaded.config.rules?.custom?.map((rule) => rule.id), ["no-console"]);
+    assert.deepStrictEqual(loaded.disabledRules, [{ id: "pkg", source: ".chaperone.json" }]);
   });
 
   test("a disabled stub switches off a preset rule", () => {
@@ -79,9 +80,9 @@ describe("loadConfigWithDiagnostics", () => {
       }),
     });
     const loaded = loadConfigWithDiagnostics(cwd);
-    expect(loaded.config.rules?.custom?.map((rule) => rule.id)).not.toContain("preset/pure-no-api-imports");
-    expect(loaded.config.rules?.custom?.map((rule) => rule.id)).toContain("preset/pure-files-need-tests");
-    expect(loaded.diagnostics).toEqual([]);
+    assert.ok(!loaded.config.rules?.custom?.map((rule) => rule.id).includes("preset/pure-no-api-imports"));
+    assert.ok(loaded.config.rules?.custom?.map((rule) => rule.id).includes("preset/pure-files-need-tests"));
+    assert.deepStrictEqual(loaded.diagnostics, []);
   });
 
   test("warns when a disabled stub matches no inherited rule", () => {
@@ -92,7 +93,7 @@ describe("loadConfigWithDiagnostics", () => {
       }),
     });
     const [warning] = loadConfigWithDiagnostics(cwd).diagnostics;
-    expect(warning!.message).toContain("nothing was switched off");
+    assert.ok(warning!.message.includes("nothing was switched off"));
   });
 
   test("user rules override preset rules with the same id", () => {
@@ -107,7 +108,7 @@ describe("loadConfigWithDiagnostics", () => {
     const rule = loadConfigWithDiagnostics(cwd).config.rules?.custom?.find(
       (entry) => entry.id === "preset/pure-no-api-imports"
     );
-    expect(rule?.severity).toBe("warning");
+    assert.strictEqual(rule?.severity, "warning");
   });
 
   test("explains that a partial override replaces the whole inherited rule", () => {
@@ -118,7 +119,7 @@ describe("loadConfigWithDiagnostics", () => {
       }),
     });
     const messages = loadError(cwd).diagnostics.map((diagnostic) => diagnostic.message);
-    expect(messages.some((message) => message.includes("Overrides replace the whole rule"))).toBe(true);
+    assert.strictEqual(messages.some((message) => message.includes("Overrides replace the whole rule")), true);
   });
 
   test("validates rules coming from local presets and names the preset file", () => {
@@ -129,8 +130,8 @@ describe("loadConfigWithDiagnostics", () => {
       }),
     });
     const [error] = loadError(cwd).diagnostics;
-    expect(error!.source).toBe("presets/team.json");
-    expect(error!.ruleId).toBe("old");
+    assert.strictEqual(error!.source, "presets/team.json");
+    assert.strictEqual(error!.ruleId, "old");
   });
 
   test("resolves nested extends relative to the preset that declares them", () => {
@@ -139,7 +140,7 @@ describe("loadConfigWithDiagnostics", () => {
       "presets/a.json": json({ extends: ["./b.json"], rules: { custom: [{ ...VALID_RULES.regex, id: "from-a" }] } }),
       "presets/b.json": json({ rules: { custom: [{ ...VALID_RULES.regex, id: "from-b" }] } }),
     });
-    expect(ruleIds(cwd)).toEqual(["from-b", "from-a"]);
+    assert.deepStrictEqual(ruleIds(cwd), ["from-b", "from-a"]);
   });
 
   test("detects circular extends", () => {
@@ -148,19 +149,19 @@ describe("loadConfigWithDiagnostics", () => {
       "a.json": json({ extends: ["./b.json"] }),
       "b.json": json({ extends: ["./a.json"] }),
     });
-    expect(loadError(cwd).message).toContain("circular preset dependency");
+    assert.ok(loadError(cwd).message.includes("circular preset dependency"));
   });
 
   test("rejects unknown built-in presets and lists the available ones", () => {
     const cwd = makeProject({ ".chaperone.json": json({ extends: ["chaperone/nope"] }) });
     const message = loadError(cwd).message;
-    expect(message).toContain('unknown built-in preset "chaperone/nope"');
-    expect(message).toContain("chaperone/react-layered");
+    assert.ok(message.includes('unknown built-in preset "chaperone/nope"'));
+    assert.ok(message.includes("chaperone/react-layered"));
   });
 
   test("accepts extends as a single string", () => {
     const cwd = makeProject({ ".chaperone.json": json({ extends: "chaperone/package-essentials" }) });
-    expect(ruleIds(cwd)).toEqual(["preset/required-scripts"]);
+    assert.deepStrictEqual(ruleIds(cwd), ["preset/required-scripts"]);
   });
 
   test("accumulates excludes from presets and the user config", () => {
@@ -169,8 +170,8 @@ describe("loadConfigWithDiagnostics", () => {
       "base.json": json({ exclude: ["vendor"] }),
     });
     const { config } = loadConfigWithDiagnostics(cwd);
-    expect(config.exclude).toEqual(["vendor", "generated"]);
-    expect(getEffectivePatterns(config).exclude).toEqual([
+    assert.deepStrictEqual(config.exclude, ["vendor", "generated"]);
+    assert.deepStrictEqual(getEffectivePatterns(config).exclude, [
       "node_modules",
       ".git",
       "/dist",
@@ -183,8 +184,8 @@ describe("loadConfigWithDiagnostics", () => {
   test("reports unknown top-level fields as warnings", () => {
     const cwd = makeProject({ ".chaperone.json": json({ excludes: ["dist"] }) });
     const [warning] = loadConfigWithDiagnostics(cwd).diagnostics;
-    expect(warning!.level).toBe("warning");
-    expect(warning!.message).toContain('did you mean "exclude"');
+    assert.strictEqual(warning!.level, "warning");
+    assert.ok(warning!.message.includes('did you mean "exclude"'));
   });
 });
 
@@ -201,14 +202,14 @@ describe("loadConfigWithDiagnostics: shared presets", () => {
       "d.json": JSON.stringify(shared),
     });
     const rule = loadConfigWithDiagnostics(cwd).config.rules?.custom?.find((entry) => entry.id === "shared-rule");
-    expect(rule?.severity).toBe("error");
+    assert.strictEqual(rule?.severity, "error");
   });
 });
 
 describe("loadConfigWithDiagnostics: chaperoneVersion", () => {
   test("a pin in the project's config loads without diagnostics", () => {
     const cwd = makeProject({ ".chaperone.json": json({ chaperoneVersion: "0.10.0", version: "1.0.0" }) });
-    expect(loadConfigWithDiagnostics(cwd).diagnostics).toEqual([]);
+    assert.deepStrictEqual(loadConfigWithDiagnostics(cwd).diagnostics, []);
   });
 
   test("a pin in a preset is an error: only the project's own config is read for it", () => {
@@ -217,7 +218,7 @@ describe("loadConfigWithDiagnostics: chaperoneVersion", () => {
       "team.json": json({ chaperoneVersion: "0.10.0" }),
     });
     const error = loadError(cwd);
-    expect(error.diagnostics).toEqual([
+    assert.deepStrictEqual(error.diagnostics, [
       {
         level: "error",
         source: "team.json",
