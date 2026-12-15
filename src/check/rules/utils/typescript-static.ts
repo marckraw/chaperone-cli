@@ -3,8 +3,15 @@ import { relative, resolve } from "node:path";
 import type ts from "typescript";
 
 export class StaticReadError extends Error {
-  constructor(message: string, readonly file: string, readonly line?: number, readonly column?: number) {
+  readonly file: string;
+  readonly line?: number;
+  readonly column?: number;
+
+  constructor(message: string, file: string, line?: number, column?: number) {
     super(message);
+    this.file = file;
+    this.line = line;
+    this.column = column;
   }
 }
 

@@ -1,4 +1,4 @@
-import type { AIInstructionFile } from "../check/types";
+import type { AIInstructionFile } from "../check/types.ts";
 
 /**
  * System prompt for Claude to extract enforceable rules from AI instruction files

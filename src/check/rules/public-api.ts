@@ -1,9 +1,9 @@
 import { basename, posix } from "node:path";
-import type { FileIndex } from "../../utils/file-index";
-import { compileGlob, normalizeGlob } from "../../utils/glob";
-import type { CheckResult, PublicApiRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { createUnresolvedAliasTracker, getRuleContext } from "./utils/rule-context";
+import type { FileIndex } from "../../utils/file-index.ts";
+import { compileGlob, normalizeGlob } from "../../utils/glob.ts";
+import type { CheckResult, PublicApiRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { createUnresolvedAliasTracker, getRuleContext } from "./utils/rule-context.ts";
 
 /**
  * Discover module root directories matching the modules glob pattern.

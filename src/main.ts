@@ -3,10 +3,10 @@
  * binary, not a pinned version, runs them. Loaded lazily by src/cli.ts.
  */
 
-import { VERSION } from "./version";
-import { runInit } from "./init";
+import { VERSION } from "./version.ts";
+import { runInit } from "./init/index.ts";
 import { resolve } from "node:path";
-import { check, checkAndFormat, createCheckOptions, ConfigError, formatDiagnostic, isRuleError } from "./check";
+import { check, checkAndFormat, createCheckOptions, ConfigError, formatDiagnostic, isRuleError } from "./check/index.ts";
 import {
   BASELINE_FILENAME,
   BaselineError,
@@ -17,19 +17,19 @@ import {
   updateBaseline,
   verifiableIn,
   writeBaselineFile,
-} from "./check/baseline";
-import { joinPath, readTextFile } from "./utils/fs";
-import { formatAI, OUTPUT_FORMATS } from "./check/formatters";
-import type { OutputFormat } from "./check/formatters";
-import { copyToClipboard } from "./utils/clipboard";
-import { createSpinner } from "./utils/spinner";
-import { createPalette, shouldUseColor } from "./utils/ansi";
-import { EXIT, parseArgs, UsageError, type FlagSpec } from "./utils/args";
-import { runAnalyze } from "./analyze";
-import { GitError } from "./utils/git";
-import { getUpdateNotification, isUpdateCheckDisabled, refreshUpdateCache } from "./update-notifier";
-import type { LaunchContext } from "./launcher";
-import { formatPinHint, PIN_FIELD, shouldShowPinHint } from "./launcher/pin";
+} from "./check/baseline/index.ts";
+import { joinPath, readTextFile } from "./utils/fs.ts";
+import { formatAI, OUTPUT_FORMATS } from "./check/formatters/index.ts";
+import type { OutputFormat } from "./check/formatters/index.ts";
+import { copyToClipboard } from "./utils/clipboard.ts";
+import { createSpinner } from "./utils/spinner.ts";
+import { createPalette, shouldUseColor } from "./utils/ansi.ts";
+import { EXIT, parseArgs, UsageError, type FlagSpec } from "./utils/args.ts";
+import { runAnalyze } from "./analyze/index.ts";
+import { GitError } from "./utils/git.ts";
+import { getUpdateNotification, isUpdateCheckDisabled, refreshUpdateCache } from "./update-notifier.ts";
+import type { LaunchContext } from "./launcher/index.ts";
+import { formatPinHint, PIN_FIELD, shouldShowPinHint } from "./launcher/pin.ts";
 
 const HELP_TEXT = `
 chaperone v${VERSION} - Code enforcer CLI

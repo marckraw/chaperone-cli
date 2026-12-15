@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
-import { validateRule } from "../config-schema";
-import type { RepeatedLiteralRule } from "../types";
-import { runRepeatedLiteralRule } from "./repeated-literal";
-import { findLiterals } from "./utils/literals";
-import { createRuleContext } from "./utils/rule-context";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
+import { validateRule } from "../config-schema.ts";
+import type { RepeatedLiteralRule } from "../types.ts";
+import { runRepeatedLiteralRule } from "./repeated-literal.ts";
+import { findLiterals } from "./utils/literals.ts";
+import { createRuleContext } from "./utils/rule-context.ts";
 
 afterEach(cleanupProjects);
 

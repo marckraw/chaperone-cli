@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseArgs, UsageError } from "./args";
+import { parseArgs, UsageError } from "./args.ts";
 
 const SPEC = {
   format: { names: ["--format", "-f"], type: "string", choices: ["text", "json", "ai"] },

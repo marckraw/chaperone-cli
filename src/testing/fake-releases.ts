@@ -11,8 +11,8 @@
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { releaseAsset, resolveMachineConfigPath } from "../launcher/paths";
-import { makeProject } from "./fixtures";
+import { releaseAsset, resolveMachineConfigPath } from "../launcher/paths.ts";
+import { makeProject } from "./fixtures.ts";
 
 /** This machine's release asset name. */
 export const ASSET = releaseAsset(process.platform, process.arch) ?? "chaperone-unsupported";

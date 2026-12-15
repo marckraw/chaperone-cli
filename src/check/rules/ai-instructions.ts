@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { globSync } from "../../utils/glob";
-import type { AIInstructionFile, AIInstructionsConfig, RegexRule } from "../types";
+import { globSync } from "../../utils/glob.ts";
+import type { AIInstructionFile, AIInstructionsConfig, RegexRule } from "../types.ts";
 
 /**
  * AI instruction file metadata

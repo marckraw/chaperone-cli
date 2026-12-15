@@ -3,7 +3,8 @@
  *
  * All paths are POSIX paths relative to the project root (no leading "./").
  *
- * Match patterns (rule `files`, `allowedIn`, layer globs, ...) use Bun.Glob syntax:
+ * Match patterns (rule `files`, `allowedIn`, layer globs, ...) use the glob syntax Chaperone has
+ * always had (Bun.Glob's, which src/utils/glob-conformance.test.ts pins down):
  * `*`, `**`, `?`, `[abc]` and nested `{a,b}` braces. A trailing `**` matches everything
  * below a directory, `**` segments match zero or more directories, `*` also matches
  * dotfiles, and characters such as `+`, `(` and `)` are literal. A pattern that is equal
@@ -14,6 +15,7 @@
 
 import { readdirSync, statSync, type Dirent } from "node:fs";
 import { join } from "node:path";
+import picomatch from "picomatch";
 
 export type PathMatcher = (path: string) => boolean;
 
@@ -48,10 +50,39 @@ export function compileGlob(pattern: string): PathMatcher {
     return cached;
   }
 
-  const glob = new Bun.Glob(normalized);
-  const matcher: PathMatcher = (path) => path === normalized || glob.match(path);
+  const glob = picomatch(toPicomatchPattern(normalized), PICOMATCH_OPTIONS);
+  const matcher: PathMatcher = (path) => path === normalized || glob(path);
   matcherCache.set(normalized, matcher);
   return matcher;
+}
+
+const PICOMATCH_OPTIONS: picomatch.PicomatchOptions = { dot: true, posix: true };
+
+/**
+ * A pattern in Chaperone's glob syntax, written for picomatch. Parentheses are literal in Chaperone
+ * (Next.js route groups such as `src/app/(group)/**`), but picomatch reads them as a group, so they
+ * are escaped outside `[...]`.
+ */
+export function toPicomatchPattern(pattern: string): string {
+  let result = "";
+  let inClass = false;
+  for (let index = 0; index < pattern.length; index++) {
+    const character = pattern[index]!;
+    if (character === "\\") {
+      result += character + (pattern[index + 1] ?? "");
+      index++;
+      continue;
+    }
+    if (inClass) {
+      if (character === "]") inClass = false;
+    } else if (character === "[") {
+      inClass = true;
+    } else if (character === "(" || character === ")") {
+      result += "\\";
+    }
+    result += character;
+  }
+  return result;
 }
 
 /**
@@ -361,4 +392,20 @@ export function globSync(pattern: string, options: GlobOptions = {}): string[] {
  */
 export function getAllFiles(dir: string, ignore: string[] = []): string[] {
   return walkFiles(dir, { exclude: ignore });
+}
+
+/**
+ * The files under `cwd` that match `pattern`, as `Bun.Glob#scanSync({ cwd, onlyFiles: true })`
+ * listed them: nothing in or below a dotfile or dot directory (even where the pattern names it),
+ * symlinked directories not followed, and a leading "./" in the pattern kept on every path.
+ */
+export function scanFiles(pattern: string, cwd: string): string[] {
+  const normalized = normalizeGlob(pattern);
+  const prefix = staticPrefix(normalized);
+  const base = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix.includes("/") ? prefix.slice(0, prefix.lastIndexOf("/")) : "";
+  const matches = compileGlob(normalized);
+  const lead = pattern.trim().startsWith("./") ? "./" : "";
+  return walkFiles(cwd, { base })
+    .filter((file) => matches(file) && !file.split("/").some((segment) => segment.startsWith(".")))
+    .map((file) => lead + file);
 }

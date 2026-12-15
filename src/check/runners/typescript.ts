@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseJsonc } from "../../utils/jsonc";
-import { execCommand, findBinary, type ExecResult } from "../../utils/process";
-import { findConfigFile, TYPESCRIPT_CONFIG_FILES } from "../../utils/tool-configs";
-import type { CheckResult, ToolConfig } from "../types";
+import { parseJsonc } from "../../utils/jsonc.ts";
+import { execCommand, findBinary, type ExecResult } from "../../utils/process.ts";
+import { findConfigFile, TYPESCRIPT_CONFIG_FILES } from "../../utils/tool-configs.ts";
+import type { CheckResult, ToolConfig } from "../types.ts";
 import {
   DEFAULT_RUNNER_TIMEOUT_MS,
   runnerFailure,
@@ -11,7 +11,7 @@ import {
   type RunnerAvailability,
   type RunnerOptions,
   type RunnerResult,
-} from "./types";
+} from "./types.ts";
 
 // file(line,col): error TSxxxx: message
 const LOCATED_DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\):\s*(error|warning)\s+(TS\d+):\s*(.*)$/;

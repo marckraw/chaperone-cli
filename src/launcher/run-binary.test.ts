@@ -6,9 +6,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { fakeBinary, installIntoCache } from "../testing/fake-releases";
-import { exitLikeChild, launchMode, signalHandling, spawnBinary, whyNotRunnable } from "./run-binary";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
+import { fakeBinary, installIntoCache } from "../testing/fake-releases.ts";
+import { exitLikeChild, launchMode, signalHandling, spawnBinary, whyNotRunnable } from "./run-binary.ts";
 
 const posixTest = process.platform === "win32" ? test.skip : test;
 

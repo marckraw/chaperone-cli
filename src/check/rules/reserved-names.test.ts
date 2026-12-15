@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
-import { FAKE_BACKPACK, RESERVED_NAMES } from "../../testing/backbase-fixtures";
-import { createRuleContext } from "./utils/rule-context";
-import { runReservedNamesRule } from "./reserved-names";
-import type { ReservedNamesRule } from "../types";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
+import { FAKE_BACKPACK, RESERVED_NAMES } from "../../testing/backbase-fixtures.ts";
+import { createRuleContext } from "./utils/rule-context.ts";
+import { runReservedNamesRule } from "./reserved-names.ts";
+import type { ReservedNamesRule } from "../types.ts";
 
 afterEach(cleanupProjects);
 

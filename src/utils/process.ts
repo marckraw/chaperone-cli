@@ -5,6 +5,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { which } from "./which.ts";
 
 export interface ExecResult {
   stdout: string;
@@ -89,7 +90,7 @@ export function execCommand(
  * Check if a command exists in PATH
  */
 export async function commandExists(command: string): Promise<boolean> {
-  return Bun.which(command) !== null;
+  return which(command) !== null;
 }
 
 /**
@@ -112,7 +113,7 @@ export function findBinary(name: string, cwd: string): string | null {
     directory = parent;
   }
 
-  return Bun.which(name);
+  return which(name);
 }
 
 /**

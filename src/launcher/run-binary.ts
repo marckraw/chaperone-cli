@@ -7,9 +7,10 @@
  * exit code.
  */
 
+import { spawn } from "node:child_process";
 import { accessSync, constants as fsConstants, statSync } from "node:fs";
 import { constants } from "node:os";
-import type { LaunchMode } from "./marker";
+import type { LaunchMode } from "./marker.ts";
 
 export type ChildOutcome = { exitCode: number } | { signal: NodeJS.Signals };
 
@@ -66,7 +67,11 @@ export async function spawnBinary(
   env: Record<string, string | undefined>,
   platform: string = process.platform
 ): Promise<ChildOutcome> {
-  const child = Bun.spawn([binary, ...args], { stdio: ["inherit", "inherit", "inherit"], env });
+  const child = spawn(binary, args, { stdio: "inherit", env });
+  const ended = new Promise<ChildOutcome>((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (exitCode, signal) => resolve(signal ? { signal } : { exitCode: exitCode ?? 2 }));
+  });
   const { forward, swallow } = signalHandling(platform);
   const listeners = [
     ...forward.map((signal) => [signal, () => tryKill(child, signal)] as const),
@@ -81,13 +86,10 @@ export async function spawnBinary(
   }
 
   try {
-    await child.exited;
+    return await ended;
   } finally {
     for (const [signal, listener] of listeners) process.off(signal, listener);
   }
-
-  if (child.signalCode) return { signal: child.signalCode };
-  return { exitCode: child.exitCode ?? 2 };
 }
 
 function tryKill(child: { kill(signal: NodeJS.Signals): void }, signal: NodeJS.Signals): void {

@@ -1,6 +1,6 @@
-import type { BaselineEntry } from "../baseline/baseline";
-import type { CheckResult, CheckSummary, ConfigDiagnostic, RuleSummary, RunnerSummary } from "../types";
-import { baselinedCounts, describeGaps } from "./shared";
+import type { BaselineEntry } from "../baseline/baseline.ts";
+import type { CheckResult, CheckSummary, ConfigDiagnostic, RuleSummary, RunnerSummary } from "../types.ts";
+import { baselinedCounts, describeGaps } from "./shared.ts";
 
 export interface JsonFormatOptions {
   /** Include only errors in results/bySource (summary counts are unchanged) */

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { VALID_RULES } from "../testing/rule-fixtures";
-import { ConfigError, getEffectivePatterns, loadConfigWithDiagnostics } from "./config-loader";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
+import { VALID_RULES } from "../testing/rule-fixtures.ts";
+import { ConfigError, getEffectivePatterns, loadConfigWithDiagnostics } from "./config-loader.ts";
 
 afterEach(cleanupProjects);
 

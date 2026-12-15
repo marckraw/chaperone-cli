@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { analyzeBrackets, type Comment, jsxEnabledFor, tokenize, type Token } from "./js-lexer";
+import { analyzeBrackets, type Comment, jsxEnabledFor, tokenize, type Token } from "./js-lexer.ts";
 
 const summary = (tokens: Token[]) => tokens.map((token) => `${token.type}:${token.value}`);
 

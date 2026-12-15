@@ -7,8 +7,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { ASSET, fakeBinary, startReleaseServer, type ReleaseServer } from "../testing/fake-releases";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
+import { ASSET, fakeBinary, startReleaseServer, type ReleaseServer } from "../testing/fake-releases.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "..", "scripts", "install.sh");
 const hasCurl = Bun.which("curl") !== null && process.platform !== "win32";

@@ -1,24 +1,24 @@
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
-import { UsageError } from "../utils/args";
-import { loadConfigWithDiagnostics, getEffectivePatterns } from "./config-loader";
-import { runAllTools } from "./runners";
-import { runAllRules, summarizeRules } from "./rules";
-import { format } from "./formatters";
-import type { CheckOptions, CheckResult, CheckSummary } from "./types";
-import { createRuleContext } from "./rules/utils/rule-context";
-import type { FileIndex } from "../utils/file-index";
-import { changedFilesSince } from "../utils/git";
-import { BASELINE_FILENAME, fingerprintResults, matchBaseline, readBaselineFile, verifiableIn } from "./baseline";
+import { UsageError } from "../utils/args.ts";
+import { loadConfigWithDiagnostics, getEffectivePatterns } from "./config-loader.ts";
+import { runAllTools } from "./runners/index.ts";
+import { runAllRules, summarizeRules } from "./rules/index.ts";
+import { format } from "./formatters/index.ts";
+import type { CheckOptions, CheckResult, CheckSummary } from "./types.ts";
+import { createRuleContext } from "./rules/utils/rule-context.ts";
+import type { FileIndex } from "../utils/file-index.ts";
+import { changedFilesSince } from "../utils/git.ts";
+import { BASELINE_FILENAME, fingerprintResults, matchBaseline, readBaselineFile, verifiableIn } from "./baseline/index.ts";
 
-export * from "./types";
-export * from "./config-loader";
-export { formatDiagnostic, validateRule, RULE_TYPES, REMOVED_RULE_TYPES } from "./config-schema";
-export { runAllTools } from "./runners";
-export { runAllRules } from "./rules";
-export { format, formatText, formatJson, formatAI } from "./formatters";
-export { BaselineError, BASELINE_FILENAME } from "./baseline";
-export { ruleError, isRuleError } from "./rule-error";
+export * from "./types.ts";
+export * from "./config-loader.ts";
+export { formatDiagnostic, validateRule, RULE_TYPES, REMOVED_RULE_TYPES } from "./config-schema.ts";
+export { runAllTools } from "./runners/index.ts";
+export { runAllRules } from "./rules/index.ts";
+export { format, formatText, formatJson, formatAI } from "./formatters/index.ts";
+export { BaselineError, BASELINE_FILENAME } from "./baseline/index.ts";
+export { ruleError, isRuleError } from "./rule-error.ts";
 
 /**
  * Progress callback for reporting check progress.

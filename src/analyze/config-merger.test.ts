@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { ChaperoneConfig, CustomRule } from "../check/types";
-import { mergeRules } from "./config-merger";
+import type { ChaperoneConfig, CustomRule } from "../check/types.ts";
+import { mergeRules } from "./config-merger.ts";
 
 const HAND: CustomRule = { type: "regex", id: "hand", severity: "error", files: "src/**", pattern: "x", message: "x" };
 const OLD_AI: CustomRule = { ...HAND, id: "old-ai", source: "CLAUDE.md" };

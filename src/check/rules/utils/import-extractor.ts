@@ -7,8 +7,8 @@
  * literals, regexes and JSX is ignored.
  */
 
-import { jsxEnabledFor, tokenize, type Token } from "../../../utils/js-lexer";
-import { createLineIndex } from "../../../utils/text";
+import { jsxEnabledFor, tokenize, type Token } from "../../../utils/js-lexer.ts";
+import { createLineIndex } from "../../../utils/text.ts";
 
 export type ImportKind = "import" | "side-effect" | "re-export" | "dynamic" | "require";
 

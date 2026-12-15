@@ -1,7 +1,7 @@
-import { compileGlob, hasGlobSyntax, normalizeGlob } from "../../utils/glob";
-import type { CheckResult, ComponentLocationRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { getRuleContext } from "./utils/rule-context";
+import { compileGlob, hasGlobSyntax, normalizeGlob } from "../../utils/glob.ts";
+import type { CheckResult, ComponentLocationRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 /**
  * Patterns that indicate a component has state/side effects (NOT presentational)

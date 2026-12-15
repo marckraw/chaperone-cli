@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { parseJsonc } from "./jsonc";
-import { createModuleResolver, matchTsconfigPaths } from "./module-resolver";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
+import { parseJsonc } from "./jsonc.ts";
+import { createModuleResolver, matchTsconfigPaths } from "./module-resolver.ts";
 
 afterEach(cleanupProjects);
 

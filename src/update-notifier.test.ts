@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "./testing/fixtures";
+import { cleanupProjects, makeProject } from "./testing/fixtures.ts";
 import {
   compareSemver,
   evaluateCache,
@@ -8,7 +8,7 @@ import {
   isUpdateCheckDisabled,
   formatUpdateNotice,
   type UpdateCache,
-} from "./update-notifier";
+} from "./update-notifier.ts";
 
 describe("isUpdateCheckDisabled", () => {
   test("honours CHAPERONE_NO_UPDATE_CHECK and CI", () => {

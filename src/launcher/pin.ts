@@ -11,7 +11,7 @@
  * for all of them.
  */
 
-import { editDistance } from "../utils/suggest";
+import { editDistance } from "../utils/suggest.ts";
 
 export const PIN_FIELD = "chaperoneVersion";
 

@@ -1,7 +1,7 @@
-import { createLineIndex, matchesEmptyString, regexMatches, truncate } from "../../utils/text";
-import type { CheckResult, RegexRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { getRuleContext } from "./utils/rule-context";
+import { createLineIndex, matchesEmptyString, regexMatches, truncate } from "../../utils/text.ts";
+import type { CheckResult, RegexRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 /**
  * Default flags: `m`, so `^` and `$` match at every line start and end.

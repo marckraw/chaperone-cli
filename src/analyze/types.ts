@@ -1,6 +1,6 @@
-import type { AIInstructionFile, CustomRule } from "../check/types";
-import type { SkippedRule } from "./config-merger";
-import type { ExtractRulesOptions } from "./llm-client";
+import type { AIInstructionFile, CustomRule } from "../check/types.ts";
+import type { SkippedRule } from "./config-merger.ts";
+import type { ExtractRulesOptions } from "./llm-client.ts";
 
 /**
  * Options for the analyze command

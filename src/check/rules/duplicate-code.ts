@@ -1,10 +1,10 @@
-import { compileGlob } from "../../utils/glob";
-import type { CheckResult, DuplicateCodeRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { findClones, type Clone, type CloneLocation } from "./utils/clones";
-import { findingMessage } from "./utils/findings";
-import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "./utils/ignore-regions";
-import { getRuleContext } from "./utils/rule-context";
+import { compileGlob } from "../../utils/glob.ts";
+import type { CheckResult, DuplicateCodeRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { findClones, type Clone, type CloneLocation } from "./utils/clones.ts";
+import { findingMessage } from "./utils/findings.ts";
+import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "./utils/ignore-regions.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 export const DUPLICATE_CODE_DEFAULTS = { minTokens: 100, minLines: 5 } as const;
 

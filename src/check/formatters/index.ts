@@ -1,11 +1,11 @@
-import type { CheckSummary } from "../types";
-import { formatText } from "./text";
-import { formatJson } from "./json";
-import { formatAI } from "./ai";
+import type { CheckSummary } from "../types.ts";
+import { formatText } from "./text.ts";
+import { formatJson } from "./json.ts";
+import { formatAI } from "./ai.ts";
 
-export { formatText, type TextFormatOptions } from "./text";
-export { formatJson, type JsonFormatOptions } from "./json";
-export { formatAI, type AIFormatOptions } from "./ai";
+export { formatText, type TextFormatOptions } from "./text.ts";
+export { formatJson, type JsonFormatOptions } from "./json.ts";
+export { formatAI, type AIFormatOptions } from "./ai.ts";
 
 export const OUTPUT_FORMATS = ["text", "json", "ai"] as const;
 

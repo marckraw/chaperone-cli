@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { toChaperoneResults } from "./chaperone-results";
+import { toChaperoneResults } from "./chaperone-results.ts";
 
 const ADAPTER = join(import.meta.dir, "chaperone-results.ts");
 const FINDING = {

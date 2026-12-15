@@ -1,10 +1,10 @@
-import { compileGlob } from "../../utils/glob";
-import { createLineIndex, matchesEmptyString, truncate, type LineIndex } from "../../utils/text";
-import type { CheckResult, RepeatedLiteralRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { findingMessage } from "./utils/findings";
-import { findLiterals, literalKey, normalizeLiteral } from "./utils/literals";
-import { getRuleContext } from "./utils/rule-context";
+import { compileGlob } from "../../utils/glob.ts";
+import { createLineIndex, matchesEmptyString, truncate, type LineIndex } from "../../utils/text.ts";
+import type { CheckResult, RepeatedLiteralRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { findingMessage } from "./utils/findings.ts";
+import { findLiterals, literalKey, normalizeLiteral } from "./utils/literals.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 export const REPEATED_LITERAL_DEFAULTS = { minTokens: 1, maxOccurrences: 2 } as const;
 

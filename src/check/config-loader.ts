@@ -1,13 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { PIN_FIELD } from "../launcher/pin";
-import { getBuiltInPreset, listBuiltInPresets } from "../presets";
+import { PIN_FIELD } from "../launcher/pin.ts";
+import { getBuiltInPreset, listBuiltInPresets } from "../presets/index.ts";
 import {
   formatDiagnostic,
   formatPath,
   validateConfigShape,
   validateRule,
-} from "./config-schema";
+} from "./config-schema.ts";
 import {
   DEFAULT_CONFIG,
   DEFAULT_EXCLUDE,
@@ -16,7 +16,7 @@ import {
   type CustomRule,
   type RulesConfig,
   type ToolConfig,
-} from "./types";
+} from "./types.ts";
 
 const CONFIG_FILENAME = ".chaperone.json";
 

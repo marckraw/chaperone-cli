@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { setDefaultInConfigText, setPinInConfigText } from "./config-text";
+import { setDefaultInConfigText, setPinInConfigText } from "./config-text.ts";
 
 describe("setDefaultInConfigText (the machine config file)", () => {
   test("creates the file's content when there is none", () => {

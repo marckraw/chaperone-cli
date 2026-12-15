@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
-import { REGISTERED_IN_MAP, REGISTERED_SCHEMAS } from "../../testing/backbase-fixtures";
-import type { RegisteredInMapRule } from "../types";
-import { runRegisteredInMapRule } from "./registered-in-map";
-import { createRuleContext } from "./utils/rule-context";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
+import { REGISTERED_IN_MAP, REGISTERED_SCHEMAS } from "../../testing/backbase-fixtures.ts";
+import type { RegisteredInMapRule } from "../types.ts";
+import { runRegisteredInMapRule } from "./registered-in-map.ts";
+import { createRuleContext } from "./utils/rule-context.ts";
 
 afterEach(cleanupProjects);
 

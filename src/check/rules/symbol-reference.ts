@@ -1,8 +1,8 @@
-import type { CheckResult, SymbolReferenceRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { type Comment, jsxEnabledFor, tokenize } from "../../utils/js-lexer";
-import { findExportedFunctions } from "./utils/exported-functions";
-import { getRuleContext } from "./utils/rule-context";
+import type { CheckResult, SymbolReferenceRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { type Comment, jsxEnabledFor, tokenize } from "../../utils/js-lexer.ts";
+import { findExportedFunctions } from "./utils/exported-functions.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 /**
  * A file's text with its comments blanked out (offsets kept): a name that appears only in a

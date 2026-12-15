@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { createFileIndex } from "./file-index";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
+import { createFileIndex } from "./file-index.ts";
 
 afterEach(cleanupProjects);
 

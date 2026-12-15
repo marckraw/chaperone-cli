@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
-import type { ForbiddenImportRule, ImportBoundaryRule, PublicApiRule } from "../types";
-import { runForbiddenImportRule } from "./forbidden-import";
-import { runImportBoundaryRule } from "./import-boundary";
-import { runPublicApiRule } from "./public-api";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
+import type { ForbiddenImportRule, ImportBoundaryRule, PublicApiRule } from "../types.ts";
+import { runForbiddenImportRule } from "./forbidden-import.ts";
+import { runImportBoundaryRule } from "./import-boundary.ts";
+import { runPublicApiRule } from "./public-api.ts";
 
 afterEach(cleanupProjects);
 
@@ -247,7 +247,7 @@ describe("public-api module discovery", () => {
 
 describe("summarizeRules", () => {
   test("uses the rule's own explanation when it checked nothing", async () => {
-    const { summarizeRules } = await import("./index");
+    const { summarizeRules } = await import("./index.ts");
     const summary = summarizeRules([PUBLIC_API], {
       barrels: { ruleId: "barrels", results: [], filesChecked: 0, notices: ['"modules" (src/features/*) matched no module directories'] },
     });

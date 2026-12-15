@@ -15,9 +15,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { EXIT, parseArgs, UsageError } from "../utils/args";
-import { scanArgs } from "./argv";
-import { setDefaultInConfigText, setPinInConfigText, type DefaultEdit } from "./config-text";
+import { EXIT, parseArgs, UsageError } from "../utils/args.ts";
+import { scanArgs } from "./argv.ts";
+import { setDefaultInConfigText, setPinInConfigText, type DefaultEdit } from "./config-text.ts";
 import {
   cacheRoot,
   cachedVersionPath,
@@ -28,9 +28,9 @@ import {
   readMachineDefault,
   readProjectPin,
   type MachineConfigFile,
-} from "./context";
-import { LaunchError } from "./errors";
-import { isPartialFile } from "./install";
+} from "./context.ts";
+import { LaunchError } from "./errors.ts";
+import { isPartialFile } from "./install.ts";
 import {
   checkPinValue,
   checkVersionValue,
@@ -42,8 +42,8 @@ import {
   NO_DEFAULT,
   normalizeVersion,
   PIN_FIELD,
-} from "./pin";
-import { compareVersionsDescending, describeInvalidDefault, fixInvalidDefault, formatVersionLine, isTruthyEnv } from "./plan";
+} from "./pin.ts";
+import { compareVersionsDescending, describeInvalidDefault, fixInvalidDefault, formatVersionLine, isTruthyEnv } from "./plan.ts";
 
 /**
  * `chaperone --version`: the version that runs this project's commands (the pinned one, or where

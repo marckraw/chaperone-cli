@@ -12,8 +12,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { isRuleError } from "../rule-error";
-import type { CheckResult, RunnerSummary } from "../types";
+import { isRuleError } from "../rule-error.ts";
+import type { CheckResult, RunnerSummary } from "../types.ts";
 
 export const BASELINE_FILENAME = ".chaperone-baseline.json";
 export const BASELINE_VERSION = 1;

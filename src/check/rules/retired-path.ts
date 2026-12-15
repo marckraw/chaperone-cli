@@ -1,6 +1,6 @@
-import type { CheckResult, RetiredPathRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { getRuleContext } from "./utils/rule-context";
+import type { CheckResult, RetiredPathRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 export async function runRetiredPathRule(
   rule: RetiredPathRule,

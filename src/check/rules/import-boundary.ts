@@ -1,6 +1,6 @@
-import type { CheckResult, ImportBoundaryRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { createUnresolvedAliasTracker, getRuleContext } from "./utils/rule-context";
+import type { CheckResult, ImportBoundaryRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { createUnresolvedAliasTracker, getRuleContext } from "./utils/rule-context.ts";
 
 /**
  * Enforce architectural layer boundaries.

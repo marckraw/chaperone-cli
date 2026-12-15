@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { check } from "../check";
-import { validateConfigShape, validateRule } from "../check/config-schema";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
-import { getBuiltInPreset, listBuiltInPresets } from "./index";
+import { check } from "../check/index.ts";
+import { validateConfigShape, validateRule } from "../check/config-schema.ts";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
+import { getBuiltInPreset, listBuiltInPresets } from "./index.ts";
 
 afterEach(cleanupProjects);
 

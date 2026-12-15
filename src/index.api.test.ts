@@ -6,8 +6,8 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { readJsonFile, type AnalyzeResult, type CustomRule } from "./index";
-import { cleanupProjects, makeProject } from "./testing/fixtures";
+import { readJsonFile, type AnalyzeResult, type CustomRule } from "./index.ts";
+import { cleanupProjects, makeProject } from "./testing/fixtures.ts";
 
 afterEach(cleanupProjects);
 

@@ -1,4 +1,4 @@
-import type { BaselineEntry } from "./baseline/baseline";
+import type { BaselineEntry } from "./baseline/baseline.ts";
 
 /**
  * Unified check result format

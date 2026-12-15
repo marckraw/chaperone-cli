@@ -8,7 +8,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { compileExcludes, compileGlob, normalizeGlob, staticPrefix, walkFiles } from "./glob";
+import { compileExcludes, compileGlob, normalizeGlob, staticPrefix, walkFiles } from "./glob.ts";
 
 export interface FileIndex {
   /** Absolute project root */

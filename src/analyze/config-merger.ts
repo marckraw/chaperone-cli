@@ -1,4 +1,4 @@
-import type { ChaperoneConfig, CustomRule } from "../check/types";
+import type { ChaperoneConfig, CustomRule } from "../check/types.ts";
 
 /**
  * A config file exactly as written (parsed JSON), not the merged result of its presets.

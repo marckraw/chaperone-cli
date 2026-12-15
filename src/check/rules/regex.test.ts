@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
-import { validateRule } from "../config-schema";
-import type { RegexRule } from "../types";
-import { resolveRegexFlags, runRegexRule } from "./regex";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
+import { validateRule } from "../config-schema.ts";
+import type { RegexRule } from "../types.ts";
+import { resolveRegexFlags, runRegexRule } from "./regex.ts";
 
 afterEach(cleanupProjects);
 

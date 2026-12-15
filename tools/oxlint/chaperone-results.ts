@@ -2,7 +2,7 @@
  * Run oxlint and print its findings as a Chaperone `command` rule's results (`"output": "results"`),
  * so each one is reported, and can be baselined, like a native rule's.
  *
- *   bun tools/oxlint/chaperone-results.ts [oxlint arguments]
+ *   node tools/oxlint/chaperone-results.ts [oxlint arguments]
  *
  * When oxlint cannot lint (it crashed, or printed no report), this prints nothing to stdout and
  * exits 2: Chaperone reports a rule-level error then, never a pass.

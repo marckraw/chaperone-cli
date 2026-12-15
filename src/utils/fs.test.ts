@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
 import { join } from "node:path";
-import { existsCaseExact, readJsonFile } from "./fs";
+import { existsCaseExact, readJsonFile } from "./fs.ts";
 
 afterEach(cleanupProjects);
 

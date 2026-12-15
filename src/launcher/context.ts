@@ -5,8 +5,8 @@
 
 import { existsSync, readFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
-import { CONFIG_FILENAME, displayPath, resolveConfigPath, type LauncherArgs } from "./argv";
-import { LaunchError, NetworkError } from "./errors";
+import { CONFIG_FILENAME, displayPath, resolveConfigPath, type LauncherArgs } from "./argv.ts";
+import { LaunchError, NetworkError } from "./errors.ts";
 import {
   cachedBinaryPath,
   DEFAULT_RELEASES_URL,
@@ -14,8 +14,8 @@ import {
   releaseAsset,
   resolveCacheRoot,
   resolveMachineConfigPath,
-} from "./paths";
-import { DEFAULT_ENV, defaultFromConfigText, defaultFromEnv, readPin, type MachineDefault, type PinState } from "./pin";
+} from "./paths.ts";
+import { DEFAULT_ENV, defaultFromConfigText, defaultFromEnv, readPin, type MachineDefault, type PinState } from "./pin.ts";
 
 export interface ProjectPin {
   /** Absolute path of the config file */
@@ -149,7 +149,7 @@ export async function ensureVersion(version: string, why: string, env: NodeJS.Pr
 
   const url = releasesUrl(env);
   try {
-    const { installRelease } = await import("./install");
+    const { installRelease } = await import("./install.ts");
     return await installRelease({ version, asset: platformAsset(), binaryPath, releasesUrl: url, log: logLine });
   } catch (error) {
     if (!(error instanceof LaunchError)) throw error;

@@ -1,8 +1,8 @@
 import { isAbsolute, posix, relative, resolve } from "node:path";
-import { execCommand } from "../../utils/process";
-import type { CheckResult, CommandRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { findingMessage } from "./utils/findings";
+import { execCommand } from "../../utils/process.ts";
+import type { CheckResult, CommandRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { findingMessage } from "./utils/findings.ts";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_EXPECTED_EXIT_CODE = 0;

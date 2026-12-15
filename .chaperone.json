@@ -120,11 +120,22 @@
         "id": "oxlint",
         "type": "command",
         "severity": "error",
-        "command": "bun",
+        "command": "node",
         "args": ["tools/oxlint/chaperone-results.ts"],
         "output": "results",
         "timeoutMs": 120000,
         "message": "oxlint"
+      },
+
+      {
+        "id": "no-bun-apis-in-source",
+        "severity": "error",
+        "type": "regex",
+        "pattern": "\\bBun\\.\\w+\\s*\\(|\\bnew\\s+Bun\\.|\\btypeof\\s+Bun\\.|\\bBun\\.\\w+\\.\\w|from\\s+[\"']bun[\"']",
+        "files": "src/**/*.ts",
+        "exclude": ["**/*.test.ts", "src/testing/fake-releases.ts"],
+        "message": "Chaperone runs on Node (MAR-6001): use node: modules (child_process, fs, http) and src/utils (which, glob), not Bun's APIs. Tests keep bun:test until MAR-6004.",
+        "mustMatch": false
       },
 
       {

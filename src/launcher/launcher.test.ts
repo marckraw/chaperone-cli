@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../testing/fixtures";
+import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
 import {
   ASSET,
   cachedFiles,
@@ -26,8 +26,8 @@ import {
   type Run,
   type RunOptions,
   type Sandbox,
-} from "../testing/fake-releases";
-import { VERSION } from "../version";
+} from "../testing/fake-releases.ts";
+import { VERSION } from "../version.ts";
 
 const CLI = join(import.meta.dir, "..", "cli.ts");
 const posixTest = process.platform === "win32" ? test.skip : test;

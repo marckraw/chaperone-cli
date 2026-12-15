@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanupProjects, makeProject } from "../../testing/fixtures";
-import { validateRule } from "../config-schema";
-import type { UniqueCaptureRule } from "../types";
-import { findDuplicateCaptures, runUniqueCaptureRule } from "./unique-capture";
-import { createRuleContext } from "./utils/rule-context";
+import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
+import { validateRule } from "../config-schema.ts";
+import type { UniqueCaptureRule } from "../types.ts";
+import { findDuplicateCaptures, runUniqueCaptureRule } from "./unique-capture.ts";
+import { createRuleContext } from "./utils/rule-context.ts";
 
 afterEach(cleanupProjects);
 

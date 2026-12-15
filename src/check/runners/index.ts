@@ -1,13 +1,13 @@
-import type { ChaperoneConfig, CheckResult, RunnerSummary, ToolConfig } from "../types";
-import type { Runner, RunnerOptions, RunnerResult } from "./types";
-import { typescriptRunner } from "./typescript";
-import { eslintRunner } from "./eslint";
-import { prettierRunner } from "./prettier";
+import type { ChaperoneConfig, CheckResult, RunnerSummary, ToolConfig } from "../types.ts";
+import type { Runner, RunnerOptions, RunnerResult } from "./types.ts";
+import { typescriptRunner } from "./typescript.ts";
+import { eslintRunner } from "./eslint.ts";
+import { prettierRunner } from "./prettier.ts";
 
-export * from "./types";
-export { typescriptRunner, parseTypeScriptOutput, interpretTypeScriptRun } from "./typescript";
-export { eslintRunner, parseESLintOutput, interpretESLintRun } from "./eslint";
-export { prettierRunner, parsePrettierOutput, interpretPrettierRun } from "./prettier";
+export * from "./types.ts";
+export { typescriptRunner, parseTypeScriptOutput, interpretTypeScriptRun } from "./typescript.ts";
+export { eslintRunner, parseESLintOutput, interpretESLintRun } from "./eslint.ts";
+export { prettierRunner, parsePrettierOutput, interpretPrettierRun } from "./prettier.ts";
 
 /**
  * All available runners

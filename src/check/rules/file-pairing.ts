@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { existsCaseExact } from "../../utils/fs";
-import type { CheckResult, FilePairingRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { replaceWithTransforms } from "./utils/captures";
-import { getRuleContext } from "./utils/rule-context";
+import { existsCaseExact } from "../../utils/fs.ts";
+import type { CheckResult, FilePairingRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { replaceWithTransforms } from "./utils/captures.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 function compileRegex(pattern: string): RegExp | null {
   try {

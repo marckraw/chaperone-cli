@@ -14,9 +14,9 @@
  * Any other match counts the literal right after it (`className="..."`).
  */
 
-import { analyzeBrackets, jsxEnabledFor, tokenize, type Comment, type Token } from "../../../utils/js-lexer";
-import { regexMatches } from "../../../utils/text";
-import { CHAPERONE_IGNORE, createRangeCursor, ignoredRanges } from "./ignore-regions";
+import { analyzeBrackets, jsxEnabledFor, tokenize, type Comment, type Token } from "../../../utils/js-lexer.ts";
+import { regexMatches } from "../../../utils/text.ts";
+import { CHAPERONE_IGNORE, createRangeCursor, ignoredRanges } from "./ignore-regions.ts";
 
 export interface LiteralOccurrence {
   /** The literal's text, without its quotes */

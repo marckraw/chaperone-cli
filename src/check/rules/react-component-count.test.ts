@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { runReactComponentCountRule } from "./react-component-count";
+import { runReactComponentCountRule } from "./react-component-count.ts";
 
 const tempDirs: string[] = [];
 

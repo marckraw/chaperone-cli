@@ -1,12 +1,12 @@
 import { basename, dirname, extname } from "node:path";
-import type { CheckResult, ReservedNamesRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { ruleError } from "../rule-error";
-import { getRuleContext } from "./utils/rule-context";
-import { createStaticProject, nodeLocation, relativeFile, StaticReadError } from "./utils/typescript-static";
-import { readPackageExportNames } from "./utils/package-exports";
-import { findReactComponents } from "./utils/react-components";
-import { findingMessage } from "./utils/findings";
+import type { CheckResult, ReservedNamesRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { ruleError } from "../rule-error.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
+import { createStaticProject, nodeLocation, relativeFile, StaticReadError } from "./utils/typescript-static.ts";
+import { readPackageExportNames } from "./utils/package-exports.ts";
+import { findReactComponents } from "./utils/react-components.ts";
+import { findingMessage } from "./utils/findings.ts";
 
 export async function runReservedNamesRule(rule: ReservedNamesRule, options: RuleRunnerOptions): Promise<RuleResult> {
   const context = getRuleContext(options);

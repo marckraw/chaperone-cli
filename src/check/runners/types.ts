@@ -1,4 +1,4 @@
-import type { CheckResult, ToolConfig } from "../types";
+import type { CheckResult, ToolConfig } from "../types.ts";
 
 /**
  * Result from a tool runner

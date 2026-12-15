@@ -4,7 +4,7 @@
  * and file-pairing (pair.transform).
  */
 
-import type { CaseTransform } from "../../types";
+import type { CaseTransform } from "../../types.ts";
 
 export const CASE_TRANSFORMS = ["pascal", "camel", "kebab", "snake"] as const satisfies readonly CaseTransform[];
 

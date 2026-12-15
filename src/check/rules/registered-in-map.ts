@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { CheckResult, RegisteredInMapRule } from "../types";
-import type { RuleResult, RuleRunnerOptions } from "./types";
-import { ruleError } from "../rule-error";
-import { getRuleContext } from "./utils/rule-context";
-import { createStaticProject, nodeLocation, relativeFile, StaticReadError, staticError } from "./utils/typescript-static";
-import { findingMessage } from "./utils/findings";
+import type { CheckResult, RegisteredInMapRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { ruleError } from "../rule-error.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
+import { createStaticProject, nodeLocation, relativeFile, StaticReadError, staticError } from "./utils/typescript-static.ts";
+import { findingMessage } from "./utils/findings.ts";
 
 /**
  * The exceptions file's names and reasons: a JSON object mapping each schema name that is
