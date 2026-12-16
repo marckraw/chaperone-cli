@@ -32,8 +32,9 @@ export function retiredDefaultNote(version: string): string | null {
   const env = process.env;
   const fromEnv = normalizeVersion(env[DEFAULT_ENV] ?? "");
   const reason = "npm installations choose the Chaperone version.";
+  const silence = "Remove it to drop this note.";
   if (fromEnv && fromEnv !== version) {
-    return `${DEFAULT_ENV} specifies ${fromEnv} and is no longer read: ${reason}`;
+    return `${DEFAULT_ENV} specifies ${fromEnv} and is no longer read: ${reason} ${silence}`;
   }
 
   const home = homedir();
@@ -49,7 +50,7 @@ export function retiredDefaultNote(version: string): string | null {
   const fromFile = typeof config.defaultVersion === "string" ? normalizeVersion(config.defaultVersion) : null;
   if (!fromFile || fromFile === version) return null;
 
-  return `defaultVersion in ${homeRelativePath(path, home, platform)} specifies ${fromFile} and is no longer read: ${reason}`;
+  return `defaultVersion in ${homeRelativePath(path, home, platform)} specifies ${fromFile} and is no longer read: ${reason} ${silence}`;
 }
 
 export function logLine(message: string): void {

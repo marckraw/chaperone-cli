@@ -91,6 +91,16 @@ test("a different legacy pin exits before checks and keeps the JSON error contra
   assert.deepEqual(JSON.parse(json.stdout), { success: false, error: "pinned-version-unavailable", exitCode: 2, message });
 });
 
+test("a pin from before npm says to remove the field, not to install a version npm never had", () => {
+  const cwd = makeProject({ ".chaperone.json": config("0.11.0") });
+  const json = run(cwd, ["check", "--format", "json"]);
+  assert.equal(json.status, 2);
+  const document = JSON.parse(json.stdout);
+  assert.equal(document.error, "pinned-version-unavailable");
+  assert.match(document.message, /pins 0\.11\.0 in \.chaperone\.json, a version from before Chaperone was on npm: remove the field/);
+  assert.doesNotMatch(document.message, /npm i -D chaperone-cli@0\.11\.0/);
+});
+
 test("CHAPERONE_IGNORE_PIN sets a different pin aside with a note", () => {
   const cwd = makeProject({ ".chaperone.json": config(OTHER_VERSION) });
   const result = run(cwd, ["check", "--format", "json"], { env: { CHAPERONE_IGNORE_PIN: "1" } });
@@ -118,7 +128,7 @@ test("CHAPERONE_IGNORE_PIN can bypass an unreadable local install", () => {
 test("the update notice no longer suggests pinning even with a matching legacy pin", () => {
   const cwd = makeProject({ ".chaperone.json": config(VERSION) });
   const home = makeProject({
-    ".chaperone/update-check.json": JSON.stringify({
+    ".chaperone/update-check-npm.json": JSON.stringify({
       lastChecked: Date.now(),
       currentVersion: VERSION,
       latestVersion: OTHER_VERSION,
@@ -299,12 +309,12 @@ test("legacy machine defaults naming another version emit one stderr note", () =
   const machineConfig = JSON.stringify({ defaultVersion: OTHER_VERSION });
   const env = run(cwd, ["--version"], { machineConfig, env: { CHAPERONE_DEFAULT_VERSION: "98.0.0" } });
   assert.equal(env.status, 0);
-  assert.equal(env.stderr, "chaperone: CHAPERONE_DEFAULT_VERSION specifies 98.0.0 and is no longer read: npm installations choose the Chaperone version.\n");
+  assert.equal(env.stderr, "chaperone: CHAPERONE_DEFAULT_VERSION specifies 98.0.0 and is no longer read: npm installations choose the Chaperone version. Remove it to drop this note.\n");
   assert.ok(env.stdout.startsWith(`chaperone v${VERSION} `));
 
   const file = run(cwd, ["--version"], { machineConfig, env: { CHAPERONE_DEFAULT_VERSION: VERSION } });
   assert.equal(file.status, 0);
-  assert.match(file.stderr, /^chaperone: defaultVersion in .* specifies 99\.0\.1 and is no longer read: npm installations choose the Chaperone version\.\n$/);
+  assert.match(file.stderr, /^chaperone: defaultVersion in .* specifies 99\.0\.1 and is no longer read: npm installations choose the Chaperone version\. Remove it to drop this note\.\n$/);
 
   const same = run(cwd, ["--version"], { machineConfig: JSON.stringify({ defaultVersion: `v${VERSION}` }) });
   assert.equal(same.stderr, "");

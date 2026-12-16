@@ -94,8 +94,9 @@ that installation with the original arguments. Use
 
 - A matching pin in `.chaperone.json` allows the command to run and prints a note to remove the field.
 - A different pin exits with code `2` before checks run. Install the requested version with
-  `npm i -D chaperone-cli@<version>`, then remove the field. For `check --format json`, the error
-  is `pinned-version-unavailable`.
+  `npm i -D chaperone-cli@<version>`, then remove the field. A pin older than 0.13 names a binary
+  that npm never had: remove the field (see [Moving to the npm package](MIGRATION.md#moving-to-the-npm-package-chaperone-cli)).
+  For `check --format json`, the error is `pinned-version-unavailable`.
 - An invalid pin is a configuration error. Set `CHAPERONE_IGNORE_PIN=1` to run the invoked
   Chaperone directly, bypassing both the repository's local npm install and any valid legacy pin.
 
@@ -104,7 +105,7 @@ default settings and the `pin`, `default`, and `cache` commands are retired.
 
 ### In CI
 
-Run `npm ci` and then `npx chaperone check` to use the version in the lockfile.
+Run `npm ci` and then `npx --no -- chaperone check` to use the version in the lockfile.
 
 ## Usage
 
