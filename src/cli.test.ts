@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { assertMatchObject } from "./testing/assert.ts";
 import { cleanupProjects, makeProject, writeFiles } from "./testing/fixtures.ts";
-import { VERSION } from "./version.ts";
 
 const CLI = join(import.meta.dirname, "cli.ts");
 
@@ -20,8 +19,7 @@ interface CliRun {
 
 /**
  * Run this checkout's CLI. No CHAPERONE_* variable leaks in, and the machine config file is an
- * empty directory's: a machine default on the machine running the tests would otherwise make
- * these unpinned projects launch that version instead of this checkout.
+ * empty directory's, so a legacy machine default cannot add a note to stderr.
  */
 function runCli(args: string[], cwd: string, env: Record<string, string> = {}): CliRun {
   // Colour settings don't leak in either (and Node warns on stderr when both are set).
@@ -243,8 +241,7 @@ describe("chaperone init", () => {
   test("writes a config that loads without warnings", { timeout: 30_000 }, () => {
     const cwd = makeProject({ "tsconfig.json": "{}", "src/a.ts": "export const a = 1;\n" });
     assert.strictEqual(runCli(["init", "--yes"], cwd).exitCode, 0);
-    // A new project runs the version that created its config
-    assert.strictEqual(JSON.parse(readFileSync(join(cwd, ".chaperone.json"), "utf-8")).chaperoneVersion, VERSION);
+    assert.strictEqual(JSON.parse(readFileSync(join(cwd, ".chaperone.json"), "utf-8")).chaperoneVersion, undefined);
 
     const json = JSON.parse(runCli(["check", "--format", "json"], cwd).stdout);
     assert.deepStrictEqual(json.diagnostics, []);

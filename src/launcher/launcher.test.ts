@@ -1,398 +1,198 @@
-/**
- * The launcher end to end: `node src/cli.ts` (this checkout, as the installed chaperone) in a
- * project that pins another version, against a local release server serving fake binaries.
- * Nothing here downloads from GitHub or touches a real cache: HOME and CHAPERONE_CACHE_DIR are
- * temporary directories.
- */
-
 import assert from "node:assert/strict";
-import { afterEach, describe, test } from "node:test";
-import { assertMatchObject } from "../testing/assert.ts";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
-import {
-  ASSET,
-  cachedFiles,
-  fakeBinary,
-  hasTerminal,
-  installIntoCache,
-  launcherBinary,
-  offlineUrl,
-  report,
-  runChaperone,
-  runOnTerminal,
-  sandbox,
-  startReleaseServer,
-  type ReleaseServer,
-  type Run,
-  type RunOptions,
-  type Sandbox,
-} from "../testing/fake-releases.ts";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { afterEach, test } from "node:test";
+import { cleanupProjects, makeProject, writeFiles } from "../testing/fixtures.ts";
 import { VERSION } from "../version.ts";
 
 const CLI = join(import.meta.dirname, "..", "cli.ts");
-const SKIP_POSIX = process.platform === "win32";
-// Each test starts several processes: give a slow CI runner room.
-const SLOW = 20_000;
+const OTHER_VERSION = "99.0.1";
+const ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("CHAPERONE_")));
 
-const servers: ReleaseServer[] = [];
-afterEach(async () => {
-  await Promise.all(servers.splice(0).map((server) => server.stop()));
-  cleanupProjects();
+afterEach(cleanupProjects);
+
+function run(
+  cwd: string,
+  args: string[],
+  options: { env?: NodeJS.ProcessEnv; entry?: string; machineConfig?: string } = {}
+) {
+  const configHome = makeProject(
+    options.machineConfig === undefined ? {} : { "chaperone/config.json": options.machineConfig }
+  );
+  const result = spawnSync(process.execPath, [options.entry ?? CLI, ...args], {
+    cwd,
+    encoding: "utf8",
+    input: "forwarded stdin",
+    env: {
+      ...ENV,
+      NODE_OPTIONS: [ENV["NODE_OPTIONS"], "--disable-warning=ExperimentalWarning"].filter(Boolean).join(" "),
+      XDG_CONFIG_HOME: configHome,
+      CHAPERONE_NO_UPDATE_CHECK: "1",
+      ...options.env,
+    },
+    timeout: 10_000,
+  });
+  assert.ifError(result.error);
+  return result;
+}
+
+function config(pin?: string): string {
+  return JSON.stringify({ version: "1.0.0", chaperoneVersion: pin, rules: { custom: [] } });
+}
+
+function install(cwd: string, version: string, bin: string): void {
+  writeFiles(cwd, {
+    "node_modules/chaperone-cli/package.json": JSON.stringify({ name: "chaperone-cli", version, bin: { chaperone: "dist/cli.cjs" } }),
+    "node_modules/chaperone-cli/dist/cli.cjs": bin,
+  });
+}
+
+test("a matching legacy pin runs the check and prints one migration note", () => {
+  const cwd = makeProject({ ".chaperone.json": config(`v${VERSION}`) });
+  const check = run(cwd, ["check", "--format", "json"]);
+  assert.equal(check.status, 0);
+  assert.equal(JSON.parse(check.stdout).success, true);
+  assert.equal(check.stderr, 'chaperone: remove "chaperoneVersion" from .chaperone.json: the version now lives in package.json.\n');
+
+  const version = run(cwd, ["--version"]);
+  assert.equal(version.status, 0);
+  assert.equal(version.stdout, `chaperone v${VERSION} (pinned in .chaperone.json: remove the field)\n`);
 });
 
-async function serve(...args: Parameters<typeof startReleaseServer>): Promise<ReleaseServer> {
-  const server = await startReleaseServer(...args);
-  servers.push(server);
-  return server;
-}
+test("a different legacy pin exits before checks and keeps the JSON error contract", () => {
+  const cwd = makeProject({ ".chaperone.json": config(OTHER_VERSION) });
+  const text = run(cwd, ["check"]);
+  assert.equal(text.status, 2);
+  assert.equal(text.stdout, "");
+  const message = `this repository pins ${OTHER_VERSION} in .chaperone.json; with chaperone-cli the version lives in package.json: ` +
+    `install chaperone-cli@${OTHER_VERSION} (npm i -D chaperone-cli@${OTHER_VERSION}) and remove the field`;
+  assert.equal(text.stderr, `chaperone: ${message}\n`);
 
-/** Run this checkout's launcher (`node src/cli.ts`) as the installed chaperone. */
-function chaperone(box: Sandbox, url: string, args: string[], options: RunOptions = {}): Promise<Run> {
-  return runChaperone([process.execPath, CLI], box, url, args, options);
-}
+  const json = run(cwd, ["check", "--format", "json"]);
+  assert.equal(json.status, 2);
+  assert.equal(json.stderr, text.stderr);
+  assert.deepEqual(JSON.parse(json.stdout), { success: false, error: "pinned-version-unavailable", exitCode: 2, message });
+});
 
-describe("launching a pinned version", () => {
-  test("downloads, verifies and caches it, then runs it with the same arguments", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    const server = await serve({ "0.8.0": { binary: fakeBinary("0.8.0") } });
-    const args = ["check", "--format", "json", "two words", "", "ünïcödé", "--weird=a=b", "-c", ".chaperone.json", "$HOME", "*"];
+test("CHAPERONE_IGNORE_PIN sets a different pin aside with a note", () => {
+  const cwd = makeProject({ ".chaperone.json": config(OTHER_VERSION) });
+  const result = run(cwd, ["check", "--format", "json"], { env: { CHAPERONE_IGNORE_PIN: "1" } });
+  assert.equal(result.status, 0);
+  assert.equal(JSON.parse(result.stdout).success, true);
+  assert.equal(result.stderr, `chaperone: CHAPERONE_IGNORE_PIN is set: running ${VERSION}, ignoring ${OTHER_VERSION} (pinned in .chaperone.json).\n`);
+});
 
-    const run = await chaperone(box, server.url, args);
+test("the config loader still diagnoses an invalid pin", () => {
+  const cwd = makeProject({ ".chaperone.json": config("^1.2.3") });
+  const result = run(cwd, ["check", "--format", "json"]);
+  assert.equal(result.status, 2);
+  assert.match(result.stdout, /must be an exact version/);
+  assert.doesNotMatch(result.stdout, /pinned-version-unavailable/);
+});
 
-    assert.ok(run.stderr.includes(`verified ${ASSET} 0.8.0`));
-    assert.strictEqual(run.exitCode, 0);
-    assert.strictEqual(report(run).label, "0.8.0");
-    assert.deepStrictEqual(report(run).argv, args);
-    assert.deepStrictEqual(server.requests, ["/v0.8.0/SHA256SUMS.txt", `/v0.8.0/${ASSET}`]);
-    assert.deepStrictEqual(cachedFiles(box, "0.8.0"), [ASSET]);
-    assert.strictEqual(readFileSync(join(box.cache, "0.8.0", ASSET), "utf-8"), fakeBinary("0.8.0"));
-    assert.notStrictEqual(statSync(join(box.cache, "0.8.0", ASSET)).mode & 0o111, 0);
-  });
+test("a different local install wins, starting the search at the chosen config", () => {
+  const cwd = makeProject({ ".chaperone.json": config(VERSION) });
+  const repo = makeProject({ "config/ci.json": config(OTHER_VERSION) });
+  install(repo, OTHER_VERSION, `
+    const { readFileSync } = require("node:fs");
+    console.log(JSON.stringify({
+      args: process.argv.slice(2),
+      cwd: process.cwd(),
+      env: process.env.LAUNCHER_TEST,
+      stdin: readFileSync(0, "utf8"),
+      marker: process.env.CHAPERONE_LAUNCHED === "${OTHER_VERSION} spawn " + process.ppid,
+    }));
+    console.error("local stderr");
+    process.exitCode = 17;
+  `);
 
-  test("runs the cached copy without the network", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    const server = await serve({ "0.8.0": { binary: fakeBinary("0.8.0") } });
-    assert.strictEqual((await chaperone(box, server.url, ["check"])).exitCode, 0);
-    const requests = server.requests.length;
+  const args = ["check", "-c", join(repo, "config", "ci.json"), "--format", "json", "--since", "two words"];
+  const result = run(cwd, args, { env: { LAUNCHER_TEST: "forwarded env" } });
+  assert.equal(result.status, 17);
+  assert.equal(result.stderr, "local stderr\n");
+  assert.deepEqual(JSON.parse(result.stdout), { args, cwd: realpathSync(cwd), env: "forwarded env", stdin: "forwarded stdin", marker: true });
+});
 
-    const run = await chaperone(box, offlineUrl(), ["check", "--since", "main"]);
-    assert.strictEqual(run.exitCode, 0);
-    assertMatchObject(report(run), { label: "0.8.0", argv: ["check", "--since", "main"] });
-    assert.strictEqual(run.stderr, "");
-    assert.strictEqual(server.requests.length, requests);
-  });
-
-  test("passes the exit code through, 2 included", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    installIntoCache(box.cache, "0.8.0", fakeBinary("0.8.0"));
-    for (const code of [0, 1, 2, 7]) {
-      const run = await chaperone(box, offlineUrl(), ["check"], { env: { FAKE_EXIT: String(code) } });
-      assert.strictEqual(run.exitCode, code);
-    }
-  });
-
-  test("the pinned binary takes over the process: pid, environment and working directory", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    installIntoCache(box.cache, "0.8.0", fakeBinary("0.8.0"));
-    const run = await chaperone(box, offlineUrl(), ["check"], {
-      env: { FAKE_PASSTHROUGH: "kept", CHAPERONE_NO_UPDATE_CHECK: undefined },
-    });
-
-    const fake = report(run);
-    assert.strictEqual(fake.pid, run.pid);
-    assert.strictEqual(fake.cwd, realpathSync(box.project));
-    assert.strictEqual(fake.passthrough, "kept");
-    // The recursion guard's marker, made for this pid
-    assert.strictEqual(fake.launched, `0.8.0 exec ${run.pid}`);
-    // Versions before 0.10 know nothing of pins: their "update available" notice would mislead
-    assert.strictEqual(fake.noUpdateCheck, "1");
-  });
-
-  test("signals reach the pinned binary, and the run ends by the same signal", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    installIntoCache(box.cache, "0.8.0", fakeBinary("0.8.0"));
-
-    const killed = await chaperone(box, offlineUrl(), ["check"], { env: { FAKE_MODE: "kill-self" } });
-    assert.strictEqual(killed.signalCode, "SIGTERM");
-
-    for (const signal of ["SIGTERM", "SIGINT"] as const) {
-      const run = await chaperone(box, offlineUrl(), ["check"], {
-        env: { FAKE_MODE: "sleep" },
-        onFirstLine: (child) => child.kill(signal),
+test("a launcher that has received a handoff marker enforces the pin without handing off again", () => {
+  const cwd = makeProject({
+    ".chaperone.json": config(OTHER_VERSION),
+    "parent.cjs": `
+      const { spawnSync } = require("node:child_process");
+      const child = spawnSync(process.execPath, [${JSON.stringify(CLI)}, ...process.argv.slice(2)], {
+        stdio: "inherit",
+        env: { ...process.env, CHAPERONE_LAUNCHED: "${VERSION} spawn " + process.pid },
       });
-      assert.strictEqual(report(run).label, "0.8.0");
-      assert.strictEqual(run.signalCode, signal);
-    }
+      process.exitCode = child.status;
+    `,
   });
-
-  test("reads the pin through --cwd and --config, as check does", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    writeFileSync(join(box.project, "ci.json"), JSON.stringify({ chaperoneVersion: "0.7.1", version: "1.0.0" }));
-    installIntoCache(box.cache, "0.8.0", fakeBinary("0.8.0"));
-    installIntoCache(box.cache, "0.7.1", fakeBinary("0.7.1"));
-    const elsewhere = makeProject();
-
-    const viaCwd = await chaperone(box, offlineUrl(), ["check", "--cwd", box.project], { cwd: elsewhere });
-    assert.strictEqual(report(viaCwd).label, "0.8.0");
-
-    const viaConfig = await chaperone(box, offlineUrl(), ["check", "--cwd", box.project, "-c", "ci.json"], { cwd: elsewhere });
-    assert.strictEqual(report(viaConfig).label, "0.7.1");
-
-    // Without --cwd, the directory has no config: nothing is pinned and this checkout runs
-    const unpinned = await chaperone(box, offlineUrl(), ["check", "--format", "json"], { cwd: elsewhere });
-    assert.strictEqual(JSON.parse(unpinned.stdout).success, true);
-  });
-
-  test("reads each command's own options: init -f is --force, so --cwd still counts", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    // The root pins 0.8.0 and the package 0.7.1: `init -f --cwd packages/a` must run 0.7.1.
-    const box = sandbox("0.8.0");
-    const pkg = join(box.project, "packages", "a");
-    mkdirSync(pkg, { recursive: true });
-    writeFileSync(join(pkg, ".chaperone.json"), JSON.stringify({ chaperoneVersion: "0.7.1" }));
-    installIntoCache(box.cache, "0.8.0", fakeBinary("0.8.0"));
-    installIntoCache(box.cache, "0.7.1", fakeBinary("0.7.1"));
-
-    const run = await chaperone(box, offlineUrl(), ["init", "-f", "--cwd", "packages/a"]);
-    assertMatchObject(report(run), { label: "0.7.1", argv: ["init", "-f", "--cwd", "packages/a"] });
-  });
-
-  test("two runs at once both succeed and leave one verified binary", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    const server = await serve({ "0.8.0": { binary: fakeBinary("0.8.0") } }, { holdBinariesUntil: 2 });
-
-    const runs = await Promise.all([
-      chaperone(box, server.url, ["check", "first"]),
-      chaperone(box, server.url, ["check", "second"]),
-    ]);
-
-    assert.deepStrictEqual(runs.map((run) => run.exitCode), [0, 0]);
-    assert.deepStrictEqual(runs.map((run) => report(run).argv[1]), ["first", "second"]);
-    // Both downloaded at the same time, and both renamed into place
-    assert.strictEqual(server.requests.filter((path) => path.endsWith(ASSET)).length, 2);
-    assert.deepStrictEqual(cachedFiles(box, "0.8.0"), [ASSET]);
-    assert.strictEqual(readFileSync(join(box.cache, "0.8.0", ASSET), "utf-8"), fakeBinary("0.8.0"));
-  });
+  install(cwd, OTHER_VERSION, "process.exitCode = 17;");
+  const result = run(cwd, ["check", "--format", "json"], { entry: join(cwd, "parent.cjs") });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /this repository pins/);
+  assert.match(result.stdout, /"error": "pinned-version-unavailable"/);
 });
 
-describe("when the pinned version cannot be installed", () => {
-  test("refuses a binary whose checksum does not match", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    const server = await serve({ "0.8.0": { binary: fakeBinary("0.8.0"), sums: `${"f".repeat(64)}  ${ASSET}\n` } });
-
-    const run = await chaperone(box, server.url, ["check"]);
-
-    assert.strictEqual(run.exitCode, 2);
-    assert.ok(run.stderr.includes(`refused ${ASSET} for Chaperone 0.8.0`));
-    assert.ok(run.stderr.includes("does not match SHA256SUMS.txt"));
-    assert.strictEqual(run.stdout, "");
-    // Nothing installed, nothing left behind
-    assert.deepStrictEqual(cachedFiles(box, "0.8.0"), []);
-  });
-
-  test("refuses a release whose SHA256SUMS.txt has no entry for this platform", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    const server = await serve({ "0.8.0": { binary: fakeBinary("0.8.0"), sums: `${"f".repeat(64)}  chaperone-plan9-mips\n` } });
-    const run = await chaperone(box, server.url, ["check"]);
-    assert.strictEqual(run.exitCode, 2);
-    assert.ok(run.stderr.includes(`has no entry for ${ASSET}`));
-    assert.deepStrictEqual(server.requests, ["/v0.8.0/SHA256SUMS.txt"]);
-  });
-
-  test("a pin with no release fails with exit code 2", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox("0.99.0");
-    const server = await serve({});
-    const run = await chaperone(box, server.url, ["check"]);
-    assert.strictEqual(run.exitCode, 2);
-    assert.ok(run.stderr.includes("Chaperone 0.99.0 has no release to download"));
-  });
-
-  test("offline without a cached copy: exit code 2, what to do, and never another version", { timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    const run = await chaperone(box, offlineUrl(), ["check"]);
-
-    assert.strictEqual(run.exitCode, 2);
-    assert.strictEqual(run.stdout, "");
-    assert.ok(run.stderr.includes(".chaperone.json pins Chaperone 0.8.0, which is not in the cache"));
-    assert.ok(run.stderr.includes("Nothing ran: Chaperone never falls back to another version."));
-    assert.ok(run.stderr.includes("Run again once 127.0.0.1"));
-    assert.ok(run.stderr.includes("CHAPERONE_RELEASES_URL"));
-  });
-
-  test("offline with --format json: the reason is the one JSON document on stdout", { timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    const run = await chaperone(box, offlineUrl(), ["check", "--format", "json"]);
-    assert.strictEqual(run.exitCode, 2);
-    const json = JSON.parse(run.stdout);
-    assertMatchObject(json, { success: false, error: "pinned-version-unavailable", exitCode: 2 });
-    assert.ok(json.message.includes("never falls back to another version"));
-  });
-
-  test("a cached binary that cannot be run fails with exit code 2 and says why (Bun would abort)", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    // As on a cache mounted noexec: execve would fail, and Bun aborts on that (exit code 134).
-    const box = sandbox("0.8.0");
-    chmodSync(installIntoCache(box.cache, "0.8.0", fakeBinary("0.8.0")), 0o644);
-    const run = await chaperone(box, offlineUrl(), ["check", "--format", "json"]);
-    assert.strictEqual(run.exitCode, 2);
-    assert.ok(run.stderr.includes("cannot run Chaperone 0.8.0"));
-    assert.ok(run.stderr.includes("noexec"));
-    assert.strictEqual(JSON.parse(run.stdout).error, "pinned-version-unavailable");
-  });
+test("a handed-off CLI's terminating signal passes through", { skip: process.platform === "win32" }, () => {
+  const cwd = makeProject();
+  install(cwd, OTHER_VERSION, 'process.kill(process.pid, "SIGTERM");');
+  const result = run(cwd, ["--version"]);
+  assert.equal(result.status, null);
+  assert.equal(result.signal, "SIGTERM");
 });
 
-describe("the recursion guard", () => {
-  test("a pin equal to this binary's version runs it, without the network", { timeout: SLOW }, async () => {
-    const box = sandbox(VERSION);
-    const run = await chaperone(box, offlineUrl(), ["check", "--format", "json"]);
-    assert.strictEqual(run.exitCode, 0);
-    assert.strictEqual(JSON.parse(run.stdout).success, true);
-    assert.strictEqual(run.stderr, "");
-  });
-
-  test("a cached binary that is not the version it claims fails instead of launching again", { skip: SKIP_POSIX, timeout: 15_000 }, async () => {
-    const box = sandbox("0.8.0");
-    // The "0.8.0" in the cache is really this checkout: without the guard it would exec itself forever.
-    installIntoCache(box.cache, "0.8.0", launcherBinary(CLI));
-    const run = await chaperone(box, offlineUrl(), ["check", "--format", "json"]);
-    assert.strictEqual(run.exitCode, 2);
-    assert.ok(run.stderr.includes(`this binary was launched as Chaperone 0.8.0, but it is ${VERSION}`));
-    assert.strictEqual(JSON.parse(run.stdout).error, "pinned-version-unavailable");
-  });
-
-  test("a marker inherited from another process is ignored", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    installIntoCache(box.cache, "0.8.0", fakeBinary("0.8.0"));
-    const run = await chaperone(box, offlineUrl(), ["check"], { env: { CHAPERONE_LAUNCHED: "0.8.0 exec 1" } });
-    assert.strictEqual(run.exitCode, 0);
-    assert.strictEqual(report(run).launched, `0.8.0 exec ${run.pid}`);
-  });
-
-  test("CHAPERONE_IGNORE_PIN runs this binary, and says so", { timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    const run = await chaperone(box, offlineUrl(), ["check", "--format", "json"], { env: { CHAPERONE_IGNORE_PIN: "1" } });
-    assert.strictEqual(run.exitCode, 0);
-    assert.strictEqual(JSON.parse(run.stdout).success, true);
-    assert.ok(run.stderr.includes(`CHAPERONE_IGNORE_PIN is set: running ${VERSION}, not 0.8.0`));
-  });
+test("a same-version local install runs the original CLI", () => {
+  const cwd = makeProject();
+  install(cwd, VERSION, "process.exitCode = 17;");
+  const result = run(cwd, ["--version"]);
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, `chaperone v${VERSION} (global; local install has the same version)\n`);
 });
 
-describe("chaperone --version", () => {
-  test("names the version that runs here, then the launcher's", { timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    assert.strictEqual((await chaperone(box, offlineUrl(), ["--version"])).stdout, `chaperone v0.8.0 (pinned in .chaperone.json, launched by v${VERSION}; downloaded on first use)\n`);
-    installIntoCache(box.cache, "0.8.0", fakeBinary("0.8.0"));
-    assert.strictEqual((await chaperone(box, offlineUrl(), ["version"])).stdout, `chaperone v0.8.0 (pinned in .chaperone.json, launched by v${VERSION})\n`);
-  });
+test("a linked package root is recognized as the running local install", () => {
+  const cwd = makeProject();
+  mkdirSync(join(cwd, "node_modules"));
+  const packageRoot = resolve(import.meta.dirname, "../..");
+  symlinkSync(packageRoot, join(cwd, "node_modules", "chaperone-cli"), "junction");
 
-  test("reads the config --cwd and --config name", { timeout: SLOW }, async () => {
-    const box = sandbox("0.8.0");
-    writeFileSync(join(box.project, "ci.json"), JSON.stringify({ chaperoneVersion: "0.7.1" }));
-    const elsewhere = makeProject();
-    const viaCwd = await chaperone(box, offlineUrl(), ["--version", "--cwd", box.project], { cwd: elsewhere });
-    assert.ok(viaCwd.stdout.startsWith("chaperone v0.8.0 (pinned in "));
-    const viaConfig = await chaperone(box, offlineUrl(), ["version", "-c", "ci.json"]);
-    assert.ok(viaConfig.stdout.startsWith("chaperone v0.7.1 (pinned in ci.json, "));
-  });
-
-  test("without a pin, and with an invalid one (exit code 2)", { timeout: SLOW }, async () => {
-    assert.strictEqual((await chaperone(sandbox(null), offlineUrl(), ["-v"])).stdout, `chaperone v${VERSION} (not pinned: "chaperone pin" pins it in .chaperone.json)\n`);
-    const invalid = await chaperone(sandbox("latest"), offlineUrl(), ["--version"]);
-    assert.strictEqual(invalid.exitCode, 2);
-    assert.ok(invalid.stdout.includes('"chaperoneVersion" must be an exact version'));
-  });
+  const result = run(cwd, ["--version"]);
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, `chaperone v${VERSION} (local install)\n`);
 });
 
-describe("chaperone pin", () => {
-  test("pins this binary's version, keeping the file's formatting", { timeout: SLOW }, async () => {
-    const box = sandbox(null);
-    const configPath = join(box.project, ".chaperone.json");
-    writeFileSync(configPath, '{\n    "version": "1.0.0",\n    "rules": { "custom": [] }\n}\n');
-
-    const run = await chaperone(box, offlineUrl(), ["pin"]);
-    assert.strictEqual(run.exitCode, 0);
-    assert.strictEqual(run.stdout, `Pinned Chaperone ${VERSION} in .chaperone.json.\n`);
-    assert.strictEqual(readFileSync(configPath, "utf-8"), `{\n    "chaperoneVersion": "${VERSION}",\n    "version": "1.0.0",\n    "rules": { "custom": [] }\n}\n`);
-
-    const again = await chaperone(box, offlineUrl(), ["pin"]);
-    assert.strictEqual(again.stdout, `.chaperone.json already pins Chaperone ${VERSION}.\n`);
-  });
-
-  test("installs another version before pinning it (v-prefix accepted)", { skip: SKIP_POSIX, timeout: SLOW }, async () => {
-    const box = sandbox(VERSION);
-    const server = await serve({ "0.8.0": { binary: fakeBinary("0.8.0") } });
-    const run = await chaperone(box, server.url, ["pin", "v0.8.0"]);
-    assert.strictEqual(run.exitCode, 0);
-    assert.strictEqual(run.stdout, `Pinned Chaperone 0.8.0 in .chaperone.json (was ${VERSION}).\n`);
-    assert.strictEqual(JSON.parse(readFileSync(join(box.project, ".chaperone.json"), "utf-8")).chaperoneVersion, "0.8.0");
-    assert.deepStrictEqual(cachedFiles(box, "0.8.0"), [ASSET]);
-  });
-
-  test("never writes a pin it could not install", { timeout: SLOW }, async () => {
-    const box = sandbox(null);
-    const configPath = join(box.project, ".chaperone.json");
-    const before = readFileSync(configPath, "utf-8");
-    const run = await chaperone(box, offlineUrl(), ["pin", "0.8.0"]);
-    assert.strictEqual(run.exitCode, 2);
-    assert.ok(run.stderr.includes(".chaperone.json was not changed."));
-    assert.strictEqual(readFileSync(configPath, "utf-8"), before);
-  });
-
-  test("rejects versions that are not exact, and a missing config", { timeout: SLOW }, async () => {
-    const latest = await chaperone(sandbox(null), offlineUrl(), ["pin", "latest"]);
-    assert.strictEqual(latest.exitCode, 2);
-    assert.ok(latest.stderr.includes('"chaperoneVersion" must be an exact version'));
-
-    const range = await chaperone(sandbox(null), offlineUrl(), ["pin", "^0.8"]);
-    assert.ok(range.stderr.includes('(did you mean "0.8.0"?)'));
-
-    const empty = { project: makeProject(), cache: makeProject(), home: makeProject() };
-    const missing = await chaperone(empty, offlineUrl(), ["pin"]);
-    assert.strictEqual(missing.exitCode, 2);
-    assert.ok(missing.stderr.includes('Run "chaperone init" first'));
-  });
+test("version describes a global install with no repo install", () => {
+  const result = run(makeProject(), ["--version"]);
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, `chaperone v${VERSION} (global; this repository has no chaperone-cli in node_modules)\n`);
 });
 
-describe("chaperone cache", () => {
-  test("lists and clears cached versions, removing only its own files", { timeout: SLOW }, async () => {
-    const box = sandbox(null);
-    installIntoCache(box.cache, "0.8.0", fakeBinary("0.8.0"));
-    installIntoCache(box.cache, "0.10.0", fakeBinary("0.10.0"));
-    writeFileSync(join(box.cache, "0.10.0", "notes.txt"), "not ours");
-    writeFileSync(join(box.cache, "README"), "not ours either");
-
-    const list = await chaperone(box, offlineUrl(), ["cache"]);
-    assert.strictEqual(list.exitCode, 0);
-    assert.ok(list.stdout.includes(`Chaperone cache: ${box.cache}`));
-    assert.ok(list.stdout.indexOf("0.10.0") < list.stdout.indexOf("0.8.0"));
-    assert.ok(list.stdout.includes("2 versions"));
-
-    const one = await chaperone(box, offlineUrl(), ["cache", "clear", "v0.8.0"]);
-    assert.ok(one.stdout.includes("Removed Chaperone 0.8.0"));
-    assert.strictEqual(existsSync(join(box.cache, "0.8.0")), false);
-    assert.deepStrictEqual(cachedFiles(box, "0.10.0"), [ASSET, "notes.txt"]);
-
-    const all = await chaperone(box, offlineUrl(), ["cache", "clear"]);
-    assert.strictEqual(all.exitCode, 0);
-    assert.deepStrictEqual(cachedFiles(box, "0.10.0"), ["notes.txt"]);
-    assert.strictEqual(existsSync(join(box.cache, "README")), true);
-  });
+test("retired commands explain their replacements and exit 2", () => {
+  const cwd = makeProject({ ".chaperone.json": config(OTHER_VERSION) });
+  for (const [command, advice] of [
+    ["pin", "npm i -D chaperone-cli@<version>"],
+    ["default", "npm i -g chaperone-cli@<version>"],
+    ["cache", "You can delete the old binaries' cache in ~/.cache/chaperone"],
+  ] as const) {
+    const result = run(cwd, [command]);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes(`"chaperone ${command}" has been retired`));
+    assert.ok(result.stderr.includes(advice));
+  }
 });
 
-describe("the hint to pin", () => {
-  test("never appears in machine output or when stderr is not a terminal", { timeout: SLOW }, async () => {
-    const box = sandbox(null);
-    for (const args of [["check"], ["check", "--format", "json"], ["check", "--format", "ai"], ["check", "--quiet"]]) {
-      const run = await chaperone(box, offlineUrl(), args);
-      assert.strictEqual(run.exitCode, 0);
-      assert.ok(!run.stderr.includes("chaperone pin"));
-    }
-  });
+test("legacy machine defaults naming another version emit one stderr note", () => {
+  const cwd = makeProject();
+  const machineConfig = JSON.stringify({ defaultVersion: OTHER_VERSION });
+  const env = run(cwd, ["--version"], { machineConfig, env: { CHAPERONE_DEFAULT_VERSION: "98.0.0" } });
+  assert.equal(env.status, 0);
+  assert.equal(env.stderr, "chaperone: CHAPERONE_DEFAULT_VERSION specifies 98.0.0 and is no longer read: npm installations choose the Chaperone version.\n");
+  assert.ok(env.stdout.startsWith(`chaperone v${VERSION} `));
 
-  const SKIP_TTY = !(hasTerminal);
-  test("appears once after a text report on a terminal", { skip: SKIP_TTY, timeout: SLOW }, async () => {
-    const output = runOnTerminal([process.execPath, CLI], sandbox(null), ["check"]);
-    assert.ok(output.includes("PASSED"));
-    assert.strictEqual(output.match(/Tip: pin Chaperone for this repository with "chaperone pin"/g)?.length, 1);
-  });
+  const file = run(cwd, ["--version"], { machineConfig, env: { CHAPERONE_DEFAULT_VERSION: VERSION } });
+  assert.equal(file.status, 0);
+  assert.match(file.stderr, /^chaperone: defaultVersion in .* specifies 99\.0\.1 and is no longer read: npm installations choose the Chaperone version\.\n$/);
+
+  const same = run(cwd, ["--version"], { machineConfig: JSON.stringify({ defaultVersion: `v${VERSION}` }) });
+  assert.equal(same.stderr, "");
 });
