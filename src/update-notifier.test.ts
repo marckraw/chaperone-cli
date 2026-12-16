@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, test } from "node:test";
 import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { cleanupProjects, makeProject } from "./testing/fixtures.ts";
 import {
   compareSemver,
@@ -208,24 +209,40 @@ describe("installKind", () => {
 });
 
 describe("readCache", () => {
-  /** readCache in a process whose home holds `content` as the cache file. */
-  /** What readCache returned, as JSON. */
-  const readCacheWith = (content: string): string => {
-    const home = makeProject({ ".chaperone/update-check.json": content });
-    const program = `const { readCache } = await import(${JSON.stringify(join(import.meta.dirname, "update-notifier.ts"))});
-console.log(JSON.stringify(readCache()));`;
+  /** Run `code` (with readCache and writeCache in scope) in a process whose home is `home`; its stdout. */
+  const runInHome = (home: string, code: string): string => {
+    const program = `const { readCache, writeCache } = await import(${JSON.stringify(join(import.meta.dirname, "update-notifier.ts"))});
+${code}`;
     const run = spawnSync(process.execPath, ["--input-type=module", "--eval", program], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       encoding: "utf8",
     });
     return run.stdout;
   };
+  /** What readCache returned, as JSON, in a home that holds `content` as the cache file. */
+  const readCacheWith = (content: string): string =>
+    runInHome(makeProject({ ".chaperone/update-check-npm.json": content }), "console.log(JSON.stringify(readCache()));");
 
   afterEach(cleanupProjects);
 
   test("returns the cache as written, other fields included", () => {
     const cache = { lastChecked: 1, latestVersion: "2.0.0", currentVersion: "1.0.0", note: "kept" };
     assert.deepStrictEqual(JSON.parse(readCacheWith(JSON.stringify(cache))), cache);
+  });
+
+  test("never reads the binaries' cache (update-check.json, from GitHub releases)", () => {
+    const binaries = JSON.stringify({ lastChecked: Date.now(), latestVersion: "9.9.9", currentVersion: "0.12.1" });
+    const home = makeProject({ ".chaperone/update-check.json": binaries });
+    assert.strictEqual(JSON.parse(runInHome(home, "console.log(JSON.stringify(readCache()));")), null);
+  });
+
+  test("writeCache writes update-check-npm.json and leaves the binaries' update-check.json alone", () => {
+    const binaries = JSON.stringify({ lastChecked: 1, latestVersion: "0.12.1", currentVersion: "0.12.1" });
+    const home = makeProject({ ".chaperone/update-check.json": binaries });
+    const cache = { lastChecked: 2, latestVersion: "0.13.0", currentVersion: "0.12.1" };
+    runInHome(home, `writeCache(${JSON.stringify(cache)});`);
+    assert.deepStrictEqual(JSON.parse(readFileSync(join(home, ".chaperone", "update-check-npm.json"), "utf8")), cache);
+    assert.strictEqual(readFileSync(join(home, ".chaperone", "update-check.json"), "utf8"), binaries);
   });
 
   test("returns null for a cache of the wrong shape", () => {

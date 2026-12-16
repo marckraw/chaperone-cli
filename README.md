@@ -27,10 +27,12 @@ Chaperone is the npm package `chaperone-cli`; the command it installs is `chaper
 
 ```bash
 npm i -D chaperone-cli        # or: pnpm add -D chaperone-cli · yarn add -D chaperone-cli
-npx chaperone check
+npx --no -- chaperone check
 ```
 
-As a devDependency, the version belongs to the project: the lockfile pins it, every clone and CI job runs the same one, and an upgrade is a one-line change (`npm i -D chaperone-cli@latest`). The commands in this README are written as `chaperone`; in a project, run them with `npx chaperone` (or from a `package.json` script).
+As a devDependency, the version belongs to the project: the lockfile pins it, every clone and CI job runs the same one, and an upgrade is a one-line change (`npm i -D chaperone-cli@latest`). The commands in this README are written as `chaperone`; in a project, run them with `npx --no -- chaperone …` (or from a `package.json` script). `--no` runs the project's own install and never downloads: without it, a missing install makes npx look for `chaperone`, an unrelated npm package. `--` passes everything after it to Chaperone (npx would take `--version` or `--help` as its own). For a one-off run outside a project, name the package: `npx chaperone-cli check`.
+
+The package also has a programmatic API (`import { check } from "chaperone-cli"`). Its type definitions use Node's own modules (`node:…`), so a TypeScript project that imports it needs `@types/node`.
 
 To have `chaperone` on the `PATH` everywhere on the machine instead:
 
@@ -41,7 +43,7 @@ npm i -g chaperone-cli
 ### Verify Installation
 
 ```bash
-npx chaperone --version
+npx --no -- chaperone --version
 ```
 
 ### From Source
@@ -67,10 +69,10 @@ Up to 0.12, Chaperone shipped as self-contained executables on [GitHub Releases]
 npm i -D chaperone-cli
 
 # Initialize Chaperone in your project
-npx chaperone init
+npx --no -- chaperone init
 
 # Check your codebase against the rules
-npx chaperone check
+npx --no -- chaperone check
 ```
 
 The `init` command scans your project, detects existing tools (TypeScript, ESLint, Prettier, package manager), and creates a `.chaperone.json` config file, pinned to the version that wrote it.
@@ -1019,7 +1021,7 @@ With a [baseline](#baselines), every format separates the new violations (the re
     cache: npm
 - run: npm ci
 - name: Run Chaperone
-  run: npx chaperone check --format ai
+  run: npx --no -- chaperone check --format ai
 ```
 
 Exit code 1 fails the job on errors; exit code 2 fails it on a broken configuration.
@@ -1047,6 +1049,35 @@ On pushes to `master` with changesets waiting, `Release` (`.github/workflows/rel
 ### 3) Publishing
 
 When the merged "Version Packages" pull request leaves no changesets and npm does not have the version in `package.json` yet, `Release` runs the checks again, packs the package, and publishes it to npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers) (no token; npm trusts `release.yml` and the GitHub environment `npm`, which only `master` can use), and pushes the `v<version>` tag. It creates no GitHub release: the latest GitHub release stays the last one with binaries (0.12), which `scripts/install.sh` installs.
+
+### 4) The first release (once, by a maintainer)
+
+npm can only trust a workflow for a package that exists, so the first version of `chaperone-cli` is published by hand. The GitHub environment `npm` (restricted to `master`) already exists.
+
+1. Merge the "Version Packages" pull request.
+2. From a clean checkout of `master`, signed in to npm (`npm login`):
+
+   ```bash
+   npm ci
+   npm publish --access public          # prepack builds dist/ first
+   ```
+
+3. Push the tag Changesets would have made. This repository is a single package, so Changesets 3 tags `v<version>` (as an annotated tag whose message is its name), not `chaperone-cli@<version>`:
+
+   ```bash
+   VERSION=$(node -p "require('./package.json').version")
+   git tag "v$VERSION" -m "v$VERSION"
+   git push origin "v$VERSION"
+   ```
+
+4. Trust the release workflow (npm 11; the account needs two-factor authentication, and npm requires a permission flag, here `--allow-publish`):
+
+   ```bash
+   npm trust github chaperone-cli --repo marckraw/chaperone-cli --file release.yml --env npm --allow-publish
+   npm trust list chaperone-cli         # shows the configuration
+   ```
+
+From then on, merging a "Version Packages" pull request publishes the new version from `release.yml`, with provenance. That first version has none, being published from a machine.
 
 ## Development
 

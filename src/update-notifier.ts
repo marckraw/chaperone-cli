@@ -5,7 +5,9 @@ import { fileURLToPath } from "url";
 import { VERSION } from "./version.ts";
 
 const CACHE_DIR = join(homedir(), ".chaperone");
-const CACHE_FILE = join(CACHE_DIR, "update-check.json");
+// Not update-check.json: the binaries (0.12 and older) keep theirs there, the latest GitHub
+// release. A version from npm in that file would have them announce a version with no binary.
+const CACHE_FILE = join(CACHE_DIR, "update-check-npm.json");
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const FETCH_TIMEOUT_MS = 3000;
 const PACKAGE_NAME = "chaperone-cli";
