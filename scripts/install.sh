@@ -121,7 +121,7 @@ if [ "${VERSION}" = "pinned" ]; then
   PINNED="$(printf '%s\n' "${FLAT}" | sed -n 's/.*"chaperoneVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
   if [ -z "${PINNED}" ]; then
     echo "Cannot install the pinned version: ${CONFIG} has no \"chaperoneVersion\"." >&2
-    echo "Pin one with \"chaperone pin\", or install a version with --version <version>." >&2
+    echo "Install the newest versions from npm with npm i -D chaperone-cli, or use --version <version> for an older binary." >&2
     exit 1
   fi
   # The launcher's rule: MAJOR.MINOR.PATCH, an optional pre-release, an optional leading v.

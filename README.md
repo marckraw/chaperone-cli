@@ -75,123 +75,37 @@ npx --no -- chaperone init
 npx --no -- chaperone check
 ```
 
-The `init` command scans your project, detects existing tools (TypeScript, ESLint, Prettier, package manager), and creates a `.chaperone.json` config file, pinned to the version that wrote it.
+The `init` command scans your project, detects existing tools (TypeScript, ESLint, Prettier, package manager), and creates a `.chaperone.json` config file.
 
-## Pinning a version
+## Versions
 
-Each repository pins the Chaperone it runs, the way `.nvmrc` works with fnm. One field in `.chaperone.json` does it:
-
-```json
-{
-  "chaperoneVersion": "0.10.0",
-  "version": "1.0.0",
-  "rules": { "custom": [] }
-}
-```
-
-`chaperone pin` writes the field for the version you have installed, `chaperone pin 0.9.0` for another one. Commit it like any other config change: upgrading Chaperone in a repository is then a one-line diff that CI checks, and upgrading the `chaperone` on your machine changes nothing in repositories that pin.
-
-### How it works
-
-The `chaperone` you install is also a launcher. Before anything else, it reads `chaperoneVersion` from the config the command would load: `.chaperone.json` in the working directory, or the files `--cwd` and `--config` name, as `check` reads them. Then:
-
-- **The pin names this binary's version:** it runs, as before. Nothing is downloaded.
-- **The pin names another version:** it runs that version instead, with the same arguments, stdio, environment and working directory. Its exit code is the run's exit code (`2` included), and a signal that ends it ends the run. On macOS and Linux the pinned binary replaces the launcher's process (exec), so nothing stays in between; on Windows it runs as a child, gets Ctrl-C from the console itself, and the launcher passes its exit code on. The first time, the launcher downloads the release binary for your platform from GitHub, checks it against the release's `SHA256SUMS.txt`, and keeps it in the cache; from then on it works offline. Handing over to a cached version costs about one extra binary start: tens of milliseconds.
-- **No pin:** it runs the [machine default](#machine-default) if the machine has one, exactly as if it were pinned; otherwise it runs, as before. A text report on a terminal ends with a one-line tip to pin; the tip never appears with `--format json` or `ai`, with `--quiet`, or when stderr is not a terminal (CI, agents).
-- **Pins older than the launcher work:** a pin like `0.9.0` runs 0.9.0, which knows nothing of pins. It reports `unknown field "chaperoneVersion" is ignored` as a configuration warning, which never changes the exit code.
-
-**It never runs a different version.** When the pinned version (or the machine default) is not cached and cannot be installed (no network, a checksum that does not match, a version with no release, a platform with no binary), or the cached binary cannot be run (a cache on a filesystem mounted `noexec`), nothing runs: the launcher explains what happened and what to do on stderr, and exits with code `2`. With `check --format json`, stdout carries the reason as one JSON document (`"error": "pinned-version-unavailable"`).
-
-### The `chaperoneVersion` field
-
-- An exact version: `MAJOR.MINOR.PATCH`, with an optional pre-release (`0.11.0-rc.1`). `v0.10.0` is accepted and means `0.10.0` (the release tagged `v0.10.0`); `chaperone pin` writes the version without the `v`.
-- Anything else stops the run with exit code `2`, with a suggestion where one fits: `"chaperoneVersion" must be an exact version, such as "0.10.0", not a range (got "^0.9") (did you mean "0.9.0"?)`. Ranges and `latest` are refused because the version would change under you.
-- A misspelled field (`chaperone_version`, `chaperoneVerison`) is an error rather than an unknown-field warning: it would pin nothing.
-- Only the project's own config counts. A preset (`extends`) cannot pin, and saying so is an error.
-
-### Machine default
-
-Where nothing pins a version, the machine can name the one it runs: the machine default. With it, the `chaperone` on a machine with many unpinned repositories can become the launcher without moving all of them to a new version at once: they keep the version they ran, and each one moves when it pins. See [Upgrading a machine with many unpinned repositories](./MIGRATION.md#upgrading-a-machine-with-many-unpinned-repositories).
+Install the version your project uses as a dev dependency and commit `package.json` and the lockfile:
 
 ```bash
-chaperone default 0.7.1      # Download and verify 0.7.1, then make it the default
-chaperone default            # Show the default, and where it comes from
-chaperone default --clear    # Remove it: unpinned repositories run the installed chaperone again
+npm i -D chaperone-cli@<version>
 ```
 
-The version that runs is the first of:
+A global `chaperone` looks for a local `node_modules/chaperone-cli`, starting in the working
+directory (`--cwd` if provided) and walking up. If it finds a different version, it runs
+that installation with the original arguments. Use
+`chaperone --version` to see which version runs.
 
-1. The repository's `chaperoneVersion`. A pin always wins, and an invalid pin stays an error (exit code `2`): the default never stands in for it.
-2. `CHAPERONE_DEFAULT_VERSION`, when it is set and not empty: for one shell, or one command.
-3. `"defaultVersion"` in the machine's config file, which `chaperone default` writes (other fields in the file are kept):
+### Existing `chaperoneVersion` pins
 
-   | File | When |
-   |------|------|
-   | `$XDG_CONFIG_HOME/chaperone/config.json` | when `XDG_CONFIG_HOME` is set (an absolute path) |
-   | `%APPDATA%\chaperone\config.json` | Windows |
-   | `~/.config/chaperone/config.json` | macOS and Linux |
+- A matching pin in `.chaperone.json` allows the command to run and prints a note to remove the field.
+- A different pin exits with code `2` before checks run. Install the requested version with
+  `npm i -D chaperone-cli@<version>`, then remove the field. A pin older than 0.13 names a binary
+  that npm never had: remove the field (see [Moving to the npm package](MIGRATION.md#moving-to-the-npm-package-chaperone-cli)).
+  For `check --format json`, the error is `pinned-version-unavailable`.
+- An invalid pin is a configuration error. Set `CHAPERONE_IGNORE_PIN=1` to run the invoked
+  Chaperone directly, bypassing both the repository's local npm install and any valid legacy pin.
 
-   ```json
-   {
-     "defaultVersion": "0.7.1"
-   }
-   ```
-
-4. The installed `chaperone` itself.
-
-The launcher treats the default exactly like a pin: the same cache, the same check against the release's `SHA256SUMS.txt`, the same hand-over, and never another version in its place. `chaperone --version` names where it came from: `chaperone v0.7.1 (machine default in ~/.config/chaperone/config.json, launched by v0.10.1)`, or `(machine default from CHAPERONE_DEFAULT_VERSION, ...)`.
-
-- The default applies wherever nothing is pinned, including a directory with no `.chaperone.json`: `chaperone init` runs the default version too. To start a repository on another version: `CHAPERONE_DEFAULT_VERSION=0.10.1 chaperone init`.
-- The value is checked like a pin: an exact version, `v0.7.1` read as `0.7.1`. An invalid value, a file that is not a JSON object, or a misspelled field (`default_version`, or `chaperoneVersion`, which belongs in a repository's config) stops every run that would use the default with exit code `2`, saying where it came from (with `check --format json`, `"error": "invalid-machine-default"`). Repositories that pin are not affected.
-- `chaperone default <version>` downloads and verifies the version before it writes anything, so a default that cannot be installed is never written, and once it has run the default works offline.
-- `CHAPERONE_IGNORE_PIN=1` ignores the default too. A CI runner has no default unless you give it one: there, the repository's pin decides.
-
-### Commands
-
-| Command | What it does |
-|---------|--------------|
-| `chaperone --version` | The version that runs here first, then the launcher's: `chaperone v0.9.0 (pinned in .chaperone.json, launched by v0.10.0)`, or for the machine default `chaperone v0.7.1 (machine default in ~/.config/chaperone/config.json, launched by v0.10.1)`. Without either, `chaperone v0.10.0 (not pinned: ...)`; without a config, `chaperone v0.10.0`. |
-| `chaperone pin [version]` | Writes `chaperoneVersion` (this binary's version by default), keeping the file's formatting. Another version is downloaded and verified first, so a pin that cannot be installed is never written. |
-| `chaperone default [version]` | Shows the [machine default](#machine-default), or sets it (downloaded and verified first). `chaperone default --clear` removes it. |
-| `chaperone cache` | Lists the cached versions. `chaperone cache clear [version]` removes them (only files Chaperone wrote). |
-
-`version`, `pin`, `default` and `cache` are the launcher's own commands and work whatever the pin (or the machine default) says. Every other command, `help` included, runs in the version the pin or the default names.
-
-### Cache and environment
-
-Pinned versions are kept in `<cache>/<version>/chaperone-<os>-<arch>`, where `<cache>` is the first of:
-
-| Location | When |
-|----------|------|
-| `$CHAPERONE_CACHE_DIR` | when set |
-| `$XDG_CACHE_HOME/chaperone` | when `XDG_CACHE_HOME` is set (an absolute path) |
-| `%LOCALAPPDATA%\chaperone\cache` | Windows |
-| `~/.cache/chaperone` | macOS and Linux (not `~/Library/Caches` on macOS, which the system may purge when the disk runs low: a purged pin would fail offline) |
-
-A download goes to a temporary file next to its final path and is renamed into place only once its checksum matches, so two runs at once (parallel CI jobs, a pre-push hook while you run a check) cannot leave a half-written binary.
-
-| Variable | Effect |
-|----------|--------|
-| `CHAPERONE_CACHE_DIR` | Where pinned versions are kept. |
-| `CHAPERONE_RELEASES_URL` | Download from a mirror laid out as `<url>/v<version>/<file>` (default `https://github.com/marckraw/chaperone-cli/releases/download`). |
-| `CHAPERONE_DEFAULT_VERSION` | The [machine default](#machine-default), over the config file's `defaultVersion`. A repository's pin still wins. |
-| `CHAPERONE_IGNORE_PIN=1` | Run the installed version even though the repository pins another one, or the machine default names one, with a note on stderr: to try an upgrade before pinning it, or to run a development build. |
-| `CHAPERONE_LAUNCHED` | Internal: tells a launched version not to launch again (it removes it from its environment, so the commands it runs do not inherit it). |
-
-A version the launcher runs for a pin or the machine default does not print "update available": the pin or the default chose it (0.7 and older print it anyway: they predate the switch that turns it off). In a repository pinned to the version you have installed, the notice says how to move the pin (`chaperone pin <latest>`); where the machine default is the version you have installed, how to move the default (`chaperone default <latest>`).
+Use `npm i -g chaperone-cli@<version>` to choose the version used globally. The old machine
+default settings and the `pin`, `default`, and `cache` commands are retired.
 
 ### In CI
 
-Install exactly the pinned version, in one line, and run it:
-
-```yaml
-- name: Install Chaperone (the version .chaperone.json pins)
-  run: curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=pinned sh
-- name: Run Chaperone
-  run: chaperone check --format ai
-```
-
-`CHAPERONE_VERSION=pinned` (or `install.sh --version pinned`, plus `--config <path>` for another config file) reads `chaperoneVersion` from `.chaperone.json`. The install script reads the pin only when asked, because it installs the machine's global `chaperone`. For the same reason it installs a pin older than 0.10, which has no launcher, only when `CI` is set: as a workstation's `chaperone` it would run that version in every repository, whatever each one pins. On a workstation, install the launcher instead (`sh install.sh`), which runs each repository's pin; `--version 0.9.0` still installs 0.9.0 explicitly. On a self-hosted runner that several repositories share, prefer the launcher too, or `--install-dir` a directory of the job's own. An installed launcher of any version works in CI as well: it downloads the pinned version on the first run.
+Run `npm ci` and then `npx --no -- chaperone check` to use the version in the lockfile.
 
 ## Usage
 
@@ -208,14 +122,8 @@ chaperone baseline             # Record legacy violations, so check fails only o
 
 chaperone analyze              # Extract rules from CLAUDE.md, AGENTS.md, ...
 
-chaperone pin                  # Pin this version in .chaperone.json
-chaperone pin 0.9.0            # Pin another version (downloaded and verified first)
-chaperone default 0.9.0        # Run 0.9.0 wherever nothing is pinned (the machine default)
-chaperone cache                # List the versions downloaded for pins
-chaperone cache clear          # Remove them
-
 chaperone help
-chaperone version              # The version that runs here, and the launcher's
+chaperone version              # The version that runs here
 ```
 
 ### `check` options
@@ -242,7 +150,7 @@ Unknown options, missing option values and unknown `--format` values are usage e
 |------|---------|
 | `0` | The check passed (warnings do not fail it) |
 | `1` | The check ran and found at least one error |
-| `2` | Chaperone could not do its job: invalid configuration, an invalid `.chaperone-baseline.json`, usage error (unknown option, bad value, unknown command, bad `--since` ref), a pinned version (or machine default) that cannot be installed, an invalid machine default, or internal error. Nothing is reported as passed. |
+| `2` | Chaperone could not do its job: invalid configuration, an invalid `.chaperone-baseline.json`, usage error (unknown option, bad value, unknown command, bad `--since` ref), a legacy version pin that differs from the running version, or internal error. Nothing is reported as passed. |
 
 ### Output and environment
 
@@ -281,7 +189,6 @@ chaperone baseline --allow-growth  # Adds new violations too, on purpose, and li
 
 ```json
 {
-  "chaperoneVersion": "0.10.0",
   "version": "1.0.0",
   "extends": ["chaperone/pure-functions", "./tools/chaperone/team-preset.json"],
   "include": ["src/**/*"],
@@ -297,7 +204,7 @@ chaperone baseline --allow-growth  # Adds new violations too, on purpose, and li
 
 | Field | Description |
 |-------|-------------|
-| `chaperoneVersion` | The Chaperone version this repository runs (see [Pinning a version](#pinning-a-version)). Only in the project's own config, not in presets. |
+| `chaperoneVersion` | Legacy `.chaperone.json` version pin. See [Versions](#versions). |
 | `version` | Config format version (`"1.0.0"`). |
 | `extends` | Presets to build on, in order: `"chaperone/<name>"` for built-in presets, `"./path.json"` / `"../path.json"` for local files (a local preset's own `extends` resolve relative to that preset's file). |
 | `include` | Globs used for the "Files checked" count. Rules use their own `files` globs. |
@@ -1024,7 +931,7 @@ With a [baseline](#baselines), every format separates the new violations (the re
   run: npx --no -- chaperone check --format ai
 ```
 
-Exit code 1 fails the job on errors; exit code 2 fails it on a broken configuration.
+Exit code 1 fails the job on errors; exit code 2 fails it on a broken configuration, or when a legacy version pin differs from the running version.
 
 ## Release Process
 
@@ -1093,7 +1000,7 @@ npm run build        # Compile src/ to dist/ (tsconfig.build.json)
 npm run smoke:pack   # Pack, install the tarball into a fresh folder, run its chaperone
 ```
 
-Running this checkout in a repository that pins a version runs the pinned version, as the installed binary would. To run the checkout itself there, set `CHAPERONE_IGNORE_PIN=1`. This repository does not pin a version: its own check runs the code under test.
+When running this checkout in another repository, set `CHAPERONE_IGNORE_PIN=1` to use the checkout directly.
 
 ## License
 

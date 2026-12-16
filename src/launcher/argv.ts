@@ -81,10 +81,7 @@ export function displayPath(path: string, processCwd: string): string {
 
 export type LauncherCommand = "version" | "pin" | "cache" | "default";
 
-/**
- * Commands the launcher answers itself, whatever the pin (or the machine default) says.
- * Everything else runs in the pinned version.
- */
+/** Recognize version and retired commands before loading the main CLI. */
 export function launcherCommand(command: string | undefined): LauncherCommand | null {
   if (command === "version" || command === "--version" || command === "-v") return "version";
   if (command === "pin") return "pin";

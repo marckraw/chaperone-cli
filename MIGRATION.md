@@ -42,7 +42,7 @@ The checks themselves do not change: a config that passes on 0.9 passes on 0.10.
 - **`chaperone init`** pins new configs to the version that wrote them.
 - **0.10.1: a machine default.** Where nothing pins a version, `chaperone default <version>` (or `CHAPERONE_DEFAULT_VERSION`) names the version the machine runs, treated exactly like a pin. A machine with many unpinned repositories can then install the launcher without moving all of them at once: see [Upgrading a machine with many unpinned repositories](#upgrading-a-machine-with-many-unpinned-repositories).
 
-See [Pinning a version](./README.md#pinning-a-version) for everything else (the cache, the environment variables, what happens offline, the machine default).
+See [Pinning a version](./README.md#versions) for everything else (the cache, the environment variables, what happens offline, the machine default).
 
 ## Upgrading to 0.10
 

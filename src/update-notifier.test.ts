@@ -149,24 +149,6 @@ describe("formatUpdateNotice", () => {
     }
   });
 
-  test("in a pinned repository, says how to move the pin instead", () => {
-    const notice = formatUpdateNotice("1.0.0", "2.0.0", { pinned: true });
-    assert.ok(notice.includes("This repository pins 1.0.0:"));
-    assert.ok(notice.includes("chaperone pin 2.0.0"));
-    assert.ok(!notice.includes("npm i"));
-  });
-
-  test("where the machine default chose the version, says how to move the default instead", () => {
-    // Installing a newer chaperone changes nothing there: the default decides.
-    const notice = formatUpdateNotice("1.0.0", "2.0.0", { machineDefault: true });
-    assert.ok(notice.includes("The machine default is 1.0.0:"));
-    assert.ok(notice.includes("chaperone default 2.0.0"));
-    assert.ok(!notice.includes("npm i"));
-    // eslint-disable-next-line no-control-regex
-    const widths = new Set(notice.replace(/\x1b\[[0-9;]*m/g, "").split("\n").filter(Boolean).map((line) => line.length));
-    assert.strictEqual(widths.size, 1);
-  });
-
   test("the box fits its longest line", () => {
     for (const install of ["project", "global", "unknown"] as const) {
       // eslint-disable-next-line no-control-regex

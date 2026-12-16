@@ -6,7 +6,6 @@ import { detectProjectTools } from "./detector.ts";
 import { writeConfig, getConfigFilename } from "./config-writer.ts";
 import { inputList } from "./prompts.ts";
 import { EXIT, parseArgs, UsageError } from "../utils/args.ts";
-import { VERSION } from "../version.ts";
 import type {
   ChaperoneConfig,
   DetectionResult,
@@ -72,8 +71,6 @@ function buildConfig(
   exclude: string[]
 ): ChaperoneConfig {
   return {
-    // New projects run the version that created their config (see "chaperone pin").
-    chaperoneVersion: VERSION,
     version: CONFIG_VERSION,
     project: {
       typescript: detection.typescript,

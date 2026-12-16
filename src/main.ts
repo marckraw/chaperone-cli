@@ -1,6 +1,5 @@
 /**
- * The commands this binary runs itself, once the launcher (src/launcher) has decided that this
- * binary, not a pinned version, runs them. Loaded lazily by src/cli.ts.
+ * The commands this installation runs once selected by the launcher (src/launcher). Loaded lazily by src/cli.ts.
  */
 
 import { VERSION } from "./version.ts";
@@ -28,8 +27,6 @@ import { EXIT, parseArgs, UsageError, type FlagSpec } from "./utils/args.ts";
 import { runAnalyze } from "./analyze/index.ts";
 import { GitError } from "./utils/git.ts";
 import { getUpdateNotification, isUpdateCheckDisabled, refreshUpdateCache } from "./update-notifier.ts";
-import type { LaunchContext } from "./launcher/index.ts";
-import { formatPinHint, PIN_FIELD, shouldShowPinHint } from "./launcher/pin.ts";
 
 const HELP_TEXT = `
 chaperone v${VERSION} - Code enforcer CLI
@@ -42,10 +39,7 @@ COMMANDS:
   check       Check codebase for convention violations
   baseline    Record existing violations, so check fails only on new ones
   analyze     Extract rules from AI instruction files (CLAUDE.md, etc.)
-  pin         Pin the Chaperone version this repository runs
-  default     Set the version this machine runs where nothing is pinned
-  cache       List or clear the versions downloaded for pins
-  version     Show the version (and the one that runs here)
+  version     Show the version that runs here
   help        Show this help message
 
 CHECK OPTIONS:
@@ -79,14 +73,9 @@ EXIT CODES:
   1  the check found errors
   2  configuration error, usage error or internal error
 
-VERSION PINNING:
-  "${PIN_FIELD}": "${VERSION}" in .chaperone.json makes every command in the
-  repository run that version: chaperone downloads it once, checks it against
-  the release's SHA256SUMS.txt and keeps it in ~/.cache/chaperone. When it can
-  neither find nor download the pinned version, it exits with 2 instead of
-  running another one. "chaperone pin [version]" writes the pin.
-  Where nothing is pinned, the machine default runs, treated like a pin:
-  "chaperone default <version>" sets it (CHAPERONE_DEFAULT_VERSION overrides it).
+VERSIONS:
+  npm i -D chaperone-cli@<version> sets the project's version. A global
+  install defers to the project's local install when the versions differ.
 
 EXAMPLES:
   chaperone init
@@ -98,8 +87,6 @@ EXAMPLES:
   chaperone baseline                     Record legacy violations (only shrinks after that)
   chaperone analyze                      Extract rules from AI files
   chaperone analyze --dry-run            Preview without saving
-  chaperone pin                          Pin this version in .chaperone.json
-  chaperone default 0.9.0                Run 0.9.0 wherever nothing is pinned
   chaperone version
 `;
 
@@ -235,7 +222,7 @@ function printConfigError(error: ConfigError, format: OutputFormat): number {
   return EXIT.ERROR;
 }
 
-async function runCheck(args: string[], launch: LaunchContext): Promise<number> {
+async function runCheck(args: string[]): Promise<number> {
   let parsedArgs;
   try {
     parsedArgs = parseArgs(args, CHECK_FLAGS);
@@ -324,18 +311,6 @@ async function runCheck(args: string[], launch: LaunchContext): Promise<number> 
     }
 
     await writeReport(output);
-
-    if (
-      shouldShowPinHint({
-        pin: launch.pin,
-        hasConfig: launch.hasConfig,
-        format,
-        quiet: parsedArgs.quiet ?? false,
-        stderrIsTTY: Boolean(process.stderr.isTTY),
-      })
-    ) {
-      console.error(`${stderrColors.dim}${formatPinHint(VERSION, launch.configLabel, launch.machineDefault)}${stderrColors.reset}`);
-    }
 
     // If --copy flag is set and there are remaining errors, copy to clipboard
     if (parsedArgs.copy && summary.results.length > 0) {
@@ -471,21 +446,17 @@ async function writeReport(output: string): Promise<void> {
 }
 
 /**
- * Run a command and return the exit code. `version`, `pin` and `cache` never get here: the
- * launcher answers them.
+ * Run a command and return the exit code. The launcher handles version and retired commands.
  */
-export async function runCommand(args: string[], launch: LaunchContext): Promise<number> {
+export async function runCommand(args: string[]): Promise<number> {
   const command = args[0];
 
   // Update check: instant cached notice + fire-and-forget refresh for the next run.
-  // Disabled with CHAPERONE_NO_UPDATE_CHECK=1 (and on CI, and in a version the launcher started).
+  // Disabled with CHAPERONE_NO_UPDATE_CHECK=1 and on CI.
   let updateNotice: string | null = null;
   if (!isUpdateCheckDisabled(process.env)) {
     try {
-      updateNotice = getUpdateNotification({
-        pinned: launch.pin.kind === "pinned",
-        machineDefault: launch.machineDefault !== null,
-      });
+      updateNotice = getUpdateNotification();
     } catch {}
     refreshUpdateCache().catch(() => {});
   }
@@ -495,7 +466,7 @@ export async function runCommand(args: string[], launch: LaunchContext): Promise
   if (!command || command === "help" || command === "--help" || command === "-h") {
     console.log(HELP_TEXT);
   } else if (command === "check") {
-    exitCode = await runCheck(args.slice(1), launch);
+    exitCode = await runCheck(args.slice(1));
   } else if (command === "baseline") {
     exitCode = await runBaseline(args.slice(1));
   } else if (command === "init") {

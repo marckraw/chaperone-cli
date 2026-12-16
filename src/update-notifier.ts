@@ -89,16 +89,13 @@ export function installKind(modulePath: string, cwd: string): InstallKind {
 }
 
 /**
- * The update notice. In a repository that pins its version (`pinned`), installing a newer
- * version changes nothing there, so the notice says how to move the pin instead; where the
- * machine default chose the version (`machineDefault`), how to move the default. Otherwise it
- * gives the npm command for the install (`install`): the devDependency, the global install, or,
- * when that is unknown, the devDependency with a word on the global one.
+ * The update notice, with the npm command for the install (`install`): the devDependency, the
+ * global install, or, when that is unknown, the devDependency with a word on the global one.
  */
 export function formatUpdateNotice(
   current: string,
   latest: string,
-  options: { pinned?: boolean; machineDefault?: boolean; install?: InstallKind } = {}
+  options: { install?: InstallKind } = {}
 ): string {
   const yellow = "\x1b[33m";
   const cyan = "\x1b[36m";
@@ -116,11 +113,7 @@ export function formatUpdateNotice(
   };
   const lines: Array<[plain: string, styled: string]> = [
     [`Update available: ${current} → ${latest}`, `Update available: ${current} → ${bold}${cyan}${latest}${reset}`],
-    options.pinned
-      ? move(`This repository pins ${current}`, `chaperone pin ${latest}`)
-      : options.machineDefault
-        ? move(`The machine default is ${current}`, `chaperone default ${latest}`)
-        : upgrade(),
+    upgrade(),
   ];
   const width = Math.max(39, ...lines.map(([plain]) => plain.length));
 
@@ -190,12 +183,12 @@ export async function fetchLatestVersion(): Promise<string | null> {
 
 // --- Entry points ---
 
-export function getUpdateNotification(options: { pinned?: boolean; machineDefault?: boolean } = {}): string | null {
+export function getUpdateNotification(): string | null {
   const cache = readCache();
   const update = evaluateCache(cache, VERSION);
   if (!update) return null;
   const install = installKind(fileURLToPath(import.meta.url), process.cwd());
-  return formatUpdateNotice(update.current, update.latest, { ...options, install });
+  return formatUpdateNotice(update.current, update.latest, { install });
 }
 
 export async function refreshUpdateCache(): Promise<void> {
