@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -50,7 +51,7 @@ describe("runDirectiveExportPatternRule", () => {
       }
     );
 
-    expect(result.results).toHaveLength(0);
+    assert.strictEqual(result.results.length, 0);
   });
 
   test("flags utility exports from use client files", async () => {
@@ -75,9 +76,9 @@ describe("runDirectiveExportPatternRule", () => {
       }
     );
 
-    expect(result.results).toHaveLength(1);
-    expect(result.results[0]?.message).toBe("use client files should export only components/hooks");
-    expect(result.results[0]?.context?.matchedText).toBe("buttonVariants");
+    assert.strictEqual(result.results.length, 1);
+    assert.strictEqual(result.results[0]?.message, "use client files should export only components/hooks");
+    assert.strictEqual(result.results[0]?.context?.matchedText, "buttonVariants");
   });
 
   test("ignores non-client files", async () => {
@@ -101,6 +102,6 @@ describe("runDirectiveExportPatternRule", () => {
       }
     );
 
-    expect(result.results).toHaveLength(0);
+    assert.strictEqual(result.results.length, 0);
   });
 });

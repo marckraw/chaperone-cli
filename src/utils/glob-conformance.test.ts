@@ -9,15 +9,16 @@
  * Never edit the fixture by hand: a difference here means matching changed for real configs.
  */
 
-import { describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
 import fixture from "./fixtures/glob-conformance.json" with { type: "json" };
 import { compileExcludes, matchGlob } from "./glob.ts";
 
-describe("glob conformance with Bun.Glob (0.12.1)", () => {
+describe("glob conformance with Bun.Glob, as 0.12.1 matched", () => {
   test("the fixture covers enough to mean something", () => {
-    expect(Object.keys(fixture.match).length).toBeGreaterThan(70);
-    expect(fixture.exclude.length).toBeGreaterThan(15);
-    expect(fixture.paths.length).toBeGreaterThan(60);
+    assert.ok(Object.keys(fixture.match).length > 70);
+    assert.ok(fixture.exclude.length > 15);
+    assert.ok(fixture.paths.length > 60);
   });
 
   test("every pattern matches exactly the paths it matched before", () => {
@@ -31,7 +32,7 @@ describe("glob conformance with Bun.Glob (0.12.1)", () => {
         }
       }
     }
-    expect(differences).toEqual([]);
+    assert.deepStrictEqual(differences, []);
   });
 
   test("every set of exclude patterns excludes exactly the paths it excluded before", () => {
@@ -46,6 +47,6 @@ describe("glob conformance with Bun.Glob (0.12.1)", () => {
         }
       }
     }
-    expect(differences).toEqual([]);
+    assert.deepStrictEqual(differences, []);
   });
 });

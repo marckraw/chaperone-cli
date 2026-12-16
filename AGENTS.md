@@ -4,41 +4,35 @@ Chaperone is a code enforcer CLI tool that ensures codebase conventions are foll
 
 ## Technology Stack
 
-- **Runtime**: Bun (NOT Node.js/npm)
-- **Language**: TypeScript
-- **Build System**: Bun
+- **Runtime**: Node 24 or later
+- **Language**: TypeScript, run by Node directly (type stripping): relative imports end in `.ts`, and only erasable syntax is allowed (no enums, namespaces or constructor parameter properties). tsconfig enforces both.
+- **Package manager**: npm
+- **Tests**: `node:test` with `node:assert/strict` (`assertMatchObject` from `src/testing/assert.ts` for partial matches)
+- **Release binaries**: still compiled with `bun build --compile` (build.ts) until MAR-6005 moves Chaperone to npm. That is the only use of Bun left: nothing else needs it.
 
-## Commands - ALWAYS use Bun
+## Commands
 
 ```bash
 # Development
-bun run dev              # Run CLI in development mode
-bun run src/cli.ts       # Run CLI directly
-
-# Building
-bun run build            # Build for current platform
-bun run build:all        # Build for all platforms
+npm install              # Install dependencies
+npm run dev              # Run the CLI from source (node src/cli.ts)
 
 # Testing and checks
-bun test                 # Run tests
-bun run check            # Chaperone checks itself: tsc, oxlint and the rules in .chaperone.json
-bun run lint             # oxlint alone (.oxlintrc.json)
+npm test                 # Run the tests (node --test)
+npm run check            # Chaperone checks itself: tsc, oxlint and the rules in .chaperone.json
+npm run lint             # oxlint alone (.oxlintrc.json)
+npm run typecheck        # tsc --noEmit
 
-# Linking globally
-bun link                 # Link package globally for development
+# Building the release binaries (needs bun on the PATH)
+npm run build            # Build for current platform
+npm run build:all        # Build for all platforms
 ```
 
-## IMPORTANT: Do NOT use npm, yarn, or pnpm
-
-This project is built with Bun. Always use `bun` commands:
-
-- ❌ `npm install` → ✅ `bun install`
-- ❌ `npm run` → ✅ `bun run`
-- ❌ `npx` → ✅ `bunx`
+Use npm, not Bun, yarn or pnpm: `npm install`, `npm run`, `npx`.
 
 ## Linting
 
-oxlint runs a short list of mostly type-aware rules (`.oxlintrc.json`), inside `bun run check` and in CI. It needs Node 22.18 or later on the PATH (CI sets up Node 24).
+oxlint runs a short list of mostly type-aware rules (`.oxlintrc.json`), inside `npm run check` and in CI.
 
 - Fix findings; don't silence them. Where a rule is wrong for one line, use `// oxlint-disable-next-line <rule>` with a comment saying why.
 - Every type assertion in source (`as X`, not `as const`) needs a `// SAFETY:` comment just before it, saying what makes it true. One comment covers every assertion in its statement, so it must speak for each. Where nothing is guaranteed, say so: "compatibility: kept as in 1.x; the input is not validated here". In new code, prefer a type guard or a narrowing check, which needs no comment.
@@ -49,7 +43,8 @@ oxlint runs a short list of mostly type-aware rules (`.oxlintrc.json`), inside `
 Always use the CLI command to create changesets — never create `.changeset/*.md` files manually:
 
 ```bash
-bunx changeset              # Interactive prompt for package, bump type, summary
+npx changeset               # Interactive prompt for package, bump type, summary
+npx changeset --empty       # A change that releases nothing (tests, tooling, docs)
 ```
 
 ## File Conventions

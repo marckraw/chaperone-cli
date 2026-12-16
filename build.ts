@@ -1,16 +1,19 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 
 /**
  * Multi-platform build script for Chaperone CLI
  *
- * Builds single executables for multiple platforms using Bun's compile feature
+ * Builds single executables for multiple platforms with `bun build --compile`: the one thing
+ * Bun is still needed for, until the release binaries stop (MAR-6005). The script itself runs
+ * on Node; `bun` must be on the PATH.
  */
 
-import { $ } from "bun";
-import { dirname, join } from "path";
+import { spawnSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 
-// Get the directory where this script lives
-const ROOT_DIR = dirname(import.meta.path);
+// The directory where this script lives
+const ROOT_DIR = import.meta.dirname;
 const SRC_CLI = join(ROOT_DIR, "src", "cli.ts");
 const BIN_DIR = join(ROOT_DIR, "bin");
 
@@ -28,28 +31,30 @@ const TARGETS: BuildTarget[] = [
   { name: "windows-x64", target: "bun-windows-x64", extension: ".exe" },
 ];
 
-async function build(targets: BuildTarget[]): Promise<void> {
+function build(targets: BuildTarget[]): void {
   // Ensure bin directory exists
-  await $`mkdir -p ${BIN_DIR}`;
+  mkdirSync(BIN_DIR, { recursive: true });
 
   for (const { name, target, extension } of targets) {
     const outputName = `chaperone-${name}${extension}`;
     const outputPath = join(BIN_DIR, outputName);
     console.log(`Building ${outputName}...`);
 
-    try {
-      await $`bun build ${SRC_CLI} --compile --minify --bytecode --target=${target} --outfile=${outputPath}`;
+    const result = spawnSync(
+      "bun",
+      ["build", SRC_CLI, "--compile", "--minify", "--bytecode", `--target=${target}`, `--outfile=${outputPath}`],
+      { stdio: "inherit" }
+    );
+    if (result.status === 0) {
       console.log(`  ✅ Created bin/${outputName}`);
-    } catch (error) {
+    } else {
       console.error(`  ❌ Failed to build ${outputName}`);
-      if (error instanceof Error) {
-        console.error(`     ${error.message}`);
-      }
+      console.error(`     ${result.error?.message ?? `bun build exited with ${result.status ?? result.signal}`}`);
     }
   }
 }
 
-async function main(): Promise<void> {
+function main(): void {
   const args = process.argv.slice(2);
   const buildAll = args.includes("--all");
 
@@ -59,7 +64,7 @@ async function main(): Promise<void> {
   if (buildAll) {
     console.log("Building for all platforms...");
     console.log("");
-    await build(TARGETS);
+    build(TARGETS);
   } else {
     // Build only for current platform
     const platform = process.platform;
@@ -70,7 +75,7 @@ async function main(): Promise<void> {
     if (target) {
       console.log(`Building for current platform (${currentTarget})...`);
       console.log("");
-      await build([target]);
+      build([target]);
     } else {
       console.error(`Unknown platform: ${currentTarget}`);
       process.exit(1);
@@ -81,5 +86,4 @@ async function main(): Promise<void> {
   console.log("Build complete!");
 }
 
-// oxlint-disable-next-line typescript/no-floating-promises -- compatibility: kept as in 1.x: a rejection is an unhandled rejection, which ends the build with exit code 1
 main();

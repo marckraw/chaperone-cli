@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { assertMatchObject } from "../../testing/assert.ts";
 import { chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
@@ -11,30 +13,30 @@ import { checksNothing, interpretTypeScriptRun, parseTypeScriptOutput } from "./
 
 afterEach(cleanupProjects);
 
-const fixture = (name: string) => readFileSync(join(import.meta.dir, "__fixtures__", name), "utf-8");
+const fixture = (name: string) => readFileSync(join(import.meta.dirname, "__fixtures__", name), "utf-8");
 
 const exec = (partial: Partial<ExecResult>): ExecResult => ({ stdout: "", stderr: "", exitCode: 0, ...partial });
 
 describe("typescript runner", () => {
   test("parses located diagnostics and appends continuation lines", () => {
     const results = parseTypeScriptOutput(fixture("tsc-errors.txt"));
-    expect(results).toHaveLength(3);
-    expect(results[0]).toMatchObject({
+    assert.strictEqual(results.length, 3);
+    assertMatchObject(results[0], {
       file: "src/a.ts",
       line: 1,
       column: 14,
       rule: "typescript/TS2322",
       severity: "error",
     });
-    expect(results[2]!.message).toContain("The types of 'x.y' are incompatible");
-    expect(results[2]!.message).toContain("Type 'string' is not assignable to type 'number'.");
+    assert.ok(results[2]!.message.includes("The types of 'x.y' are incompatible"));
+    assert.ok(results[2]!.message.includes("Type 'string' is not assignable to type 'number'."));
   });
 
   test("parses global diagnostics such as TS18003", () => {
     const run = interpretTypeScriptRun(exec({ stdout: fixture("tsc-no-inputs.txt"), exitCode: 2 }), "tsc --noEmit");
-    expect(run.success).toBe(false);
-    expect(run.results).toHaveLength(1);
-    expect(run.results[0]).toMatchObject({ rule: "typescript/TS18003", severity: "error", file: "tsconfig.json" });
+    assert.strictEqual(run.success, false);
+    assert.strictEqual(run.results.length, 1);
+    assertMatchObject(run.results[0], { rule: "typescript/TS18003", severity: "error", file: "tsconfig.json" });
   });
 
   test("fails closed when tsc exits non-zero without diagnostics", () => {
@@ -42,40 +44,38 @@ describe("typescript runner", () => {
       exec({ stderr: "RangeError: Maximum call stack size exceeded", exitCode: 1 }),
       "tsc --noEmit"
     );
-    expect(run.success).toBe(false);
-    expect(run.error).toContain("exited with code 1 without reporting any diagnostics");
-    expect(run.results[0]).toMatchObject({ rule: "typescript/runner-error", severity: "error" });
-    expect(run.results[0]!.context?.commandOutput).toContain("Maximum call stack");
+    assert.strictEqual(run.success, false);
+    assert.ok(run.error!.includes("exited with code 1 without reporting any diagnostics"));
+    assertMatchObject(run.results[0], { rule: "typescript/runner-error", severity: "error" });
+    assert.ok(run.results[0]!.context?.commandOutput!.includes("Maximum call stack"));
   });
 
   test("passes on a clean exit", () => {
-    expect(interpretTypeScriptRun(exec({}), "tsc").success).toBe(true);
+    assert.strictEqual(interpretTypeScriptRun(exec({}), "tsc").success, true);
   });
 });
 
 describe("eslint runner", () => {
   test("parses JSON output, including fatal parse errors", () => {
     const issues = parseESLintOutput(fixture("eslint-issues.json"), "/project");
-    expect(issues?.map((result) => [result.file, result.rule, result.severity])).toEqual([
+    assert.deepStrictEqual(issues?.map((result) => [result.file, result.rule, result.severity]), [
       ["src/a.js", "eslint/no-unused-vars", "error"],
       ["src/a.js", "eslint/no-console", "warning"],
     ]);
 
     const withParseError = parseESLintOutput(fixture("eslint-parse-error.json"), "/project");
-    expect(withParseError?.some((result) => result.rule === "eslint/parse-error" && result.severity === "error")).toBe(
-      true
-    );
+    assert.strictEqual(withParseError?.some((result) => result.rule === "eslint/parse-error" && result.severity === "error"), true);
   });
 
   test("reads its output as ESLint's, field by field, as it always has", () => {
     const warning = '[{ "filePath": "/project/src/a.js", "messages": [{ "ruleId": "example", "severity": 1 }] }]';
     const results = parseESLintOutput(warning, "/project");
-    expect(results).toHaveLength(1);
-    expect(results?.[0]).toMatchObject({ file: "src/a.js", rule: "eslint/example", severity: "warning" });
+    assert.strictEqual(results!.length, 1);
+    assertMatchObject(results?.[0], { file: "src/a.js", rule: "eslint/example", severity: "warning" });
     const run = interpretESLintRun(exec({ stdout: warning }), "/project", "eslint --format json .");
-    expect(run.results.map((result) => [result.rule, result.severity])).toEqual([["eslint/example", "warning"]]);
-    expect(parseESLintOutput('[{ "filePath": "/project/a.js" }]', "/project")).toEqual([]);
-    expect(() => parseESLintOutput("[{}]", "/project")).toThrow();
+    assert.deepStrictEqual(run.results.map((result) => [result.rule, result.severity]), [["eslint/example", "warning"]]);
+    assert.deepStrictEqual(parseESLintOutput('[{ "filePath": "/project/a.js" }]', "/project"), []);
+    assert.throws(() => parseESLintOutput("[{}]", "/project"));
   });
 
   test("fails closed on a configuration crash (exit code 2)", () => {
@@ -84,21 +84,21 @@ describe("eslint runner", () => {
       "/project",
       "eslint --format json ."
     );
-    expect(run.success).toBe(false);
-    expect(run.error).toContain("exited with code 2");
-    expect(run.results[0]!.context?.commandOutput).toContain("Cannot find package 'eslint-plugin-does-not-exist'");
+    assert.strictEqual(run.success, false);
+    assert.ok(run.error!.includes("exited with code 2"));
+    assert.ok(run.results[0]!.context?.commandOutput!.includes("Cannot find package 'eslint-plugin-does-not-exist'"));
   });
 
   test("fails closed on unparseable output", () => {
     const run = interpretESLintRun(exec({ stdout: "not json", exitCode: 1 }), "/project", "eslint");
-    expect(run.error).toContain("could not be parsed");
+    assert.ok(run.error!.includes("could not be parsed"));
   });
 
   test("reports issues on exit code 1", () => {
     const run = interpretESLintRun(exec({ stdout: fixture("eslint-issues.json"), exitCode: 1 }), "/project", "eslint");
-    expect(run.error).toBeUndefined();
-    expect(run.results).toHaveLength(2);
-    expect(run.success).toBe(false);
+    assert.strictEqual(run.error, undefined);
+    assert.strictEqual(run.results.length, 2);
+    assert.strictEqual(run.success, false);
   });
 });
 
@@ -110,7 +110,7 @@ describe("prettier runner", () => {
       cwd,
       "prettier --check ."
     );
-    expect(run.results).toEqual([
+    assert.deepStrictEqual(run.results, [
       {
         file: "src/ugly.ts",
         rule: "prettier/format",
@@ -133,7 +133,7 @@ describe("prettier runner", () => {
       cwd,
       "prettier --check ."
     );
-    expect(run.results.map((result) => [result.file, result.rule, result.severity])).toEqual([
+    assert.deepStrictEqual(run.results.map((result) => [result.file, result.rule, result.severity]), [
       ["src/broken.ts", "prettier/syntax-error", "error"],
       ["src/ugly.ts", "prettier/format", "warning"],
     ]);
@@ -146,13 +146,13 @@ describe("prettier runner", () => {
       cwd,
       "prettier --check ."
     );
-    expect(run.success).toBe(false);
-    expect(run.results[0]!.rule).toBe("prettier/runner-error");
+    assert.strictEqual(run.success, false);
+    assert.strictEqual(run.results[0]!.rule, "prettier/runner-error");
   });
 
   test("still understands bare paths from older Prettier versions", () => {
     const cwd = makeProject({ "a.ts": "" });
-    expect(parsePrettierOutput("Checking formatting...\na.ts\n", cwd)).toHaveLength(1);
+    assert.strictEqual(parsePrettierOutput("Checking formatting...\na.ts\n", cwd).length, 1);
   });
 });
 
@@ -165,15 +165,15 @@ describe("runAllTools", () => {
     };
     const { summaries, results } = await runAllTools(config, { cwd });
 
-    expect(results).toEqual([]);
-    expect(summaries.map((runner) => [runner.name, runner.status])).toEqual([
+    assert.deepStrictEqual(results, []);
+    assert.deepStrictEqual(summaries.map((runner) => [runner.name, runner.status]), [
       ["typescript", "skipped"],
       ["eslint", "skipped"],
       ["prettier", "skipped"],
     ]);
-    expect(summaries[0]!.reason).toContain("no tsconfig.json");
-    expect(summaries[1]!.reason).toContain("no ESLint config");
-    expect(summaries[2]!.reason).toContain("disabled in config");
+    assert.ok(summaries[0]!.reason!.includes("no tsconfig.json"));
+    assert.ok(summaries[1]!.reason!.includes("no ESLint config"));
+    assert.ok(summaries[2]!.reason!.includes("disabled in config"));
   });
 
   test("detects TypeScript ESLint configs (eslint.config.ts/.mts/.cts)", async () => {
@@ -181,7 +181,7 @@ describe("runAllTools", () => {
       const cwd = makeProject({ [name]: "export default [];\n" });
       const { summaries } = await runAllTools(DEFAULT_CONFIG, { cwd });
       const eslint = summaries.find((runner) => runner.name === "eslint")!;
-      expect(eslint.reason ?? "").not.toContain("no ESLint config");
+      assert.ok(!(eslint.reason ?? "").includes("no ESLint config"));
     }
   });
 });
@@ -192,22 +192,22 @@ describe("typescript runner: solution-style configs", () => {
       "tsconfig.json": '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }] }',
     });
     const { summaries } = await runAllTools(DEFAULT_CONFIG, { cwd });
-    expect(summaries[0]!.status).toBe("skipped");
-    expect(summaries[0]!.reason).toContain("would check nothing");
+    assert.strictEqual(summaries[0]!.status, "skipped");
+    assert.ok(summaries[0]!.reason!.includes("would check nothing"));
   });
 
   test("checksNothing respects an explicit -p argument", () => {
     const solution = '{ "files": [], "references": [{ "path": "./tsconfig.app.json" }] }';
-    expect(checksNothing(solution)).toBe(true);
-    expect(checksNothing(solution, ["-p", "tsconfig.app.json"])).toBe(false);
-    expect(checksNothing('{ "include": ["src"] }')).toBe(false);
-    expect(checksNothing('{ "extends": "./base.json", "files": [], "references": [{ "path": "./a" }] }')).toBe(false);
+    assert.strictEqual(checksNothing(solution), true);
+    assert.strictEqual(checksNothing(solution, ["-p", "tsconfig.app.json"]), false);
+    assert.strictEqual(checksNothing('{ "include": ["src"] }'), false);
+    assert.strictEqual(checksNothing('{ "extends": "./base.json", "files": [], "references": [{ "path": "./a" }] }'), false);
   });
 
   test("a tsconfig.json holding null fails the check, even where tsc would not run", () => {
-    expect(() => checksNothing("null")).toThrow();
-    expect(checksNothing("[]")).toBe(false);
-    expect(checksNothing('"text"')).toBe(false);
+    assert.throws(() => checksNothing("null"));
+    assert.strictEqual(checksNothing("[]"), false);
+    assert.strictEqual(checksNothing('"text"'), false);
   });
 });
 
@@ -217,11 +217,11 @@ describe("eslint runner: exit code 1 with only warnings", () => {
       { filePath: "/project/src/a.js", messages: [{ ruleId: "no-console", severity: 1, message: "x", line: 1, column: 1 }] },
     ]);
     const run = interpretESLintRun(exec({ stdout: warningsOnly, exitCode: 1 }), "/project", "eslint --max-warnings 0");
-    expect(run.results.map((result) => [result.rule, result.severity])).toEqual([
+    assert.deepStrictEqual(run.results.map((result) => [result.rule, result.severity]), [
       ["eslint/no-console", "warning"],
       ["eslint/max-warnings", "error"],
     ]);
-    expect(run.success).toBe(false);
+    assert.strictEqual(run.success, false);
   });
 });
 
@@ -246,12 +246,12 @@ describe("runAllTools ordering", () => {
   test("--fix runs ESLint, then Prettier, then TypeScript, one at a time", async () => {
     const cwd = projectWithFakeTools();
     const { summaries } = await runAllTools(DEFAULT_CONFIG, { cwd, fix: true, sequential: true });
-    expect(summaries.map((runner) => [runner.name, runner.status])).toEqual([
+    assert.deepStrictEqual(summaries.map((runner) => [runner.name, runner.status]), [
       ["typescript", "passed"],
       ["eslint", "passed"],
       ["prettier", "passed"],
     ]);
-    expect(readFileSync(join(cwd, "tools.log"), "utf-8").trim().split("\n")).toEqual([
+    assert.deepStrictEqual(readFileSync(join(cwd, "tools.log"), "utf-8").trim().split("\n"), [
       "eslint start",
       "eslint end",
       "prettier start",
@@ -265,6 +265,6 @@ describe("runAllTools ordering", () => {
     const cwd = projectWithFakeTools();
     await runAllTools(DEFAULT_CONFIG, { cwd });
     const log = readFileSync(join(cwd, "tools.log"), "utf-8").trim().split("\n");
-    expect(log.slice(0, 3).every((line) => line.endsWith("start"))).toBe(true);
+    assert.strictEqual(log.slice(0, 3).every((line) => line.endsWith("start")), true);
   });
 });

@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
 import type { ChaperoneConfig, CustomRule } from "../check/types.ts";
 import { mergeRules } from "./config-merger.ts";
 
@@ -16,27 +17,27 @@ describe("mergeRules (deprecated)", () => {
   test("adds new rules after the existing ones and skips ids in use, on a copy", () => {
     const before = structuredClone(config);
     const result = mergeRules(config, [NEW_AI, { ...HAND, message: "again" }]);
-    expect(result.config).toEqual({
+    assert.deepStrictEqual(result.config, {
       version: "1.0.0",
       rules: { typescript: { enabled: true }, custom: [HAND, OLD_AI, NEW_AI] },
       include: ["src/**/*"],
     });
-    expect(Object.keys(result.config)).toEqual(["version", "rules", "include"]);
-    expect(result.config.rules?.custom?.[0]).not.toBe(HAND);
-    expect(result.added).toEqual([NEW_AI]);
-    expect(result.skipped).toEqual([{ ...HAND, message: "again" }]);
-    expect(config).toEqual(before);
+    assert.deepStrictEqual(Object.keys(result.config), ["version", "rules", "include"]);
+    assert.notStrictEqual(result.config.rules?.custom?.[0], HAND);
+    assert.deepStrictEqual(result.added, [NEW_AI]);
+    assert.deepStrictEqual(result.skipped, [{ ...HAND, message: "again" }]);
+    assert.deepStrictEqual(config, before);
   });
 
   test("with force, drops the AI rules already there", () => {
     const result = mergeRules(config, [NEW_AI], true);
-    expect(result.config.rules?.custom).toEqual([HAND, NEW_AI]);
-    expect(result.config.rules?.typescript).toEqual({ enabled: true });
+    assert.deepStrictEqual(result.config.rules?.custom, [HAND, NEW_AI]);
+    assert.deepStrictEqual(result.config.rules?.typescript, { enabled: true });
   });
 
   test("a config without rules gets them", () => {
     const result = mergeRules({ version: "1.0.0" }, [NEW_AI]);
-    expect(result.config).toEqual({ version: "1.0.0", rules: { custom: [NEW_AI] } });
+    assert.deepStrictEqual(result.config, { version: "1.0.0", rules: { custom: [NEW_AI] } });
   });
 
   test("reads the config once", () => {
@@ -51,23 +52,25 @@ describe("mergeRules (deprecated)", () => {
       },
     };
     const result = mergeRules(changing, []);
-    expect(result.config.rules?.custom?.map((rule) => rule.id)).toEqual(["foo"]);
+    assert.deepStrictEqual(result.config.rules?.custom?.map((rule) => rule.id), ["foo"]);
   });
 
-  test.each([
+  for (const [_, custom] of [
     ["an object", '{ "a": 1 }'],
     ["a string", '"ab"'],
-  ])("treats rules.custom that is %s as empty", (_, custom) => {
-    const result = mergeRules(JSON.parse(`{ "version": "1.0.0", "rules": { "custom": ${custom} } }`), [NEW_AI]);
-    expect(result.config).toEqual({ version: "1.0.0", rules: { custom: [NEW_AI] } });
-    expect(result.added).toEqual([NEW_AI]);
-  });
+  ]) {
+    test(`treats rules.custom that is ${_} as empty`, () => {
+      const result = mergeRules(JSON.parse(`{ "version": "1.0.0", "rules": { "custom": ${custom} } }`), [NEW_AI]);
+      assert.deepStrictEqual(result.config, { version: "1.0.0", rules: { custom: [NEW_AI] } });
+      assert.deepStrictEqual(result.added, [NEW_AI]);
+    });
+  }
 
   test("a config that refers to itself refers to the returned copy", () => {
     const selfReferring: ChaperoneConfig & { self?: unknown } = { version: "1.0.0", rules: { custom: [HAND] } };
     selfReferring.self = selfReferring;
     const result: { config: ChaperoneConfig & { self?: unknown } } = mergeRules(selfReferring, [NEW_AI]);
-    expect(result.config.self).toBe(result.config);
-    expect(result.config).not.toBe(selfReferring);
+    assert.strictEqual(result.config.self, result.config);
+    assert.notStrictEqual(result.config, selfReferring);
   });
 });

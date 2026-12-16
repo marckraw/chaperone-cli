@@ -2,16 +2,20 @@
  * Test helpers for the launcher: fake Chaperone binaries and a local release server, so no test
  * downloads anything from GitHub.
  *
- * A fake binary is a shell script that execs a small Bun program (keeping the pid, as a real
+ * A fake binary is a shell script that execs a small program on this runtime (keeping the pid, as a real
  * binary would). The program prints one JSON line describing how it was started (unless
  * FAKE_SILENT is set), then exits with FAKE_EXIT, kills itself with SIGTERM (FAKE_MODE=kill-self),
  * or waits (FAKE_MODE=sleep), for FAKE_SLEEP_MS before exiting with FAKE_EXIT if that is set.
  */
 
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { releaseAsset, resolveMachineConfigPath } from "../launcher/paths.ts";
+import { which } from "../utils/which.ts";
 import { makeProject } from "./fixtures.ts";
 
 /** This machine's release asset name. */
@@ -101,49 +105,66 @@ export interface ReleaseServer {
 /**
  * Serve releases as GitHub lays them out: `/v<version>/SHA256SUMS.txt` and `/v<version>/<asset>`.
  * With `holdBinariesUntil: n`, binary downloads wait until n of them have started (or 5 s), so
- * concurrent runs really download at the same time.
+ * concurrent runs really download at the same time. Resolves once the server listens.
  */
-export function startReleaseServer(
+export async function startReleaseServer(
   releases: Record<string, FakeRelease>,
   options: { holdBinariesUntil?: number } = {}
-): ReleaseServer {
+): Promise<ReleaseServer> {
   const requests: string[] = [];
   let binaryRequests = 0;
   let waiting: Array<() => void> = [];
 
-  const server = Bun.serve({
-    port: 0,
-    hostname: "127.0.0.1",
-    async fetch(request) {
-      const path = new URL(request.url).pathname;
-      requests.push(path);
-      const match = /^\/v([^/]+)\/([^/]+)$/.exec(path);
-      const release = match ? releases[match[1]!] : undefined;
-      if (!match || !release) return new Response("Not Found", { status: 404 });
+  const answer = async (path: string, response: ServerResponse): Promise<void> => {
+    requests.push(path);
+    const send = (body: string, status = 200) => {
+      response.writeHead(status).end(body);
+    };
+    const match = /^\/v([^/]+)\/([^/]+)$/.exec(path);
+    const release = match ? releases[match[1]!] : undefined;
+    if (!match || !release) return send("Not Found", 404);
 
-      if (match[2] === "SHA256SUMS.txt") {
-        return new Response(release.sums ?? `${sha256(release.binary)}  ${ASSET}\n${"0".repeat(64)}  chaperone-other-os\n`);
-      }
-      if (match[2] !== ASSET) return new Response("Not Found", { status: 404 });
+    if (match[2] === "SHA256SUMS.txt") {
+      return send(release.sums ?? `${sha256(release.binary)}  ${ASSET}\n${"0".repeat(64)}  chaperone-other-os\n`);
+    }
+    if (match[2] !== ASSET) return send("Not Found", 404);
 
-      binaryRequests++;
-      const hold = options.holdBinariesUntil;
-      if (hold) {
-        if (binaryRequests >= hold) {
-          for (const release of waiting) release();
-          waiting = [];
-        } else {
-          await new Promise<void>((resolve) => {
-            waiting.push(resolve);
-            setTimeout(resolve, 5000);
-          });
-        }
+    binaryRequests++;
+    const hold = options.holdBinariesUntil;
+    if (hold) {
+      if (binaryRequests >= hold) {
+        for (const release of waiting) release();
+        waiting = [];
+      } else {
+        await new Promise<void>((resolve) => {
+          waiting.push(resolve);
+          setTimeout(resolve, 5000);
+        });
       }
-      return new Response(release.binary);
-    },
+    }
+    return send(release.binary);
+  };
+
+  const server = createServer((request, response) => {
+    void answer(new URL(request.url ?? "/", "http://127.0.0.1").pathname, response);
   });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  // SAFETY: a server listening on a TCP host and port has an AddressInfo address (not a pipe
+  // name, not null once listening).
+  const { port } = server.address() as AddressInfo;
 
-  return { url: `http://127.0.0.1:${server.port}`, requests, stop: () => server.stop(true) };
+  return {
+    url: `http://127.0.0.1:${port}`,
+    requests,
+    stop: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
 }
 
 /**
@@ -184,7 +205,7 @@ export interface RunOptions {
   cwd?: string;
   env?: Record<string, string | undefined>;
   /** Called with the process once it has printed its first line on stdout */
-  onFirstLine?: (process: ReturnType<typeof Bun.spawn>) => void;
+  onFirstLine?: (process: ChildProcess) => void;
   /** Kill the run after this long (default 10 s), so a regression cannot leave it running */
   killAfterMs?: number;
 }
@@ -194,22 +215,26 @@ export interface RunOptions {
  * sandbox's, releases come from `url`, the update check is off, and no CHAPERONE_*, FAKE_* or
  * XDG_* variable leaks in from the test's own environment (a machine default included).
  */
+/** Not passed into a sandbox: where caches and configs live, and colour settings (Node warns when both are set). */
+const SANDBOX_DROPS = new Set(["XDG_CACHE_HOME", "XDG_CONFIG_HOME", "NO_COLOR", "FORCE_COLOR"]);
+
 export function sandboxEnv(box: Sandbox, url: string, extra: Record<string, string | undefined> = {}): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (!key.startsWith("CHAPERONE_") && !key.startsWith("FAKE_") && key !== "XDG_CACHE_HOME" && key !== "XDG_CONFIG_HOME") {
+    if (!key.startsWith("CHAPERONE_") && !key.startsWith("FAKE_") && !SANDBOX_DROPS.has(key)) {
       env[key] = value;
     }
   }
   return Object.assign(env, {
+    // Node's own warnings are not Chaperone's output: Node 24.0 and 24.1 still call type stripping
+    // experimental, and tests read stderr for what Chaperone says.
+    NODE_OPTIONS: [process.env["NODE_OPTIONS"], "--disable-warning=ExperimentalWarning"].filter(Boolean).join(" "),
     HOME: box.home,
     // Windows reads the machine config from %APPDATA%
     APPDATA: join(box.home, "AppData", "Roaming"),
     CHAPERONE_CACHE_DIR: box.cache,
     CHAPERONE_RELEASES_URL: url,
     CHAPERONE_NO_UPDATE_CHECK: "1",
-    NO_COLOR: "",
-    FORCE_COLOR: "",
     ...extra,
   });
 }
@@ -240,32 +265,58 @@ export async function runChaperone(
 ): Promise<Run> {
   const env = sandboxEnv(box, url, options.env);
 
-  const child = Bun.spawn([...command, ...args], {
+  return runProcess([...command, ...args], {
     cwd: options.cwd ?? box.project,
     env,
-    stdout: "pipe",
-    stderr: "pipe",
+    onFirstLine: options.onFirstLine,
+    killAfterMs: options.killAfterMs,
+  });
+}
+
+/**
+ * Run `argv` with piped stdout and stderr, and report how it ended and what it printed.
+ * `onFirstLine` is called once stdout has a whole line; after `killAfterMs` (default 10 s) the
+ * process is killed, so a regression cannot leave it running.
+ */
+export async function runProcess(
+  argv: readonly string[],
+  options: { cwd?: string; env?: Record<string, string | undefined>; onFirstLine?: (process: ChildProcess) => void; killAfterMs?: number } = {}
+): Promise<Run> {
+  const [program, ...args] = argv;
+  const child = spawn(program!, args, { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"] });
+  // On the deadline the pipes are closed too: a descendant still holding them would otherwise keep
+  // "close" from firing.
+  const deadline = setTimeout(() => {
+    child.kill("SIGKILL");
+    child.stdout.destroy();
+    child.stderr.destroy();
+  }, options.killAfterMs ?? 10_000);
+
+  let stdout = "";
+  let stderr = "";
+  let notified = false;
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    stdout += chunk;
+    if (!notified && stdout.includes("\n") && options.onFirstLine) {
+      notified = true;
+      options.onFirstLine(child);
+    }
+  });
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr += chunk;
   });
 
-  const deadline = setTimeout(() => child.kill("SIGKILL"), options.killAfterMs ?? 10_000);
-
-  const readStdout = async () => {
-    let text = "";
-    let notified = false;
-    const decoder = new TextDecoder();
-    for await (const chunk of child.stdout) {
-      text += decoder.decode(chunk, { stream: true });
-      if (!notified && text.includes("\n") && options.onFirstLine) {
-        notified = true;
-        options.onFirstLine(child);
-      }
-    }
-    return text;
-  };
-  const [stdout, stderr] = await Promise.all([readStdout(), new Response(child.stderr).text()]);
-  await child.exited;
-  clearTimeout(deadline);
-  return { exitCode: child.exitCode, signalCode: child.signalCode, pid: child.pid, stdout, stderr };
+  let ended: [number | null, NodeJS.Signals | null];
+  try {
+    ended = await new Promise<[number | null, NodeJS.Signals | null]>((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", (code, signal) => resolve([code, signal]));
+    });
+  } finally {
+    clearTimeout(deadline);
+  }
+  const [exitCode, signalCode] = ended;
+  return { exitCode, signalCode, pid: child.pid ?? -1, stdout, stderr };
 }
 
 /** The fake binary's report: the first line it printed. */
@@ -277,7 +328,7 @@ export const cachedFiles = (box: Sandbox, version: string): string[] =>
   existsSync(join(box.cache, version)) ? readdirSync(join(box.cache, version)).sort() : [];
 
 /** script(1), which runs a command on a terminal; null where there is none (Windows). */
-const SCRIPT = process.platform === "win32" ? null : Bun.which("script");
+const SCRIPT = process.platform === "win32" ? null : which("script");
 
 /** {@link runOnTerminal} works here. */
 export const hasTerminal = SCRIPT !== null;
@@ -295,10 +346,12 @@ export function runOnTerminal(
   const line = [...command, ...args].map((part) => `'${part}'`).join(" ");
   // BSD (macOS) and util-linux spell it differently.
   const argv = process.platform === "darwin" ? [SCRIPT!, "-q", "/dev/null", "/bin/sh", "-c", line] : [SCRIPT!, "-qec", line, "/dev/null"];
-  const result = Bun.spawnSync(argv, {
+  const [program, ...programArgs] = argv;
+  const result = spawnSync(program!, programArgs, {
     cwd: box.project,
     env: sandboxEnv(box, offlineUrl(), { NO_COLOR: "1", ...env }),
-    stdin: "ignore",
+    stdio: ["ignore", "pipe", "pipe"],
+    encoding: "utf8",
   });
-  return result.stdout.toString();
+  return result.stdout;
 }

@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
 import { extractImports } from "./import-extractor.ts";
 
 const sources = (code: string, filePath = "file.tsx") =>
@@ -13,13 +14,13 @@ describe("extractImports", () => {
       import Def, { named } from './mixed';
       import Other, * as all from "./both";
     `;
-    expect(sources(code)).toEqual(["react", "./ab", "./ns", "./mixed", "./both"]);
+    assert.deepStrictEqual(sources(code), ["react", "./ab", "./ns", "./mixed", "./both"]);
   });
 
   test("handles multi-line import clauses", () => {
     const code = `import {\n  one,\n  two,\n} from "./multi";\nimport "./after";\n`;
     const entries = extractImports(code);
-    expect(entries.map((entry) => [entry.source, entry.line])).toEqual([
+    assert.deepStrictEqual(entries.map((entry) => [entry.source, entry.line]), [
       ["./multi", 1],
       ["./after", 5],
     ]);
@@ -28,7 +29,7 @@ describe("extractImports", () => {
   test("a side-effect import does not swallow the next import", () => {
     const code = `import "server-only";\nimport { db } from "./db";\n`;
     const entries = extractImports(code);
-    expect(entries.map((entry) => [entry.source, entry.kind])).toEqual([
+    assert.deepStrictEqual(entries.map((entry) => [entry.source, entry.kind]), [
       ["server-only", "side-effect"],
       ["./db", "import"],
     ]);
@@ -44,7 +45,7 @@ describe("extractImports", () => {
       import { type } from "./binding-named-type";
     `;
     const entries = extractImports(code);
-    expect(entries.map((entry) => [entry.source, entry.isTypeImport])).toEqual([
+    assert.deepStrictEqual(entries.map((entry) => [entry.source, entry.isTypeImport]), [
       ["./a", true],
       ["./bc", true],
       ["./de", false],
@@ -66,7 +67,7 @@ describe("extractImports", () => {
       export { local as renamed };
     `;
     const entries = extractImports(code);
-    expect(entries.map((entry) => [entry.source, entry.kind, entry.isTypeImport])).toEqual([
+    assert.deepStrictEqual(entries.map((entry) => [entry.source, entry.kind, entry.isTypeImport]), [
       ["./all", "re-export", false],
       ["./namespace", "re-export", false],
       ["./named", "re-export", false],
@@ -86,7 +87,7 @@ describe("extractImports", () => {
       import legacy = require("./legacy");
     `;
     const entries = extractImports(code, { filePath: "file.ts" });
-    expect(entries.map((entry) => [entry.source, entry.kind])).toEqual([
+    assert.deepStrictEqual(entries.map((entry) => [entry.source, entry.kind]), [
       ["./lazy", "dynamic"],
       ["./template", "dynamic"],
       ["node:fs", "require"],
@@ -106,7 +107,7 @@ describe("extractImports", () => {
       const r = /import x from "\\.\\/in-regex"/;
       const real = import("./real");
     `;
-    expect(sources(code)).toEqual(["./real"]);
+    assert.deepStrictEqual(sources(code), ["./real"]);
   });
 
   test("keeps working after JSX text with apostrophes and quotes", () => {
@@ -117,12 +118,12 @@ describe("extractImports", () => {
       }
       const Lazy = lazy(() => import("./lazy-after-jsx"));
     `;
-    expect(sources(code)).toEqual(["./button", "./lazy-after-jsx"]);
+    assert.deepStrictEqual(sources(code), ["./button", "./lazy-after-jsx"]);
   });
 
   test("finds dynamic imports inside JSX expressions", () => {
     const code = `const el = <Suspense fallback={<Spinner />}>{load(() => import("./in-jsx"))}</Suspense>;`;
-    expect(sources(code)).toEqual(["./in-jsx"]);
+    assert.deepStrictEqual(sources(code), ["./in-jsx"]);
   });
 
   test("does not treat TypeScript generics as JSX in .tsx files", () => {
@@ -132,12 +133,12 @@ describe("extractImports", () => {
       const ref = useRef<HTMLDivElement>(null);
       import("./after-generics");
     `;
-    expect(sources(code)).toEqual(["./after-generics"]);
+    assert.deepStrictEqual(sources(code), ["./after-generics"]);
   });
 
   test("does not treat type assertions as JSX in .ts files", () => {
     const code = `const a = <string>value;\nconst b = import("./after-assertion");\n`;
-    expect(sources(code, "file.ts")).toEqual(["./after-assertion"]);
+    assert.deepStrictEqual(sources(code, "file.ts"), ["./after-assertion"]);
   });
 
   test("ignores property access and object keys named import/require", () => {
@@ -147,24 +148,22 @@ describe("extractImports", () => {
       const config = { import: "./nope", require: true };
       function require(name) { return name; }
     `;
-    expect(sources(code, "file.js")).toEqual([]);
+    assert.deepStrictEqual(sources(code, "file.js"), []);
   });
 
   test("can filter by kind", () => {
     const code = `import type { A } from "./a";\nimport("./b");\nrequire("./c");\nimport "./d";\n`;
-    expect(
-      extractImports(code, {
+    assert.deepStrictEqual(extractImports(code, {
         includeTypeImports: false,
         includeDynamicImports: false,
         includeRequire: false,
-      }).map((entry) => entry.source)
-    ).toEqual(["./d"]);
+      }).map((entry) => entry.source), ["./d"]);
   });
 
   test("reads <script> blocks of Vue and Svelte files", () => {
     const svelte = `<script lang="ts">\n  import Button from "./Button.svelte";\n</script>\n\n<p>It's "fine"</p>\n`;
     const entries = extractImports(svelte, { filePath: "src/routes/+page.svelte" });
-    expect(entries.map((entry) => [entry.source, entry.line])).toEqual([["./Button.svelte", 2]]);
+    assert.deepStrictEqual(entries.map((entry) => [entry.source, entry.line]), [["./Button.svelte", 2]]);
   });
 });
 
@@ -180,7 +179,7 @@ describe("extractImports: TypeScript import types", () => {
       const plain = import("./plain");
     `;
     const entries = extractImports(code, { filePath: "file.ts" });
-    expect(entries.map((entry) => [entry.source, entry.isTypeImport])).toEqual([
+    assert.deepStrictEqual(entries.map((entry) => [entry.source, entry.isTypeImport]), [
       ["./a", true],
       ["./b", true],
       ["./c", true],
@@ -196,7 +195,7 @@ describe("extractImports: statement boundaries", () => {
   test("a type-only export list without semicolons does not swallow the next statement", () => {
     const code = "export type { A } from './a'\nexport type { B }\nexport { invoke } from '@tauri-apps/api/core'\n";
     const entries = extractImports(code, { filePath: "file.ts" });
-    expect(entries.map((entry) => [entry.source, entry.isTypeImport, entry.line])).toEqual([
+    assert.deepStrictEqual(entries.map((entry) => [entry.source, entry.isTypeImport, entry.line]), [
       ["./a", true, 1],
       ["@tauri-apps/api/core", false, 3],
     ]);
@@ -204,11 +203,11 @@ describe("extractImports: statement boundaries", () => {
 
   test("runtime import() after || and && is not type-only", () => {
     const code = "const a = cached || import('./a');\nconst b = ready && import('./b');\n";
-    expect(extractImports(code, { filePath: "file.ts" }).map((entry) => entry.isTypeImport)).toEqual([false, false]);
+    assert.deepStrictEqual(extractImports(code, { filePath: "file.ts" }).map((entry) => entry.isTypeImport), [false, false]);
   });
 
   test("MDX import blocks may span several lines", () => {
     const mdx = "import {\n  Chart,\n  Table,\n} from './components'\n\n# Title\n\nDon't import this: import x from 'y'\n";
-    expect(extractImports(mdx, { filePath: "docs/page.mdx" }).map((entry) => entry.source)).toEqual(["./components"]);
+    assert.deepStrictEqual(extractImports(mdx, { filePath: "docs/page.mdx" }).map((entry) => entry.source), ["./components"]);
   });
 });

@@ -23,7 +23,7 @@ The rules and their options come from `@cloudflare/oxlint-config` 0.2.0; two of 
      "id": "oxlint",
      "type": "command",
      "severity": "error",
-     "command": "bun",
+     "command": "node",
      "args": ["tools/oxlint/chaperone-results.ts"],
      "output": "results",
      "timeoutMs": 120000,

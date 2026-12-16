@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { afterEach, describe, test } from "node:test";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { toChaperoneResults } from "./chaperone-results.ts";
 
-const ADAPTER = join(import.meta.dir, "chaperone-results.ts");
+const ADAPTER = join(import.meta.dirname, "chaperone-results.ts");
 const FINDING = {
   message: "Promises must be awaited, add void operator to ignore.",
   code: "typescript(no-floating-promises)",
@@ -31,38 +33,38 @@ function runWithFakeOxlint(stdout: string, exitCode: number) {
   const adapter = join(project, "tools", "oxlint", "chaperone-results.ts");
   mkdirSync(dirname(adapter), { recursive: true });
   copyFileSync(ADAPTER, adapter);
-  const run = Bun.spawnSync([process.execPath, adapter], { cwd: project, stdout: "pipe", stderr: "pipe" });
-  return { exitCode: run.exitCode, stdout: run.stdout.toString(), stderr: run.stderr.toString() };
+  const run = spawnSync(process.execPath, [adapter], { cwd: project, encoding: "utf8" });
+  return { exitCode: run.status, stdout: run.stdout, stderr: run.stderr };
 }
 
-const posixTest = process.platform === "win32" ? test.skip : test;
+const SKIP_POSIX = process.platform === "win32";
 
 describe("the adapter's CLI", () => {
-  posixTest("prints the findings when oxlint exits 1 with findings", () => {
+  test("prints the findings when oxlint exits 1 with findings", { skip: SKIP_POSIX }, () => {
     const run = runWithFakeOxlint(JSON.stringify({ diagnostics: [FINDING] }), 1);
-    expect(run.exitCode).toBe(0);
-    expect(JSON.parse(run.stdout)).toEqual({
+    assert.strictEqual(run.exitCode, 0);
+    assert.deepStrictEqual(JSON.parse(run.stdout), {
       results: [{ file: "src/a.ts", message: `${FINDING.code}: ${FINDING.message}`, line: 2, column: 3 }],
     });
   });
 
-  posixTest("passes when oxlint exits 0 with an empty report", () => {
+  test("passes when oxlint exits 0 with an empty report", { skip: SKIP_POSIX }, () => {
     const run = runWithFakeOxlint(JSON.stringify({ diagnostics: [] }), 0);
-    expect(run.exitCode).toBe(0);
-    expect(JSON.parse(run.stdout)).toEqual({ results: [] });
+    assert.strictEqual(run.exitCode, 0);
+    assert.deepStrictEqual(JSON.parse(run.stdout), { results: [] });
   });
 
-  posixTest("fails when oxlint exits 1 but reports nothing", () => {
+  test("fails when oxlint exits 1 but reports nothing", { skip: SKIP_POSIX }, () => {
     const run = runWithFakeOxlint(JSON.stringify({ diagnostics: [] }), 1);
-    expect(run.exitCode).toBe(2);
-    expect(run.stdout).toBe("");
-    expect(run.stderr).toContain("exited with 1 but reported no findings");
+    assert.strictEqual(run.exitCode, 2);
+    assert.strictEqual(run.stdout, "");
+    assert.ok(run.stderr.includes("exited with 1 but reported no findings"));
   });
 
-  posixTest("fails when oxlint crashes", () => {
+  test("fails when oxlint crashes", { skip: SKIP_POSIX }, () => {
     const run = runWithFakeOxlint("Error running type-aware linter", 1);
-    expect(run.exitCode).toBe(2);
-    expect(run.stdout).toBe("");
+    assert.strictEqual(run.exitCode, 2);
+    assert.strictEqual(run.stdout, "");
   });
 });
 
@@ -82,7 +84,7 @@ describe("toChaperoneResults", () => {
       ],
       number_of_files: 2,
     };
-    expect(toChaperoneResults(report)).toEqual([
+    assert.deepStrictEqual(toChaperoneResults(report), [
       {
         file: "src/a.ts",
         message: "typescript(no-floating-promises): Promises must be awaited, add void operator to ignore.",
@@ -95,12 +97,12 @@ describe("toChaperoneResults", () => {
   });
 
   test("no diagnostics is no results", () => {
-    expect(toChaperoneResults({ diagnostics: [] })).toEqual([]);
+    assert.deepStrictEqual(toChaperoneResults({ diagnostics: [] }), []);
   });
 
   test("anything that is not a report is null", () => {
-    expect(toChaperoneResults(null)).toBeNull();
-    expect(toChaperoneResults({ results: [] })).toBeNull();
-    expect(toChaperoneResults({ diagnostics: [{ message: "no file" }] })).toBeNull();
+    assert.strictEqual(toChaperoneResults(null), null);
+    assert.strictEqual(toChaperoneResults({ results: [] }), null);
+    assert.strictEqual(toChaperoneResults({ diagnostics: [{ message: "no file" }] }), null);
   });
 });

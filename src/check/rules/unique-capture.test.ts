@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
 import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 import { validateRule } from "../config-schema.ts";
 import type { UniqueCaptureRule } from "../types.ts";
@@ -22,7 +23,7 @@ describe("findDuplicateCaptures", () => {
       ["d/0016_meet.sql", "d/0015_mentions.sql", "d/0016_files.sql", "d/notes.sql"],
       { pattern: "^(\\d{4})_", source: "basename" }
     );
-    expect([...duplicates]).toEqual([["0016", ["d/0016_files.sql", "d/0016_meet.sql"]]]);
+    assert.deepStrictEqual([...duplicates], [["0016", ["d/0016_files.sql", "d/0016_meet.sql"]]]);
   });
 
   test("captures from the whole path by default, with any group", () => {
@@ -30,7 +31,7 @@ describe("findDuplicateCaptures", () => {
       pattern: "adr/((\\d+))-",
       group: 2,
     });
-    expect([...duplicates.keys()]).toEqual(["7"]);
+    assert.deepStrictEqual([...duplicates.keys()], ["7"]);
   });
 });
 
@@ -45,8 +46,8 @@ describe("runUniqueCaptureRule", () => {
       "packages/db/drizzle/0017_c.sql": "",
     });
     const result = await runUniqueCaptureRule(MIGRATIONS, { cwd, include: [], exclude: [] });
-    expect(result.filesChecked).toBe(6);
-    expect(result.results.map(({ file, message, context }) => ({ file, message, locations: context?.locations }))).toEqual([
+    assert.strictEqual(result.filesChecked, 6);
+    assert.deepStrictEqual(result.results.map(({ file, message, context }) => ({ file, message, locations: context?.locations })), [
       {
         file: "packages/db/drizzle/0016_files.sql",
         message: `${MIGRATIONS.message} (2 files share the key "0016")`,
@@ -60,7 +61,7 @@ describe("runUniqueCaptureRule", () => {
     ]);
     const { message: _message, ...plain } = MIGRATIONS;
     const without = await runUniqueCaptureRule(plain, { cwd, include: [], exclude: [] });
-    expect(without.results[0]!.message).toBe('2 files share the key "0016"');
+    assert.strictEqual(without.results[0]!.message, '2 files share the key "0016"');
   });
 
   test("under --since, reports a key when one of its files changed", async () => {
@@ -72,17 +73,17 @@ describe("runUniqueCaptureRule", () => {
     });
     const context = createRuleContext(cwd, [], { changedFiles: new Set(["packages/db/drizzle/0017_b.sql"]) });
     const result = await runUniqueCaptureRule(MIGRATIONS, { cwd, include: [], exclude: [], context });
-    expect(result.results.map((entry) => entry.context?.matchedText)).toEqual(["0017"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.matchedText), ["0017"]);
   });
 
   test("passes a folder where every key is its own", async () => {
     const cwd = makeProject({ "packages/db/drizzle/0000_init.sql": "", "packages/db/drizzle/0001_auth.sql": "" });
     const result = await runUniqueCaptureRule(MIGRATIONS, { cwd, include: [], exclude: [] });
-    expect(result.results).toEqual([]);
+    assert.deepStrictEqual(result.results, []);
   });
 
   test("validation rejects an invalid capture pattern", () => {
     const { diagnostics } = validateRule({ ...MIGRATIONS, capture: { pattern: "(\\d{4}" } }, ".chaperone.json", ["rules", "custom", 0]);
-    expect(diagnostics.some((diagnostic) => diagnostic.level === "error")).toBe(true);
+    assert.strictEqual(diagnostics.some((diagnostic) => diagnostic.level === "error"), true);
   });
 });

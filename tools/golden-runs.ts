@@ -3,10 +3,10 @@
  * two recordings. Built for the Node port (MAR-6001): record with today's Chaperone, record again with
  * the port, and every difference is a behaviour change to explain or fix.
  *
- *   bun tools/golden-runs.ts record --out <dir> --chaperone "<command>" <repo-dir>...
- *   bun tools/golden-runs.ts compare <before-dir> <after-dir>
+ *   node tools/golden-runs.ts record --out <dir> --chaperone "<command>" <repo-dir>...
+ *   node tools/golden-runs.ts compare <before-dir> <after-dir>
  *
- * `--chaperone` is how to start Chaperone, split on spaces: `bun /path/to/chaperone/src/cli.ts`, later
+ * `--chaperone` is how to start Chaperone, split on spaces: `node /path/to/chaperone/src/cli.ts`, later
  * `node /path/to/chaperone/dist/cli.js`. Each repository runs as a user would run it, from its root,
  * with CHAPERONE_IGNORE_PIN=1 (run this Chaperone, whatever the repository pins) and
  * CHAPERONE_NO_UPDATE_CHECK=1. Install each repository's dependencies first: command rules run its
@@ -17,12 +17,12 @@
  * in stack traces. Everything else, order included, must match. Recordings name real repositories:
  * keep them out of this public repository.
  *
- * Uses only `node:` APIs, so it runs the same on Bun and on Node.
  */
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { isMain } from "./is-main.ts";
 
 /** A JSON value, as `JSON.parse` gives it. */
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -175,6 +175,6 @@ function main(argv: string[]): number {
   return 2;
 }
 
-if (import.meta.main) {
+if (isMain(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }

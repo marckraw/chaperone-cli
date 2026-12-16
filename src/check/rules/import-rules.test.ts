@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { assertMatchObject } from "../../testing/assert.ts";
 import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 import type { ForbiddenImportRule, ImportBoundaryRule, PublicApiRule } from "../types.ts";
 import { runForbiddenImportRule } from "./forbidden-import.ts";
@@ -36,13 +38,13 @@ describe("import-boundary", () => {
 
     const result = await runImportBoundaryRule(LAYERS, { cwd, ...OPTIONS });
 
-    expect(result.results.map((entry) => [entry.file, entry.context?.matchedText])).toEqual([
+    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.context?.matchedText]), [
       ["src/shared/a.ts", "../features/auth"],
       ["src/shared/b.ts", "@/features/auth"],
       ["src/shared/c.ts", "../features/auth/model.js"],
       ["src/shared/d.ts", "@/features/auth/model"],
     ]);
-    expect(result.results[1]!.context?.actualValue).toBe('Imports src/features/auth/index.ts (layer "features")');
+    assert.strictEqual(result.results[1]!.context?.actualValue, 'Imports src/features/auth/index.ts (layer "features")');
   });
 
   test("ignores commented-out imports and imports inside strings", async () => {
@@ -50,7 +52,7 @@ describe("import-boundary", () => {
       "src/features/x.ts": "export const x = 1;\n",
       "src/shared/a.ts": '// import { x } from "../features/x";\nconst s = "import { x } from \'../features/x\'";\n',
     });
-    expect((await runImportBoundaryRule(LAYERS, { cwd, ...OPTIONS })).results).toEqual([]);
+    assert.deepStrictEqual((await runImportBoundaryRule(LAYERS, { cwd, ...OPTIONS })).results, []);
   });
 
   test("honours includeTypeImports and includeDynamicImports", async () => {
@@ -61,19 +63,19 @@ describe("import-boundary", () => {
     });
 
     const withAll = await runImportBoundaryRule(LAYERS, { cwd, ...OPTIONS });
-    expect(withAll.results).toHaveLength(3);
+    assert.strictEqual(withAll.results.length, 3);
 
     const withoutTypesOrDynamic = await runImportBoundaryRule(
       { ...LAYERS, includeTypeImports: false, includeDynamicImports: false },
       { cwd, ...OPTIONS }
     );
-    expect(withoutTypesOrDynamic.results).toEqual([]);
+    assert.deepStrictEqual(withoutTypesOrDynamic.results, []);
   });
 
   test("notes layers whose globs match no files", async () => {
     const cwd = makeProject({ "src/shared/a.ts": "" });
     const result = await runImportBoundaryRule(LAYERS, { cwd, ...OPTIONS });
-    expect(result.notices).toEqual(["layers with no matching files: features (src/features/**/*.{ts,tsx})"]);
+    assert.deepStrictEqual(result.notices, ["layers with no matching files: features (src/features/**/*.{ts,tsx})"]);
   });
 });
 
@@ -99,7 +101,7 @@ describe("public-api", () => {
 
     const result = await runPublicApiRule(PUBLIC_API, { cwd, ...OPTIONS });
 
-    expect(result.results.map((entry) => [entry.file, entry.context?.matchedText])).toEqual([
+    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.context?.matchedText]), [
       ["src/app/deep-alias.ts", "@/features/auth/model/login"],
       ["src/app/deep.ts", "../features/auth/model/login"],
     ]);
@@ -112,10 +114,8 @@ describe("public-api", () => {
       "src/features/auth/lib/helper.ts": "export const helper = 1;\n",
     });
 
-    expect((await runPublicApiRule(PUBLIC_API, { cwd, ...OPTIONS })).results).toEqual([]);
-    expect(
-      (await runPublicApiRule({ ...PUBLIC_API, allowSameModule: false }, { cwd, ...OPTIONS })).results
-    ).toHaveLength(2);
+    assert.deepStrictEqual((await runPublicApiRule(PUBLIC_API, { cwd, ...OPTIONS })).results, []);
+    assert.strictEqual((await runPublicApiRule({ ...PUBLIC_API, allowSameModule: false }, { cwd, ...OPTIONS })).results.length, 2);
   });
 
   test("accepts a barrel with another extension and honours a custom barrelFile", async () => {
@@ -126,12 +126,10 @@ describe("public-api", () => {
       "src/app/a.ts": 'import { Button } from "../features/ui";\nimport { api } from "../features/api/public";\n',
     });
 
-    expect((await runPublicApiRule(PUBLIC_API, { cwd, ...OPTIONS })).results).toHaveLength(1);
-    expect(
-      (await runPublicApiRule({ ...PUBLIC_API, barrelFile: "public.ts" }, { cwd, ...OPTIONS })).results.map(
+    assert.strictEqual((await runPublicApiRule(PUBLIC_API, { cwd, ...OPTIONS })).results.length, 1);
+    assert.deepStrictEqual((await runPublicApiRule({ ...PUBLIC_API, barrelFile: "public.ts" }, { cwd, ...OPTIONS })).results.map(
         (entry) => entry.context?.matchedText
-      )
-    ).toEqual(["../features/ui"]);
+      ), ["../features/ui"]);
   });
 });
 
@@ -154,7 +152,7 @@ describe("forbidden-import", () => {
     });
 
     const result = await runForbiddenImportRule(FORBIDDEN, { cwd, ...OPTIONS });
-    expect(result.results.map((entry) => [entry.file, entry.line])).toEqual([
+    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.line]), [
       ["src/c.ts", 2],
       ["src/d.ts", 1],
       ["src/e.ts", 1],
@@ -166,10 +164,8 @@ describe("forbidden-import", () => {
       "src/a.ts": 'import type { Event } from "@tauri-apps/api";\nimport { type Window } from "@tauri-apps/api/window";\n',
     });
 
-    expect((await runForbiddenImportRule(FORBIDDEN, { cwd, ...OPTIONS })).results).toEqual([]);
-    expect(
-      (await runForbiddenImportRule({ ...FORBIDDEN, includeTypeImports: true }, { cwd, ...OPTIONS })).results
-    ).toHaveLength(2);
+    assert.deepStrictEqual((await runForbiddenImportRule(FORBIDDEN, { cwd, ...OPTIONS })).results, []);
+    assert.strictEqual((await runForbiddenImportRule({ ...FORBIDDEN, includeTypeImports: true }, { cwd, ...OPTIONS })).results.length, 2);
   });
 
   test("checkPatterns flag code usage outside allowedIn", async () => {
@@ -185,7 +181,7 @@ describe("forbidden-import", () => {
       },
       { cwd, ...OPTIONS }
     );
-    expect(result.results.map((entry) => [entry.file, entry.line])).toEqual([["src/b.ts", 1]]);
+    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.line]), [["src/b.ts", 1]]);
   });
 });
 
@@ -204,7 +200,7 @@ describe("import-boundary layer overlap", () => {
       },
       { cwd, include: [], exclude: [] }
     );
-    expect(result.notices).toEqual([
+    assert.deepStrictEqual(result.notices, [
       "layers whose files all match a later layer (the layer listed last wins): rule-types",
     ]);
   });
@@ -217,8 +213,8 @@ describe("unresolved aliases", () => {
       "src/features/x.ts": "export const x = 1;\n",
     });
     const result = await runImportBoundaryRule(LAYERS, { cwd, ...OPTIONS });
-    expect(result.results).toEqual([]);
-    expect(result.notices?.[0]).toContain('1 alias-like import specifier(s) did not resolve to project files (e.g. "@/features/x")');
+    assert.deepStrictEqual(result.results, []);
+    assert.ok(result.notices?.[0]!.includes('1 alias-like import specifier(s) did not resolve to project files (e.g. "@/features/x")'));
   });
 });
 
@@ -234,14 +230,14 @@ describe("public-api module discovery", () => {
       { ...PUBLIC_API, modules: "src/**/features/*" },
       { cwd, ...OPTIONS }
     );
-    expect(result.results.map((entry) => entry.file)).toEqual(["src/app/area/features/auth/login.ts"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.file), ["src/app/area/features/auth/login.ts"]);
   });
 
   test("a modules glob that matches no directories checks nothing and says so", async () => {
     const cwd = makeProject({ "src/app/a.ts": "" });
     const result = await runPublicApiRule(PUBLIC_API, { cwd, ...OPTIONS });
-    expect(result.filesChecked).toBe(0);
-    expect(result.notices).toEqual(['"modules" (src/features/*) matched no module directories']);
+    assert.strictEqual(result.filesChecked, 0);
+    assert.deepStrictEqual(result.notices, ['"modules" (src/features/*) matched no module directories']);
   });
 });
 
@@ -251,6 +247,6 @@ describe("summarizeRules", () => {
     const summary = summarizeRules([PUBLIC_API], {
       barrels: { ruleId: "barrels", results: [], filesChecked: 0, notices: ['"modules" (src/features/*) matched no module directories'] },
     });
-    expect(summary[0]).toMatchObject({ status: "no-files", notices: ['"modules" (src/features/*) matched no module directories'] });
+    assertMatchObject(summary[0], { status: "no-files", notices: ['"modules" (src/features/*) matched no module directories'] });
   });
 });

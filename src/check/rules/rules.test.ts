@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import * as fs from "node:fs";
+import assert from "node:assert/strict";
+import { afterEach, describe, mock, test } from "node:test";
+import { assertMatchObject } from "../../testing/assert.ts";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 import type {
@@ -41,16 +44,16 @@ describe("file-pairing", () => {
       "src/b.pure.ts": "",
     });
     const result = await runFilePairingRule(RULE, { cwd, ...OPTIONS });
-    expect(result.results.map((entry) => [entry.file, entry.context?.expectedValue])).toEqual([
+    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.context?.expectedValue]), [
       ["src/b.pure.ts", "src/b.pure.test.ts"],
     ]);
-    expect(result.filesChecked).toBe(2);
+    assert.strictEqual(result.filesChecked, 2);
   });
 
   test("mustExist: false forbids the companion", async () => {
     const cwd = makeProject({ "src/a.pure.ts": "", "src/a.pure.test.ts": "" });
     const result = await runFilePairingRule({ ...RULE, mustExist: false }, { cwd, ...OPTIONS });
-    expect(result.results).toHaveLength(1);
+    assert.strictEqual(result.results.length, 1);
   });
 
   test("reports files the pair.from regex cannot transform", async () => {
@@ -59,7 +62,7 @@ describe("file-pairing", () => {
       { ...RULE, pair: { from: "\\.nope$", to: ".x" } },
       { cwd, ...OPTIONS }
     );
-    expect(result.results[0]!.message).toContain("Could not transform");
+    assert.ok(result.results[0]!.message.includes("Could not transform"));
   });
 
   describe("pair.transform", () => {
@@ -83,30 +86,34 @@ describe("file-pairing", () => {
         "src/components/FanCard.sb.ts": "",
       });
       const result = await runFilePairingRule(FOLDER_RULE, { cwd, ...OPTIONS });
-      expect(result.results.map((entry) => [entry.file, entry.message])).toEqual([
-        ["src/components/Cards/fan-card.sb.ts", "Missing companion file: src/components/FanCard/fan-card.sb.ts"],
-        ["src/components/FanCard.sb.ts", expect.stringContaining("Could not transform")],
-      ]);
+      const entries = result.results.map((entry) => [entry.file, entry.message]);
+      assert.strictEqual(entries.length, 2);
+      assert.deepStrictEqual(entries[0], ["src/components/Cards/fan-card.sb.ts", "Missing companion file: src/components/FanCard/fan-card.sb.ts"]);
+      assert.strictEqual(entries[1]![0], "src/components/FanCard.sb.ts");
+      assert.ok(entries[1]![1]!.includes("Could not transform"));
     });
 
     test("a wrong-case folder fails, even where the filesystem ignores case", async () => {
       const cwd = makeProject({ "src/components/Fancard/fan-card.sb.ts": "" });
       // macOS by default: existsSync finds Fancard/ for FanCard/
       const realExistsSync = fs.existsSync;
-      const caseInsensitive = spyOn(fs, "existsSync").mockImplementation((path) =>
+      const caseInsensitive = mock.method(fs, "existsSync", (path: fs.PathLike) =>
         realExistsSync(String(path)) || realExistsSync(String(path).replace("FanCard", "Fancard"))
       );
+      // Named imports of node:fs (as the rule has) see the mock only once synced.
+      syncBuiltinESMExports();
       try {
-        expect(fs.existsSync(join(cwd, "src/components/FanCard/fan-card.sb.ts"))).toBe(true);
+        assert.strictEqual(fs.existsSync(join(cwd, "src/components/FanCard/fan-card.sb.ts")), true);
         const result = await runFilePairingRule(FOLDER_RULE, { cwd, ...OPTIONS });
-        expect(result.results.map((entry) => entry.message)).toEqual([
+        assert.deepStrictEqual(result.results.map((entry) => entry.message), [
           "Missing companion file: src/components/FanCard/fan-card.sb.ts",
         ]);
         // Also when the folder is outside the index, so only the filesystem can answer
         const excluded = await runFilePairingRule(FOLDER_RULE, { cwd, include: [], exclude: ["src/components/Fancard/**"] });
-        expect(excluded.results).toEqual([]);
+        assert.deepStrictEqual(excluded.results, []);
       } finally {
-        caseInsensitive.mockRestore();
+        caseInsensitive.mock.restore();
+        syncBuiltinESMExports();
       }
     });
 
@@ -116,7 +123,7 @@ describe("file-pairing", () => {
         { ...RULE, files: "src/*.ts", exclude: ["**/*.test.ts"], pair: { from: "([^/]+)\\.ts$", to: "$1.test.ts", transform: "pascal" } },
         { cwd, ...OPTIONS }
       );
-      expect(result.results.map((entry) => entry.context?.expectedValue)).toEqual(["src/Hero.test.ts"]);
+      assert.deepStrictEqual(result.results.map((entry) => entry.context?.expectedValue), ["src/Hero.test.ts"]);
     });
   });
 });
@@ -142,7 +149,7 @@ describe("file-contract", () => {
       },
       { cwd, ...OPTIONS }
     );
-    expect(result.results.map((entry) => [entry.file, entry.context?.expectedValue])).toEqual([
+    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.context?.expectedValue]), [
       ["src/hero-banner.tsx.ts", "/export const HeroBanner\\b/"],
     ]);
   });
@@ -150,7 +157,7 @@ describe("file-contract", () => {
   test("maxLines counts lines, not line breaks", async () => {
     const cwd = makeProject({ "src/three.ts": "a\nb\nc\n", "src/four.ts": "a\nb\nc\nd\n" });
     const result = await runFileContractRule({ ...RULE, assertions: { maxLines: 3 } }, { cwd, ...OPTIONS });
-    expect(result.results.map((entry) => [entry.file, entry.message])).toEqual([
+    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.message]), [
       ["src/four.ts", "File exceeds maximum of 3 lines (has 4)"],
     ]);
   });
@@ -158,7 +165,7 @@ describe("file-contract", () => {
   test("minLines uses the same count", async () => {
     const cwd = makeProject({ "src/two.ts": "a\nb\n" });
     const result = await runFileContractRule({ ...RULE, assertions: { minLines: 2 } }, { cwd, ...OPTIONS });
-    expect(result.results).toEqual([]);
+    assert.deepStrictEqual(result.results, []);
   });
 
   test("mustImport/mustNotImport see every kind of import and ignore comments", async () => {
@@ -172,7 +179,7 @@ describe("file-contract", () => {
       },
       { cwd, ...OPTIONS }
     );
-    expect(result.results.map((entry) => entry.context?.matchedText)).toEqual(["@tauri-apps/api/core"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.matchedText), ["@tauri-apps/api/core"]);
   });
 
   test("required, requiredAny, forbidden and templated patterns", async () => {
@@ -192,7 +199,7 @@ describe("file-contract", () => {
       },
       { cwd, ...OPTIONS }
     );
-    expect(result.results.map((entry) => [entry.file, entry.message])).toEqual([
+    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.message]), [
       ["src/order.validation.ts", 'Missing required pattern: /id:\\s*"order"/'],
       ["src/order.validation.ts", "Forbidden pattern found: /TODO/"],
     ]);
@@ -214,7 +221,7 @@ describe("package-fields", () => {
       "package.json": JSON.stringify({ name: "x", private: true, scripts: { build: "make x" } }),
     });
     const result = await runPackageFieldsRule(RULE, { cwd, ...OPTIONS });
-    expect(result.results.map((entry) => entry.message)).toEqual([
+    assert.deepStrictEqual(result.results.map((entry) => entry.message), [
       'Forbidden field found: "private"',
       'Field "scripts.build" does not match required pattern: ^bun ',
     ]);
@@ -230,31 +237,31 @@ describe("package-fields", () => {
       forbiddenFields: ["workspaces.00", "workspaces.1"],
     };
     const result = await runPackageFieldsRule(rule, { cwd, ...OPTIONS });
-    expect(result.results).toEqual([]);
+    assert.deepStrictEqual(result.results, []);
   });
 
   test("reports a missing package.json", async () => {
     const result = await runPackageFieldsRule(RULE, { cwd: makeProject(), ...OPTIONS });
-    expect(result.results[0]!.message).toBe("package.json not found");
+    assert.strictEqual(result.results[0]!.message, "package.json not found");
   });
 });
 
 describe("component-location", () => {
   test("a location ending in ** matches files at any depth below it", () => {
-    expect(matchesLocationPattern("src/components/ui/Button.tsx", "src/components/ui/**")).toBe(true);
-    expect(matchesLocationPattern("src/components/ui/forms/Input.tsx", "src/components/ui/**")).toBe(true);
-    expect(matchesLocationPattern("src/components/uikit/Input.tsx", "src/components/ui/**")).toBe(false);
+    assert.strictEqual(matchesLocationPattern("src/components/ui/Button.tsx", "src/components/ui/**"), true);
+    assert.strictEqual(matchesLocationPattern("src/components/ui/forms/Input.tsx", "src/components/ui/**"), true);
+    assert.strictEqual(matchesLocationPattern("src/components/uikit/Input.tsx", "src/components/ui/**"), false);
   });
 
   test("a plain directory matches files inside it, not sibling prefixes", () => {
-    expect(matchesLocationPattern("src/components/ui/Button.tsx", "src/components/ui")).toBe(true);
-    expect(matchesLocationPattern("src/components/ui/Button.tsx", "src/components/ui/")).toBe(true);
-    expect(matchesLocationPattern("src/components/ui-kit/Button.tsx", "src/components/ui")).toBe(false);
+    assert.strictEqual(matchesLocationPattern("src/components/ui/Button.tsx", "src/components/ui"), true);
+    assert.strictEqual(matchesLocationPattern("src/components/ui/Button.tsx", "src/components/ui/"), true);
+    assert.strictEqual(matchesLocationPattern("src/components/ui-kit/Button.tsx", "src/components/ui"), false);
   });
 
   test("globs match a parent directory", () => {
-    expect(matchesLocationPattern("src/features/auth/ui/Form.tsx", "src/features/*/ui")).toBe(true);
-    expect(matchesLocationPattern("src/features/auth/model/x.tsx", "src/features/*/ui")).toBe(false);
+    assert.strictEqual(matchesLocationPattern("src/features/auth/ui/Form.tsx", "src/features/*/ui"), true);
+    assert.strictEqual(matchesLocationPattern("src/features/auth/model/x.tsx", "src/features/*/ui"), false);
   });
 
   test("flags presentational components outside the required location", async () => {
@@ -273,7 +280,7 @@ describe("component-location", () => {
       "src/features/Stateful.tsx": "export const S = () => { const [a] = useState(0); return <i>{a}</i>; };\n",
     });
     const result = await runComponentLocationRule(RULE, { cwd, ...OPTIONS });
-    expect(result.results.map((entry) => entry.file)).toEqual(["src/features/Badge.tsx"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.file), ["src/features/Badge.tsx"]);
   });
 });
 
@@ -288,7 +295,7 @@ describe("command", () => {
 
   test("reports an unexpected exit code with the output", async () => {
     const result = await runCommandRule(RULE, { cwd: makeProject(), ...OPTIONS });
-    expect(result.results[0]!.context?.exitCode).toBe(3);
+    assert.strictEqual(result.results[0]!.context?.exitCode, 3);
   });
 
   test("passes on the expected exit code and checks stdout", async () => {
@@ -296,7 +303,7 @@ describe("command", () => {
       { ...RULE, args: ["-e", "console.log('ok')"], stdoutPattern: "^ok" },
       { cwd: makeProject(), ...OPTIONS }
     );
-    expect(result.results).toEqual([]);
+    assert.deepStrictEqual(result.results, []);
   });
 
   describe('output: "results"', () => {
@@ -318,58 +325,59 @@ describe("command", () => {
         }),
         { cwd, ...OPTIONS }
       );
-      expect(result.results).toMatchObject([
+      assertMatchObject(result.results, [
         { file: "src/components/FanStack/fan-stack.sb.ts", line: 3, rule: "command/cmd", message: "FanStack is not placeable", fingerprint: "placeable:FanStack", severity: "error" },
         { file: "src/components/Hero/hero.sb.ts", message: "Hero is not placeable", suggestion: "Add it to a slot" },
       ]);
-      expect(result.results.some((entry) => entry.ruleError)).toBe(false);
-      expect(result.results[1]!.fingerprint).toBeUndefined();
+      assert.strictEqual(result.results.some((entry) => entry.ruleError), false);
+      assert.strictEqual(result.results[1]!.fingerprint, undefined);
     });
 
     test("paths are normalized to one form relative to the project", async () => {
       const cwd = makeProject();
       const files = ["./src/a.ts", "src//a.ts", "src/x/../a.ts", "src\\a.ts", join(cwd, "src/a.ts")];
       const result = await runCommandRule(printing({ results: files.map((file) => ({ file, message: "x" })) }), { cwd, ...OPTIONS });
-      expect(result.results.map((entry) => entry.file)).toEqual(files.map(() => "src/a.ts"));
+      assert.deepStrictEqual(result.results.map((entry) => entry.file), files.map(() => "src/a.ts"));
     });
 
-    test.each(["../outside.ts", "src/../../outside.ts", "/elsewhere/outside.ts", "."])(
-      "a path outside the project is a rule error: %s",
-      async (file) => {
+    for (const file of ["../outside.ts", "src/../../outside.ts", "/elsewhere/outside.ts", "."]) {
+      test(`a path outside the project is a rule error: ${file}`, async () => {
         const result = await runCommandRule(printing({ results: [{ file, message: "x" }] }), { cwd: makeProject(), ...OPTIONS });
-        expect(result.results).toHaveLength(1);
-        expect(result.results[0]).toMatchObject({ ruleError: true });
-        expect(result.results[0]!.message).toContain("which is not a file in the project");
-      }
-    );
+        assert.strictEqual(result.results.length, 1);
+        assertMatchObject(result.results[0], { ruleError: true });
+        assert.ok(result.results[0]!.message.includes("which is not a file in the project"));
+      });
+    }
 
     test("an empty list passes whatever the message, and rule.message prefixes each result", async () => {
-      expect((await runCommandRule(printing({ results: [] }, 0), { cwd: makeProject(), ...OPTIONS })).results).toEqual([]);
+      assert.deepStrictEqual((await runCommandRule(printing({ results: [] }, 0), { cwd: makeProject(), ...OPTIONS })).results, []);
       const result = await runCommandRule(
         { ...printing({ results: [{ file: "a.ts", message: "broken" }] }), message: "Components must be placeable" },
         { cwd: makeProject(), ...OPTIONS }
       );
-      expect(result.results[0]!.message).toBe("Components must be placeable (broken)");
+      assert.strictEqual(result.results[0]!.message, "Components must be placeable (broken)");
     });
 
-    test.each([
+    for (const [output, reason] of [
       ["", "stdout is empty"],
       ["oops", "stdout is not JSON"],
       [{ errors: [] }, 'stdout must be a JSON object with a "results" array'],
       [{ results: [{ message: "x" }] }, 'results[0] needs a nonempty string "file"'],
       [{ results: [{ file: "a.ts", message: "x", line: 0 }] }, 'results[0] has "line" 0'],
       [{ results: [{ file: "a.ts", message: "x", fingerprint: 1 }] }, 'results[0] has "fingerprint" 1'],
-    ] as const)("a list it cannot read is a rule error: %p", async (output, reason) => {
-      const result = await runCommandRule({ ...printing(output), severity: "warning" }, { cwd: makeProject(), ...OPTIONS });
-      expect(result.results).toHaveLength(1);
-      expect(result.results[0]).toMatchObject({ ruleError: true, severity: "error", file: ".chaperone.json" });
-      expect(result.results[0]!.message).toContain(reason);
-    });
+    ] as const) {
+      test(`a list it cannot read is a rule error: ${JSON.stringify(output)}`, async () => {
+        const result = await runCommandRule({ ...printing(output), severity: "warning" }, { cwd: makeProject(), ...OPTIONS });
+        assert.strictEqual(result.results.length, 1);
+        assertMatchObject(result.results[0], { ruleError: true, severity: "error", file: ".chaperone.json" });
+        assert.ok(result.results[0]!.message.includes(reason));
+      });
+    }
 
     test("an unexpected exit code with nothing listed is a rule error, not a pass", async () => {
       const result = await runCommandRule(printing({ results: [] }, 2), { cwd: makeProject(), ...OPTIONS });
-      expect(result.results[0]).toMatchObject({ ruleError: true });
-      expect(result.results[0]!.message).toContain("exited with 2 (expected 0) but listed no results");
+      assertMatchObject(result.results[0], { ruleError: true });
+      assert.ok(result.results[0]!.message.includes("exited with 2 (expected 0) but listed no results"));
     });
   });
 
@@ -378,7 +386,7 @@ describe("command", () => {
       { ...RULE, command: "definitely-not-a-real-command-xyz", message: "custom" },
       { cwd: makeProject(), ...OPTIONS }
     );
-    expect(result.results[0]!.message).toContain("Failed to execute command");
+    assert.ok(result.results[0]!.message.includes("Failed to execute command"));
   });
 });
 
@@ -401,7 +409,7 @@ describe("symbol-reference", () => {
       "module.ts"
     ).map((symbol) => [symbol.name, symbol.kind]);
 
-    expect(names).toEqual([
+    assert.deepStrictEqual(names, [
       ["plain", "function-declaration"],
       ["stream", "function-declaration"],
       ["typed", "function-variable"],
@@ -427,7 +435,7 @@ describe("symbol-reference", () => {
       "src/math.pure.test.ts": 'import { add } from "./math.pure";\ntest("add", () => add(1, 2));\n',
     });
     const result = await runSymbolReferenceRule(RULE, { cwd, ...OPTIONS });
-    expect(result.results.map((entry) => entry.context?.symbol)).toEqual(["sub"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.symbol), ["sub"]);
   });
 
   test("a name in a comment is not a reference, but one in code or a string is", async () => {
@@ -452,7 +460,7 @@ describe("symbol-reference", () => {
       ].join("\n"),
     });
     const result = await runSymbolReferenceRule(RULE, { cwd, ...OPTIONS });
-    expect(result.results.map((entry) => entry.context?.symbol)).toEqual(["countWords", "lastWord"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.symbol), ["countWords", "lastWord"]);
   });
 });
 
@@ -466,8 +474,8 @@ describe("retired-path", () => {
     };
     const cwd = makeProject({ "src/components/a.tsx": "", "src/hooks/b.ts": "", "src/shared/c.ts": "" });
     const result = await runRetiredPathRule(RULE, { cwd, ...OPTIONS });
-    expect(result.results.map((entry) => entry.file)).toEqual(["src/components/a.tsx", "src/hooks/b.ts"]);
-    expect(result.results[0]!.message).toContain("Migrate to: src/shared/");
+    assert.deepStrictEqual(result.results.map((entry) => entry.file), ["src/components/a.tsx", "src/hooks/b.ts"]);
+    assert.ok(result.results[0]!.message.includes("Migrate to: src/shared/"));
   });
 });
 
@@ -490,6 +498,6 @@ describe("directive-export-pattern exports", () => {
       "button.tsx"
     ).map((entry) => entry.name);
 
-    expect(names).toEqual(["Button", "buttonVariants", "Size", "useA", "b", "helpers"]);
+    assert.deepStrictEqual(names, ["Button", "buttonVariants", "Size", "useA", "b", "helpers"]);
   });
 });

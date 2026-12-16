@@ -17,16 +17,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: Create/Update Version PR
         uses: changesets/action@v1
         with:
-          version: bun run changeset:version
+          version: npm run changeset:version
           commit: "chore: version packages"
           title: "chore: version packages"
         env:

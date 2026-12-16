@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { assertMatchObject } from "../../testing/assert.ts";
 import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 import { validateRule } from "../config-schema.ts";
 import type { DuplicateCodeRule } from "../types.ts";
@@ -63,34 +65,32 @@ describe("runDuplicateCodeRule", () => {
       { minTokens: 100 }
     );
 
-    expect(result.results).toHaveLength(1);
+    assert.strictEqual(result.results.length, 1);
     const [copy] = result.results;
     // Files are read in path order: errors.tsx comes first, so issues.tsx holds the copy
-    expect(copy).toMatchObject({ file: "src/issues.tsx", line: 3, rule: "duplicate-code/copies", severity: "error" });
-    expect(copy!.message).toBe("Lines 3-23 repeat src/errors.tsx:3-23, 145 tokens");
-    expect(copy!.context?.locations).toEqual(["src/errors.tsx:3-23", "src/issues.tsx:3-23"]);
-    expect(result.filesChecked).toBe(2);
+    assertMatchObject(copy, { file: "src/issues.tsx", line: 3, rule: "duplicate-code/copies", severity: "error" });
+    assert.strictEqual(copy!.message, "Lines 3-23 repeat src/errors.tsx:3-23, 145 tokens");
+    assert.deepStrictEqual(copy!.context?.locations, ["src/errors.tsx:3-23", "src/issues.tsx:3-23"]);
+    assert.strictEqual(result.filesChecked, 2);
   });
 
   test("a custom message comes first, with the copy in parentheses", async () => {
     const result = await run({ "src/a.ts": stats("a"), "src/b.ts": stats("b") }, { message: "Copied code: share it" });
-    expect(result.results[0]!.message).toBe("Copied code: share it (lines 1-7 repeat src/a.ts:1-7, 77 tokens)");
+    assert.strictEqual(result.results[0]!.message, "Copied code: share it (lines 1-7 repeat src/a.ts:1-7, 77 tokens)");
   });
 
   test("blocks under minTokens or minLines are not copies", async () => {
     const files = { "src/a.ts": stats("a"), "src/b.ts": stats("b") };
-    expect((await run(files, { minTokens: 100 })).results).toEqual([]);
-    expect((await run(files, { minTokens: 50 })).results).toHaveLength(1);
-    expect((await run(files, { minTokens: 50, minLines: 8 })).results).toEqual([]);
+    assert.deepStrictEqual((await run(files, { minTokens: 100 })).results, []);
+    assert.strictEqual((await run(files, { minTokens: 50 })).results.length, 1);
+    assert.deepStrictEqual((await run(files, { minTokens: 50, minLines: 8 })).results, []);
   });
 
   test("renamed identifiers and changed literals break a copy where they change", async () => {
     const renamed = stats("b").replace(/items/g, "values");
     const relabeled = stats("c").replace("spread", "range");
-    expect((await run({ "src/a.ts": stats("a"), "src/b.ts": renamed })).results).toEqual([]);
-    expect((await run({ "src/a.ts": stats("a"), "src/c.ts": relabeled }, { minTokens: 40 })).results[0]!.context?.locations).toEqual(
-      ["src/a.ts:1-6", "src/c.ts:1-6"]
-    );
+    assert.deepStrictEqual((await run({ "src/a.ts": stats("a"), "src/b.ts": renamed })).results, []);
+    assert.deepStrictEqual((await run({ "src/a.ts": stats("a"), "src/c.ts": relabeled }, { minTokens: 40 })).results[0]!.context?.locations, ["src/a.ts:1-6", "src/c.ts:1-6"]);
   });
 
   test("whitespace, line breaks, comments and JSX indentation do not hide a copy", async () => {
@@ -99,13 +99,13 @@ describe("runDuplicateCodeRule", () => {
       .replace("{onBack ? (", "{/* back on phones */ onBack ? (")
       .replace('variant="ghost" size="icon"', 'variant="ghost"\n            size="icon"');
     const result = await run({ "src/issues.tsx": header("IssuesHeader"), "src/errors.tsx": reformatted }, { minTokens: 100 });
-    expect(result.results).toHaveLength(1);
-    expect(result.results[0]!.context?.actualValue).toBe("145 tokens over 21 lines");
+    assert.strictEqual(result.results.length, 1);
+    assert.strictEqual(result.results[0]!.context?.actualValue, "145 tokens over 21 lines");
   });
 
   test("a block in three files is reported twice, each copy against the first", async () => {
     const result = await run({ "src/a.ts": stats("a"), "src/b.ts": stats("b"), "src/c.ts": stats("c") });
-    expect(result.results.map((entry) => entry.context?.locations)).toEqual([
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.locations), [
       ["src/a.ts:1-7", "src/b.ts:1-7"],
       ["src/a.ts:1-7", "src/c.ts:1-7"],
     ]);
@@ -113,10 +113,10 @@ describe("runDuplicateCodeRule", () => {
 
   test("copies inside one file count, and never overlap themselves", async () => {
     const result = await run({ "src/a.ts": `${stats("a")}\n${stats("a2")}` });
-    expect(result.results.map((entry) => entry.context?.locations)).toEqual([["src/a.ts:1-7", "src/a.ts:9-15"]]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.locations), [["src/a.ts:1-7", "src/a.ts:9-15"]]);
     const repetitive = `export const zeros = [${Array.from({ length: 400 }, () => "0").join(",\n")}];\n`;
     // A long repeating run is a few reports that never overlap, not one per offset
-    expect((await run({ "src/z.ts": repetitive })).results.map((entry) => entry.context?.locations)).toEqual([
+    assert.deepStrictEqual((await run({ "src/z.ts": repetitive })).results.map((entry) => entry.context?.locations), [
       ["src/z.ts:1-200", "src/z.ts:201-400"],
       ["src/z.ts:1-100", "src/z.ts:101-200"],
       ["src/z.ts:1-50", "src/z.ts:51-100"],
@@ -128,10 +128,10 @@ describe("runDuplicateCodeRule", () => {
     const wrap = (start: string, end: string, body: string) => `// ${start}: kept on purpose\n${body}// ${end}\n`;
     const chaperone = wrap("chaperone-ignore-start", "chaperone-ignore-end", stats("b"));
     const jscpd = wrap("jscpd:ignore-start", "jscpd:ignore-end", stats("c"));
-    expect((await run({ "src/a.ts": stats("a"), "src/b.ts": chaperone, "src/c.ts": jscpd })).results).toEqual([]);
+    assert.deepStrictEqual((await run({ "src/a.ts": stats("a"), "src/b.ts": chaperone, "src/c.ts": jscpd })).results, []);
     // A marker in a string is not a comment
     const fake = `const marker = "chaperone-ignore-start";\n${stats("d")}`;
-    expect((await run({ "src/a.ts": stats("a"), "src/d.ts": fake })).results).toHaveLength(1);
+    assert.strictEqual((await run({ "src/a.ts": stats("a"), "src/d.ts": fake })).results.length, 1);
   });
 
   test("an ignored region splits the code around it, so no copy runs across it", () => {
@@ -144,7 +144,7 @@ describe("runDuplicateCodeRule", () => {
       ],
       { minTokens: 20, minLines: 1, ignoreMarkers: [CHAPERONE_IGNORE, JSCPD_IGNORE] }
     );
-    expect(clones.map((clone) => [clone.first.startLine, clone.first.endLine, clone.second.startLine, clone.second.endLine])).toEqual([
+    assert.deepStrictEqual(clones.map((clone) => [clone.first.startLine, clone.first.endLine, clone.second.startLine, clone.second.endLine]), [
       [1, 3, 1, 3],
       [4, 7, 7, 10],
     ]);
@@ -158,8 +158,8 @@ describe("runDuplicateCodeRule", () => {
     ];
     const options = { minTokens: 30, minLines: 1, ignoreMarkers: [] };
     const first = findClones(sources, options);
-    expect(findClones([...sources], options)).toEqual(first);
-    expect(first).toHaveLength(3);
+    assert.deepStrictEqual(findClones([...sources], options), first);
+    assert.strictEqual(first.length, 3);
   });
 });
 
@@ -173,7 +173,7 @@ describe("duplicate-code allow list", () => {
         { files: ["src/a.ts", "src/{c,d}.ts"], reason: "Generated" },
       ],
     });
-    expect(result.results).toEqual([]);
+    assert.deepStrictEqual(result.results, []);
   });
 
   test("an allow entry that matches no copy is reported", async () => {
@@ -183,7 +183,7 @@ describe("duplicate-code allow list", () => {
         { files: ["src/b.ts", "src/c.ts"], reason: "b and c are never paired: c is reported against a" },
       ],
     });
-    expect(result.results.map((entry) => [entry.file, entry.message])).toEqual([
+    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.message]), [
       ["src/c.ts", "Lines 1-7 repeat src/a.ts:1-7, 77 tokens"],
       [".chaperone.json", "allow entry for src/b.ts and src/c.ts no longer matches a copy. Remove it from the allow list."],
     ]);
@@ -195,7 +195,7 @@ describe("duplicate-code with --since", () => {
     const cwd = makeProject({ "src/a.ts": stats("a"), "src/b.ts": stats("b"), "src/c.tsx": header("C"), "src/d.tsx": header("D") });
     const context = createRuleContext(cwd, [], { changedFiles: new Set(["src/b.ts"]) });
     const result = await runDuplicateCodeRule(rule(), { cwd, ...OPTIONS, context });
-    expect(result.results.map((entry) => entry.context?.locations)).toEqual([["src/a.ts:1-7", "src/b.ts:1-7"]]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.locations), [["src/a.ts:1-7", "src/b.ts:1-7"]]);
   });
 });
 
@@ -223,8 +223,8 @@ describe("duplicate-code performance", () => {
     const clones = findClones(sources, { minTokens: 50, minLines: 5, ignoreMarkers: [CHAPERONE_IGNORE, JSCPD_IGNORE] });
     const elapsed = performance.now() - started;
 
-    expect(clones.map((clone) => clone.second.file)).toEqual(["src/x-copy-b.ts", "src/y-copy-d.tsx"]);
-    expect(elapsed).toBeLessThan(3000);
+    assert.deepStrictEqual(clones.map((clone) => clone.second.file), ["src/x-copy-b.ts", "src/y-copy-d.tsx"]);
+    assert.ok(elapsed < 3000);
   });
 });
 
@@ -233,23 +233,19 @@ describe("duplicate-code validation", () => {
   const diagnostics = (extra: Record<string, unknown>) => validateRule({ ...base, ...extra }, "c", []).diagnostics;
 
   test("a valid rule has no diagnostics", () => {
-    expect(diagnostics({ minTokens: 100, minLines: 5, allow: [{ files: ["a.ts", "b.ts"], reason: "why" }] })).toEqual([]);
+    assert.deepStrictEqual(diagnostics({ minTokens: 100, minLines: 5, allow: [{ files: ["a.ts", "b.ts"], reason: "why" }] }), []);
   });
 
   test("an allow entry names exactly two files and a reason", () => {
-    expect(diagnostics({ allow: [{ files: ["a.ts"], reason: "x" }] })[0]!.message).toBe(
-      '"allow[0].files" must name exactly two files'
-    );
-    expect(diagnostics({ allow: [{ files: ["a.ts", "b.ts"] }] })[0]!.message).toBe('missing required field "allow[0].reason"');
-    expect(diagnostics({ allow: [{ files: ["a.ts", "src/{b"], reason: "x" }] })[0]!.message).toContain(
-      '"allow[0].files[1]" is not a valid glob'
-    );
+    assert.strictEqual(diagnostics({ allow: [{ files: ["a.ts"], reason: "x" }] })[0]!.message, '"allow[0].files" must name exactly two files');
+    assert.strictEqual(diagnostics({ allow: [{ files: ["a.ts", "b.ts"] }] })[0]!.message, 'missing required field "allow[0].reason"');
+    assert.ok(diagnostics({ allow: [{ files: ["a.ts", "src/{b"], reason: "x" }] })[0]!.message.includes('"allow[0].files[1]" is not a valid glob'));
   });
 
   test("unknown fields are warnings with a suggestion, bad limits are errors", () => {
     const [warning] = diagnostics({ minToken: 50 });
-    expect(warning).toMatchObject({ level: "warning" });
-    expect(warning!.message).toContain('did you mean "minTokens"?');
-    expect(diagnostics({ minLines: 0 })[0]!.message).toBe('"minLines" must be at least 1');
+    assertMatchObject(warning, { level: "warning" });
+    assert.ok(warning!.message.includes('did you mean "minTokens"?'));
+    assert.strictEqual(diagnostics({ minLines: 0 })[0]!.message, '"minLines" must be at least 1');
   });
 });

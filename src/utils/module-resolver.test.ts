@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
 import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
 import { parseJsonc } from "./jsonc.ts";
 import { createModuleResolver, matchTsconfigPaths } from "./module-resolver.ts";
@@ -7,13 +8,11 @@ afterEach(cleanupProjects);
 
 describe("parseJsonc", () => {
   test("accepts comments and trailing commas, and keeps // inside strings", () => {
-    expect(
-      parseJsonc(`{
+    assert.deepStrictEqual(parseJsonc(`{
         // comment
         "a": "http://example.com", /* block */
         "b": [1, 2,],
-      }`)
-    ).toEqual({ a: "http://example.com", b: [1, 2] });
+      }`), { a: "http://example.com", b: [1, 2] });
   });
 });
 
@@ -23,10 +22,10 @@ describe("matchTsconfigPaths", () => {
       pathsBase: "/root",
       paths: { "@/*": ["src/*"], "@/features/*": ["src/modules/*"], "@config": ["config/index.ts"] },
     };
-    expect(matchTsconfigPaths("@/features/auth", paths)).toEqual(["/root/src/modules/auth"]);
-    expect(matchTsconfigPaths("@/shared/ui", paths)).toEqual(["/root/src/shared/ui"]);
-    expect(matchTsconfigPaths("@config", paths)).toEqual(["/root/config/index.ts"]);
-    expect(matchTsconfigPaths("react", paths)).toEqual([]);
+    assert.deepStrictEqual(matchTsconfigPaths("@/features/auth", paths), ["/root/src/modules/auth"]);
+    assert.deepStrictEqual(matchTsconfigPaths("@/shared/ui", paths), ["/root/src/shared/ui"]);
+    assert.deepStrictEqual(matchTsconfigPaths("@config", paths), ["/root/config/index.ts"]);
+    assert.deepStrictEqual(matchTsconfigPaths("react", paths), []);
   });
 });
 
@@ -41,14 +40,14 @@ describe("createModuleResolver", () => {
     });
     const resolver = createModuleResolver({ root });
 
-    expect(resolver.resolve("../features/auth", "src/app/main.ts")).toBe("src/features/auth/index.ts");
-    expect(resolver.resolve("../lib/util", "src/app/main.ts")).toBe("src/lib/util.ts");
-    expect(resolver.resolve("../lib/util.js", "src/app/main.ts")).toBe("src/lib/util.ts");
-    expect(resolver.resolve("../lib/view.js", "src/app/main.ts")).toBe("src/lib/view.tsx");
-    expect(resolver.resolve("../data.json", "src/app/main.ts")).toBe("src/data.json");
-    expect(resolver.resolve("../missing", "src/app/main.ts")).toBeNull();
-    expect(resolver.resolve("react", "src/app/main.ts")).toBeNull();
-    expect(resolver.resolve("../../../outside", "src/app/main.ts")).toBeNull();
+    assert.strictEqual(resolver.resolve("../features/auth", "src/app/main.ts"), "src/features/auth/index.ts");
+    assert.strictEqual(resolver.resolve("../lib/util", "src/app/main.ts"), "src/lib/util.ts");
+    assert.strictEqual(resolver.resolve("../lib/util.js", "src/app/main.ts"), "src/lib/util.ts");
+    assert.strictEqual(resolver.resolve("../lib/view.js", "src/app/main.ts"), "src/lib/view.tsx");
+    assert.strictEqual(resolver.resolve("../data.json", "src/app/main.ts"), "src/data.json");
+    assert.strictEqual(resolver.resolve("../missing", "src/app/main.ts"), null);
+    assert.strictEqual(resolver.resolve("react", "src/app/main.ts"), null);
+    assert.strictEqual(resolver.resolve("../../../outside", "src/app/main.ts"), null);
   });
 
   test("resolves tsconfig paths aliases from the nearest tsconfig.json", () => {
@@ -63,9 +62,9 @@ describe("createModuleResolver", () => {
     });
     const resolver = createModuleResolver({ root });
 
-    expect(resolver.resolve("@/features/auth", "src/app/main.ts")).toBe("src/features/auth/index.ts");
-    expect(resolver.resolve("@/shared/ui/button", "src/app/main.ts")).toBe("src/shared/ui/button.tsx");
-    expect(resolver.resolve("@/missing", "src/app/main.ts")).toBeNull();
+    assert.strictEqual(resolver.resolve("@/features/auth", "src/app/main.ts"), "src/features/auth/index.ts");
+    assert.strictEqual(resolver.resolve("@/shared/ui/button", "src/app/main.ts"), "src/shared/ui/button.tsx");
+    assert.strictEqual(resolver.resolve("@/missing", "src/app/main.ts"), null);
   });
 
   test("a nearest tsconfig.json that is an array is a config without paths, not a missing one", () => {
@@ -77,7 +76,7 @@ describe("createModuleResolver", () => {
     });
     const resolver = createModuleResolver({ root });
 
-    expect(resolver.resolve("@/features/auth", "src/app/main.ts")).toBeNull();
+    assert.strictEqual(resolver.resolve("@/features/auth", "src/app/main.ts"), null);
   });
 
   test("follows extends, and resolves paths relative to the config that declares them", () => {
@@ -90,11 +89,9 @@ describe("createModuleResolver", () => {
     });
     const resolver = createModuleResolver({ root });
 
-    expect(resolver.resolve("@/features/x", "apps/web/src/app/main.ts")).toBe("apps/web/src/features/x/index.ts");
+    assert.strictEqual(resolver.resolve("@/features/x", "apps/web/src/app/main.ts"), "apps/web/src/features/x/index.ts");
     // Files outside apps/web use the root tsconfig, which inherits the same alias
-    expect(resolver.resolve("@/features/x", "packages/client/src/index.ts")).toBe(
-      "apps/web/src/features/x/index.ts"
-    );
+    assert.strictEqual(resolver.resolve("@/features/x", "packages/client/src/index.ts"), "apps/web/src/features/x/index.ts");
   });
 
   test("uses baseUrl for paths and for bare specifiers", () => {
@@ -105,8 +102,8 @@ describe("createModuleResolver", () => {
     });
     const resolver = createModuleResolver({ root });
 
-    expect(resolver.resolve("~/components/button", "src/app.ts")).toBe("src/components/button.ts");
-    expect(resolver.resolve("components/button", "src/app.ts")).toBe("src/components/button.ts");
+    assert.strictEqual(resolver.resolve("~/components/button", "src/app.ts"), "src/components/button.ts");
+    assert.strictEqual(resolver.resolve("components/button", "src/app.ts"), "src/components/button.ts");
   });
 
   test("follows extends into packages", () => {
@@ -117,7 +114,7 @@ describe("createModuleResolver", () => {
       "src/b.ts": "",
     });
     const resolver = createModuleResolver({ root });
-    expect(resolver.resolve("#/b", "src/a.ts")).toBe("src/b.ts");
+    assert.strictEqual(resolver.resolve("#/b", "src/a.ts"), "src/b.ts");
   });
 
   test("looks into project references when the nearest config has no paths", () => {
@@ -128,7 +125,7 @@ describe("createModuleResolver", () => {
       "src/b.ts": "",
     });
     const resolver = createModuleResolver({ root });
-    expect(resolver.resolve("@/b", "src/a.ts")).toBe("src/b.ts");
+    assert.strictEqual(resolver.resolve("@/b", "src/a.ts"), "src/b.ts");
   });
 
   test("does not resolve aliases when tsconfig paths are disabled", () => {
@@ -137,12 +134,12 @@ describe("createModuleResolver", () => {
       "src/a.ts": "",
       "src/b.ts": "",
     });
-    expect(createModuleResolver({ root, useTsconfigPaths: false }).resolve("@/b", "src/a.ts")).toBeNull();
+    assert.strictEqual(createModuleResolver({ root, useTsconfigPaths: false }).resolve("@/b", "src/a.ts"), null);
   });
 
   test("only reports files the caller says exist", () => {
     const root = makeProject({ "src/a.ts": "", "src/b.ts": "" });
     const resolver = createModuleResolver({ root, fileExists: (path) => path === "src/a.ts" });
-    expect(resolver.resolve("./b", "src/a.ts")).toBeNull();
+    assert.strictEqual(resolver.resolve("./b", "src/a.ts"), null);
   });
 });

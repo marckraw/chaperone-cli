@@ -13,34 +13,56 @@ permissions:
 
 jobs:
   test:
+    name: test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The first Node 24 (the oldest Chaperone supports), the newest 24, and the newest Node.
+        node: ["24.0.0", "24", "latest"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: oxlint alone (timed; the self-check below runs it too)
+        run: npm run lint
+
+      - name: Self-check (Chaperone checks itself, including tsc and oxlint)
+        run: npm run check
+
+  # The release binaries are still compiled with Bun until Chaperone ships on npm (MAR-6005).
+  binary:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      # oxlint (in the self-check) loads a TypeScript plugin and starts tsrs with Node: 22.18 or later.
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
+
+      - name: Setup Bun (compiles the binary)
+        uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Test
-        run: bun test
-
-      - name: oxlint alone (timed; the self-check below runs it too)
-        run: bun run lint
-
-      - name: Self-check (Chaperone checks itself, including tsc and oxlint)
-        run: bun run src/cli.ts check
+        run: npm ci
 
       - name: Build binary
-        run: bun run build
+        run: npm run build
 
       - name: Self-check with the compiled binary
         shell: bash
@@ -56,5 +78,5 @@ jobs:
         run: |
           set -euo pipefail
           for binary in bin/chaperone-*; do
-            CHAPERONE_TEST_BINARY="$binary" bun test src/launcher/compiled.test.ts
+            CHAPERONE_TEST_BINARY="$binary" node --test src/launcher/compiled.test.ts
           done

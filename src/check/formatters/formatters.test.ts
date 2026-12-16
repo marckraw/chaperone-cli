@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { assertMatchObject } from "../../testing/assert.ts";
 import type { CheckResult, CheckSummary } from "../types.ts";
 import { format, formatAI, formatJson, formatText } from "./index.ts";
 
@@ -54,14 +56,12 @@ function summary(overrides: Partial<CheckSummary> = {}): CheckSummary {
 describe("status line", () => {
   test("PASSED is qualified when tools were skipped or rules matched no files", () => {
     const text = formatText(summary());
-    expect(text).toContain(
-      "PASSED, but not everything was checked: 1 tool skipped (eslint); 1 rule matched no files (vue-only)"
-    );
-    expect(formatAI(summary())).toContain("**Status:** PASSED, but not everything was checked");
+    assert.ok(text.includes("PASSED, but not everything was checked: 1 tool skipped (eslint); 1 rule matched no files (vue-only)"));
+    assert.ok(formatAI(summary()).includes("**Status:** PASSED, but not everything was checked"));
 
     const json = JSON.parse(formatJson(summary()));
-    expect(json.status).toBe("passed-with-gaps");
-    expect(json.gaps).toEqual(["1 tool skipped (eslint)", "1 rule matched no files (vue-only)"]);
+    assert.strictEqual(json.status, "passed-with-gaps");
+    assert.deepStrictEqual(json.gaps, ["1 tool skipped (eslint)", "1 rule matched no files (vue-only)"]);
   });
 
   test("a complete pass is plain PASSED", () => {
@@ -71,36 +71,38 @@ describe("status line", () => {
       disabledRules: [],
       diagnostics: [],
     });
-    expect(formatText(complete)).toContain("Chaperone Check - PASSED\n");
-    expect(JSON.parse(formatJson(complete)).status).toBe("passed");
+    assert.ok(formatText(complete).includes("Chaperone Check - PASSED\n"));
+    assert.strictEqual(JSON.parse(formatJson(complete)).status, "passed");
   });
 });
 
 describe("every format reports skipped tools, zero-match rules, disabled rules and config warnings", () => {
-  test.each(["text", "json", "ai"] as const)("%s", (outputFormat) => {
-    const output = format(summary(), outputFormat);
-    expect(output).toContain("no ESLint config in the project root");
-    expect(output).toContain("Prettier exited with code 2");
-    expect(output).toContain("matched no files");
-    expect(output).toContain("preset/no-legacy-dirs");
-    expect(output).toContain("mustmatch");
-  });
+  for (const outputFormat of ["text", "json", "ai"] as const) {
+    test(`${outputFormat}`, () => {
+      const output = format(summary(), outputFormat);
+      assert.ok(output.includes("no ESLint config in the project root"));
+      assert.ok(output.includes("Prettier exited with code 2"));
+      assert.ok(output.includes("matched no files"));
+      assert.ok(output.includes("preset/no-legacy-dirs"));
+      assert.ok(output.includes("mustmatch"));
+    });
+  }
 });
 
 describe("formatAI", () => {
   test("includes each result's context", () => {
     const output = formatAI(summary({ results: [result()] }));
-    expect(output).toContain("- **src/a.ts:3:5** — ERROR: No console.log");
-    expect(output).toContain("  - Found: `console.log(`");
-    expect(output).toContain("  - Expected: no console; actual: console.log");
+    assert.ok(output.includes("- **src/a.ts:3:5** — ERROR: No console.log"));
+    assert.ok(output.includes("  - Found: `console.log(`"));
+    assert.ok(output.includes("  - Expected: no console; actual: console.log"));
   });
 
   test("caps results per rule and says how many were omitted", () => {
     const many = Array.from({ length: 25 }, (_, index) => result({ file: `src/f${String(index).padStart(2, "0")}.ts` }));
     const output = formatAI(summary({ results: many }), { maxPerRule: 20 });
-    expect(output.match(/— ERROR: No console\.log/g)).toHaveLength(20);
-    expect(output).toContain("… and 5 more for `regex/no-console`");
-    expect(output).toContain("5 result(s) were omitted above");
+    assert.strictEqual(output.match(/— ERROR: No console\.log/g)!.length, 20);
+    assert.ok(output.includes("… and 5 more for `regex/no-console`"));
+    assert.ok(output.includes("5 result(s) were omitted above"));
   });
 
   test("--quiet lists only errors", () => {
@@ -108,27 +110,27 @@ describe("formatAI", () => {
       summary({ results: [result(), result({ rule: "regex/no-todo", severity: "warning", message: "No TODO" })] }),
       { quiet: true }
     );
-    expect(output).toContain("regex/no-console");
-    expect(output).not.toContain("regex/no-todo");
+    assert.ok(output.includes("regex/no-console"));
+    assert.ok(!output.includes("regex/no-todo"));
   });
 });
 
 describe("formatJson", () => {
   test("includes runners, rules, disabled rules and diagnostics", () => {
     const json = JSON.parse(formatJson(summary({ results: [result()] })));
-    expect(json.success).toBe(false);
-    expect(json.runners.map((runner: { status: string }) => runner.status)).toEqual(["passed", "skipped", "error"]);
-    expect(json.rules[1]).toMatchObject({ id: "vue-only", status: "no-files", filesChecked: 0 });
-    expect(json.disabledRules).toEqual([{ id: "preset/no-legacy-dirs", source: ".chaperone.json" }]);
-    expect(json.diagnostics[0].message).toBe('unknown field "mustmatch" is ignored');
-    expect(json.results[0].context.matchedText).toBe("console.log(");
+    assert.strictEqual(json.success, false);
+    assert.deepStrictEqual(json.runners.map((runner: { status: string }) => runner.status), ["passed", "skipped", "error"]);
+    assertMatchObject(json.rules[1], { id: "vue-only", status: "no-files", filesChecked: 0 });
+    assert.deepStrictEqual(json.disabledRules, [{ id: "preset/no-legacy-dirs", source: ".chaperone.json" }]);
+    assert.strictEqual(json.diagnostics[0].message, 'unknown field "mustmatch" is ignored');
+    assert.strictEqual(json.results[0].context.matchedText, "console.log(");
   });
 });
 
 describe("formatText", () => {
   test("no ANSI codes unless colour is requested", () => {
-    expect(formatText(summary({ results: [result()] }))).not.toContain("\x1b[");
-    expect(formatText(summary({ results: [result()] }), { color: true })).toContain("\x1b[");
+    assert.ok(!formatText(summary({ results: [result()] })).includes("\x1b["));
+    assert.ok(formatText(summary({ results: [result()] }), { color: true }).includes("\x1b["));
   });
 });
 
@@ -153,8 +155,8 @@ describe("partly checked rules", () => {
         })
       )
     );
-    expect(json.status).toBe("passed-with-gaps");
-    expect(json.gaps).toEqual(["1 rule only partly checked (layers; see the notices)"]);
+    assert.strictEqual(json.status, "passed-with-gaps");
+    assert.deepStrictEqual(json.gaps, ["1 rule only partly checked (layers; see the notices)"]);
   });
 });
 
@@ -166,11 +168,9 @@ describe("locations", () => {
       context: { matchedText: "a b c d", locations: ["src/a.tsx:1:42", "src/b.tsx:4:9", "src/c.tsx:7:3"] },
     });
     const text = formatText(summary({ results: [repeated] }));
-    expect(text).toContain("    Locations:\n      src/a.tsx:1:42\n      src/b.tsx:4:9\n      src/c.tsx:7:3");
-    expect(formatAI(summary({ results: [repeated] }))).toContain(
-      "  - Locations: `src/a.tsx:1:42`, `src/b.tsx:4:9`, `src/c.tsx:7:3`"
-    );
-    expect(JSON.parse(formatJson(summary({ results: [repeated] }))).results[0].context.locations).toHaveLength(3);
+    assert.ok(text.includes("    Locations:\n      src/a.tsx:1:42\n      src/b.tsx:4:9\n      src/c.tsx:7:3"));
+    assert.ok(formatAI(summary({ results: [repeated] })).includes("  - Locations: `src/a.tsx:1:42`, `src/b.tsx:4:9`, `src/c.tsx:7:3`"));
+    assert.strictEqual(JSON.parse(formatJson(summary({ results: [repeated] }))).results[0].context.locations.length, 3);
   });
 });
 
@@ -187,30 +187,32 @@ describe("baseline", () => {
     },
   });
 
-  test.each(["text", "json", "ai"] as const)("%s separates new from baselined, and reports stale entries", (outputFormat) => {
-    const output = format(withBaseline, outputFormat);
-    expect(output).toContain("src/new.ts");
-    expect(output).toContain("src/fixed.ts");
-    if (outputFormat === "json") {
-      const json = JSON.parse(output);
-      expect(json.results.map((entry: { file: string }) => entry.file)).toEqual(["src/new.ts"]);
-      expect(json.baseline.baselined).toMatchObject({ errors: 1, warnings: 0 });
-      expect(json.baseline.baselined.results[0].file).toBe("src/legacy.ts");
-    } else {
-      // Legacy violations are counted per rule, never listed with the new ones
-      expect(output).not.toContain("src/legacy.ts");
-      expect(output).toMatch(/regex\/no-console`?: 1( baselined)?/);
-    }
-  });
+  for (const outputFormat of ["text", "json", "ai"] as const) {
+    test(`${outputFormat} separates new from baselined, and reports stale entries`, () => {
+      const output = format(withBaseline, outputFormat);
+      assert.ok(output.includes("src/new.ts"));
+      assert.ok(output.includes("src/fixed.ts"));
+      if (outputFormat === "json") {
+        const json = JSON.parse(output);
+        assert.deepStrictEqual(json.results.map((entry: { file: string }) => entry.file), ["src/new.ts"]);
+        assertMatchObject(json.baseline.baselined, { errors: 1, warnings: 0 });
+        assert.strictEqual(json.baseline.baselined.results[0].file, "src/legacy.ts");
+      } else {
+        // Legacy violations are counted per rule, never listed with the new ones
+        assert.ok(!output.includes("src/legacy.ts"));
+        assert.match(output, /regex\/no-console`?: 1( baselined)?/);
+      }
+    });
+  }
 
   test("text heads the listed violations as new", () => {
-    expect(formatText(withBaseline)).toContain("New violations (not in .chaperone-baseline.json):");
+    assert.ok(formatText(withBaseline).includes("New violations (not in .chaperone-baseline.json):"));
   });
 
   test("without a baseline nothing changes", () => {
     const plain = summary({ results: [fresh] });
-    expect(formatText(plain)).not.toContain("Baseline");
-    expect(formatAI(plain)).not.toContain("Baseline");
-    expect(JSON.parse(formatJson(plain)).baseline).toBeUndefined();
+    assert.ok(!formatText(plain).includes("Baseline"));
+    assert.ok(!formatAI(plain).includes("Baseline"));
+    assert.strictEqual(JSON.parse(formatJson(plain)).baseline, undefined);
   });
 });

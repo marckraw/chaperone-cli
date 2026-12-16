@@ -18,11 +18,18 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Compiles the binaries (build.ts), until Chaperone ships on npm (MAR-6005)
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: Resolve release tag
         id: meta
@@ -55,7 +62,7 @@ jobs:
 
       - name: Build binaries
         if: steps.meta.outputs.skip != 'true'
-        run: bun run build:all
+        run: npm run build:all
 
       # Every released launcher (src/launcher) downloads pinned versions as v<version>/chaperone-<os>-<arch>
       # and checks them against v<version>/SHA256SUMS.txt: keep the asset names and this file as they are.

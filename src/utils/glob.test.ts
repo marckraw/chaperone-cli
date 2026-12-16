@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
 import { chmodSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
@@ -16,124 +17,124 @@ afterEach(cleanupProjects);
 
 describe("matchGlob", () => {
   test("a trailing ** matches everything below", () => {
-    expect(matchGlob("src/a.ts", "src/**")).toBe(true);
-    expect(matchGlob("src/a/b/c.ts", "src/**")).toBe(true);
-    expect(matchGlob("lib/a.ts", "src/**")).toBe(false);
+    assert.strictEqual(matchGlob("src/a.ts", "src/**"), true);
+    assert.strictEqual(matchGlob("src/a/b/c.ts", "src/**"), true);
+    assert.strictEqual(matchGlob("lib/a.ts", "src/**"), false);
   });
 
   test("**/ matches zero or more directories", () => {
-    expect(matchGlob("a.test.ts", "**/*.test.ts")).toBe(true);
-    expect(matchGlob("src/deep/a.test.ts", "**/*.test.ts")).toBe(true);
-    expect(matchGlob("src/a.ts", "**/*.test.ts")).toBe(false);
+    assert.strictEqual(matchGlob("a.test.ts", "**/*.test.ts"), true);
+    assert.strictEqual(matchGlob("src/deep/a.test.ts", "**/*.test.ts"), true);
+    assert.strictEqual(matchGlob("src/a.ts", "**/*.test.ts"), false);
   });
 
   test("single * does not cross directories", () => {
-    expect(matchGlob("src/check/rules/regex.ts", "src/check/rules/*.ts")).toBe(true);
-    expect(matchGlob("src/check/rules/utils/x.ts", "src/check/rules/*.ts")).toBe(false);
+    assert.strictEqual(matchGlob("src/check/rules/regex.ts", "src/check/rules/*.ts"), true);
+    assert.strictEqual(matchGlob("src/check/rules/utils/x.ts", "src/check/rules/*.ts"), false);
   });
 
   test("supports braces, including nested braces", () => {
-    expect(matchGlob("src/a.tsx", "src/**/*.{ts,tsx}")).toBe(true);
-    expect(matchGlob("src/a/b.ts", "src/**/*.{ts,tsx}")).toBe(true);
-    expect(matchGlob("src/a.js", "src/**/*.{ts,tsx}")).toBe(false);
-    expect(matchGlob("src/c/x.ts", "src/{a,{b,c}}/*.ts")).toBe(true);
+    assert.strictEqual(matchGlob("src/a.tsx", "src/**/*.{ts,tsx}"), true);
+    assert.strictEqual(matchGlob("src/a/b.ts", "src/**/*.{ts,tsx}"), true);
+    assert.strictEqual(matchGlob("src/a.js", "src/**/*.{ts,tsx}"), false);
+    assert.strictEqual(matchGlob("src/c/x.ts", "src/{a,{b,c}}/*.ts"), true);
   });
 
   test("matches dotfiles with *", () => {
-    expect(matchGlob(".github/workflows/ci.yml", "**/*.yml")).toBe(true);
-    expect(matchGlob(".chaperone.json", "*.json")).toBe(true);
+    assert.strictEqual(matchGlob(".github/workflows/ci.yml", "**/*.yml"), true);
+    assert.strictEqual(matchGlob(".chaperone.json", "*.json"), true);
   });
 
   test("treats +, ( and ) as literal characters", () => {
-    expect(matchGlob("src/routes/+page.svelte", "src/routes/+page.svelte")).toBe(true);
-    expect(matchGlob("src/routes/+page.svelte", "src/**/*.svelte")).toBe(true);
-    expect(matchGlob("src/app/(marketing)/a/page.tsx", "src/app/(marketing)/**/*.tsx")).toBe(true);
+    assert.strictEqual(matchGlob("src/routes/+page.svelte", "src/routes/+page.svelte"), true);
+    assert.strictEqual(matchGlob("src/routes/+page.svelte", "src/**/*.svelte"), true);
+    assert.strictEqual(matchGlob("src/app/(marketing)/a/page.tsx", "src/app/(marketing)/**/*.tsx"), true);
   });
 
   test("literal paths with brackets match unescaped, and escaped brackets work too", () => {
-    expect(matchGlob("src/app/[id]/page.tsx", "src/app/[id]/page.tsx")).toBe(true);
-    expect(matchGlob("src/app/[id]/page.tsx", "src/app/\\[id\\]/page.tsx")).toBe(true);
-    expect(matchGlob("src/app/[id]/page.tsx", "src/app/**/page.tsx")).toBe(true);
+    assert.strictEqual(matchGlob("src/app/[id]/page.tsx", "src/app/[id]/page.tsx"), true);
+    assert.strictEqual(matchGlob("src/app/[id]/page.tsx", "src/app/\\[id\\]/page.tsx"), true);
+    assert.strictEqual(matchGlob("src/app/[id]/page.tsx", "src/app/**/page.tsx"), true);
   });
 
   test("ignores a leading ./", () => {
-    expect(matchGlob("./src/a.ts", "./src/*.ts")).toBe(true);
+    assert.strictEqual(matchGlob("./src/a.ts", "./src/*.ts"), true);
   });
 });
 
 describe("staticPrefix", () => {
   test("returns the literal leading directories", () => {
-    expect(staticPrefix("src/**/*.ts")).toBe("src/");
-    expect(staticPrefix("apps/*/src/**")).toBe("apps/");
-    expect(staticPrefix("**/*.ts")).toBe("");
-    expect(staticPrefix("{src,lib}/*.ts")).toBe("");
-    expect(staticPrefix("package.json")).toBe("package.json");
+    assert.strictEqual(staticPrefix("src/**/*.ts"), "src/");
+    assert.strictEqual(staticPrefix("apps/*/src/**"), "apps/");
+    assert.strictEqual(staticPrefix("**/*.ts"), "");
+    assert.strictEqual(staticPrefix("{src,lib}/*.ts"), "");
+    assert.strictEqual(staticPrefix("package.json"), "package.json");
   });
 });
 
 describe("checkGlobSyntax", () => {
   test("accepts valid patterns", () => {
-    expect(checkGlobSyntax("src/**/*.{ts,tsx}")).toBeNull();
-    expect(checkGlobSyntax("src/app/\\[id\\]/page.tsx")).toBeNull();
+    assert.strictEqual(checkGlobSyntax("src/**/*.{ts,tsx}"), null);
+    assert.strictEqual(checkGlobSyntax("src/app/\\[id\\]/page.tsx"), null);
   });
 
   test("reports unbalanced braces and brackets", () => {
-    expect(checkGlobSyntax("src/*.{ts,tsx")).toContain("{");
-    expect(checkGlobSyntax("src/*.ts}")).toContain("}");
-    expect(checkGlobSyntax("src/[abc")).toContain("[");
-    expect(checkGlobSyntax("  ")).toBe("pattern is empty");
+    assert.ok(checkGlobSyntax("src/*.{ts,tsx")!.includes("{"));
+    assert.ok(checkGlobSyntax("src/*.ts}")!.includes("}"));
+    assert.ok(checkGlobSyntax("src/[abc")!.includes("["));
+    assert.strictEqual(checkGlobSyntax("  "), "pattern is empty");
   });
 });
 
 describe("compileExcludes", () => {
   test("a plain name matches that path segment at any depth, not a prefix", () => {
     const matcher = compileExcludes(["dist"]);
-    expect(matcher.excludes("dist/index.js")).toBe(true);
-    expect(matcher.excludes("packages/x/dist/index.js")).toBe(true);
-    expect(matcher.excludes("distribution/index.js")).toBe(false);
-    expect(matcher.excludes("src/dist.ts")).toBe(false);
+    assert.strictEqual(matcher.excludes("dist/index.js"), true);
+    assert.strictEqual(matcher.excludes("packages/x/dist/index.js"), true);
+    assert.strictEqual(matcher.excludes("distribution/index.js"), false);
+    assert.strictEqual(matcher.excludes("src/dist.ts"), false);
   });
 
   test("a leading slash anchors a name to the project root", () => {
     const matcher = compileExcludes(["/build"]);
-    expect(matcher.excludes("build/out.js")).toBe(true);
-    expect(matcher.excludes("src/build/tool.ts")).toBe(false);
+    assert.strictEqual(matcher.excludes("build/out.js"), true);
+    assert.strictEqual(matcher.excludes("src/build/tool.ts"), false);
   });
 
   test("patterns with a slash are anchored and exclude everything below", () => {
     const matcher = compileExcludes(["src/generated"]);
-    expect(matcher.excludes("src/generated/a.ts")).toBe(true);
-    expect(matcher.excludes("src/generated")).toBe(true);
-    expect(matcher.excludes("lib/src/generated/a.ts")).toBe(false);
-    expect(matcher.excludes("src/generated-extra/a.ts")).toBe(false);
+    assert.strictEqual(matcher.excludes("src/generated/a.ts"), true);
+    assert.strictEqual(matcher.excludes("src/generated"), true);
+    assert.strictEqual(matcher.excludes("lib/src/generated/a.ts"), false);
+    assert.strictEqual(matcher.excludes("src/generated-extra/a.ts"), false);
   });
 
   test("**/ patterns exclude at any depth, including the root", () => {
     const matcher = compileExcludes(["**/*.md", "**/__tests__/**"]);
-    expect(matcher.excludes("AGENTS.md")).toBe(true);
-    expect(matcher.excludes("docs/guide/intro.md")).toBe(true);
-    expect(matcher.excludes("src/__tests__/a.ts")).toBe(true);
-    expect(matcher.excludes("src/a.ts")).toBe(false);
+    assert.strictEqual(matcher.excludes("AGENTS.md"), true);
+    assert.strictEqual(matcher.excludes("docs/guide/intro.md"), true);
+    assert.strictEqual(matcher.excludes("src/__tests__/a.ts"), true);
+    assert.strictEqual(matcher.excludes("src/a.ts"), false);
   });
 
   test("braces work in excludes", () => {
     const matcher = compileExcludes(["**/*.test.{ts,tsx}"]);
-    expect(matcher.excludes("src/a.test.tsx")).toBe(true);
-    expect(matcher.excludes("src/a.test.ts")).toBe(true);
-    expect(matcher.excludes("src/a.tsx")).toBe(false);
+    assert.strictEqual(matcher.excludes("src/a.test.tsx"), true);
+    assert.strictEqual(matcher.excludes("src/a.test.ts"), true);
+    assert.strictEqual(matcher.excludes("src/a.tsx"), false);
   });
 
   test("slash-less globs match names at any depth", () => {
     const matcher = compileExcludes(["*.d.ts"]);
-    expect(matcher.excludes("types.d.ts")).toBe(true);
-    expect(matcher.excludes("src/deep/types.d.ts")).toBe(true);
+    assert.strictEqual(matcher.excludes("types.d.ts"), true);
+    assert.strictEqual(matcher.excludes("src/deep/types.d.ts"), true);
   });
 
   test("the last matching pattern wins and ! re-includes", () => {
     const matcher = compileExcludes(["build", "!src/build"]);
-    expect(matcher.excludes("build/a.js")).toBe(true);
-    expect(matcher.excludes("src/build/a.ts")).toBe(false);
-    expect(matcher.excludes("lib/build/a.ts")).toBe(true);
+    assert.strictEqual(matcher.excludes("build/a.js"), true);
+    assert.strictEqual(matcher.excludes("src/build/a.ts"), false);
+    assert.strictEqual(matcher.excludes("lib/build/a.ts"), true);
   });
 });
 
@@ -156,9 +157,9 @@ describe("walkFiles", () => {
       },
     });
 
-    expect(files).toEqual(["packages/x/src/b.ts", "src/a.ts"]);
-    expect(visited.some((path) => path.includes("node_modules"))).toBe(false);
-    expect(visited.some((path) => path.includes(".git"))).toBe(false);
+    assert.deepStrictEqual(files, ["packages/x/src/b.ts", "src/a.ts"]);
+    assert.strictEqual(visited.some((path) => path.includes("node_modules")), false);
+    assert.strictEqual(visited.some((path) => path.includes(".git")), false);
   });
 
   test("handles paths containing +, (, ), [ and ]", () => {
@@ -167,7 +168,7 @@ describe("walkFiles", () => {
       "src/app/(marketing)/[slug]/page.tsx": "",
     });
 
-    expect(walkFiles(root)).toEqual(["src/app/(marketing)/[slug]/page.tsx", "src/routes/+page.svelte"]);
+    assert.deepStrictEqual(walkFiles(root), ["src/app/(marketing)/[slug]/page.tsx", "src/routes/+page.svelte"]);
   });
 
   test("includes symlinked files but does not follow symlinked directories", () => {
@@ -178,17 +179,17 @@ describe("walkFiles", () => {
       "linked": { symlink: "real" },
     });
 
-    expect(walkFiles(root)).toEqual(["AGENTS.md", "CLAUDE.md", "real/a.ts"]);
+    assert.deepStrictEqual(walkFiles(root), ["AGENTS.md", "CLAUDE.md", "real/a.ts"]);
   });
 
   test("walks only below the base directory", () => {
     const root = makeProject({ "a/x.ts": "", "b/y.ts": "" });
-    expect(walkFiles(root, { base: "b" })).toEqual(["b/y.ts"]);
+    assert.deepStrictEqual(walkFiles(root, { base: "b" }), ["b/y.ts"]);
   });
 
   test("a negated exclude lets the walker enter an otherwise excluded directory", () => {
     const root = makeProject({ "build/a.js": "", "src/build/b.ts": "" });
-    expect(walkFiles(root, { exclude: ["build", "!src/build"] })).toEqual(["src/build/b.ts"]);
+    assert.deepStrictEqual(walkFiles(root, { exclude: ["build", "!src/build"] }), ["src/build/b.ts"]);
   });
 });
 
@@ -200,12 +201,12 @@ describe("globSync", () => {
       "other/c.mdc": "",
     });
 
-    expect(globSync(".cursor/rules/*.mdc", { cwd: root })).toEqual([".cursor/rules/a.mdc"]);
+    assert.deepStrictEqual(globSync(".cursor/rules/*.mdc", { cwd: root }), [".cursor/rules/a.mdc"]);
   });
 
   test("honours ignore patterns", () => {
     const root = makeProject({ "src/a.ts": "", "src/gen/b.ts": "" });
-    expect(globSync("src/**/*.ts", { cwd: root, ignore: ["src/gen"] })).toEqual(["src/a.ts"]);
+    assert.deepStrictEqual(globSync("src/**/*.ts", { cwd: root, ignore: ["src/gen"] }), ["src/a.ts"]);
   });
 });
 
@@ -223,9 +224,9 @@ describe("excludes follow .gitignore: nothing below an excluded directory comes 
         return readdirSync(path, { withFileTypes: true });
       },
     });
-    expect(files).toEqual(["src/a.generated.ts"]);
-    expect(visited.some((path) => path.includes("node_modules"))).toBe(false);
-    expect(compileExcludes(["node_modules", "!*.generated.ts"]).excludes("node_modules/pkg/b.generated.ts")).toBe(true);
+    assert.deepStrictEqual(files, ["src/a.generated.ts"]);
+    assert.strictEqual(visited.some((path) => path.includes("node_modules")), false);
+    assert.strictEqual(compileExcludes(["node_modules", "!*.generated.ts"]).excludes("node_modules/pkg/b.generated.ts"), true);
   });
 
   test("reports directories that cannot be read", () => {
@@ -234,9 +235,9 @@ describe("excludes follow .gitignore: nothing below an excluded directory comes 
     try {
       const unreadable: string[] = [];
       const files = walkFiles(root, { onUnreadable: (path) => unreadable.push(path) });
-      expect(files).toEqual(["open/a.ts"]);
+      assert.deepStrictEqual(files, ["open/a.ts"]);
       if (process.getuid?.() !== 0) {
-        expect(unreadable).toEqual(["locked"]);
+        assert.deepStrictEqual(unreadable, ["locked"]);
       }
     } finally {
       chmodSync(join(root, "locked"), 0o755);
@@ -256,14 +257,14 @@ describe("scanFiles lists files as Bun.Glob#scanSync did (package exports target
 
   test("keeps the pattern's leading ./ and lists only matching files", () => {
     const root = makeProject(files);
-    expect(scanFiles("./dist/*.d.ts", root)).toEqual(["./dist/a.d.ts"]);
-    expect(scanFiles("dist/*.d.ts", root)).toEqual(["dist/a.d.ts"]);
-    expect(scanFiles("./dist/**/*.d.ts", root)).toEqual(["./dist/(group)/b.d.ts", "./dist/a.d.ts", "./dist/sub/c.d.ts"]);
+    assert.deepStrictEqual(scanFiles("./dist/*.d.ts", root), ["./dist/a.d.ts"]);
+    assert.deepStrictEqual(scanFiles("dist/*.d.ts", root), ["dist/a.d.ts"]);
+    assert.deepStrictEqual(scanFiles("./dist/**/*.d.ts", root), ["./dist/(group)/b.d.ts", "./dist/a.d.ts", "./dist/sub/c.d.ts"]);
   });
 
   test("skips dotfiles and dot directories, even where the pattern names them", () => {
     const root = makeProject(files);
-    expect(scanFiles("./dist/*", root)).toEqual(["./dist/a.d.ts"]);
-    expect(scanFiles("./dist/.hidden/*", root)).toEqual([]);
+    assert.deepStrictEqual(scanFiles("./dist/*", root), ["./dist/a.d.ts"]);
+    assert.deepStrictEqual(scanFiles("./dist/.hidden/*", root), []);
   });
 });

@@ -17,7 +17,7 @@
     "noImplicitOverride": true,
     "noPropertyAccessFromIndexSignature": true,
     "forceConsistentCasingInFileNames": true,
-    "types": ["node", "bun-types"]
+    "types": ["node"]
   },
   "include": ["src/**/*", "build.ts", "tools/**/*"],
   "exclude": ["node_modules", "bin", "dist", "tools/oxlint/anti-slop"]
