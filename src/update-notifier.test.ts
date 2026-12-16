@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, test } from "node:test";
 import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { cleanupProjects, makeProject } from "./testing/fixtures.ts";
 import {
   compareSemver,
@@ -9,6 +10,7 @@ import {
   isCacheStale,
   isUpdateCheckDisabled,
   formatUpdateNotice,
+  installKind,
   type UpdateCache,
 } from "./update-notifier.ts";
 
@@ -128,16 +130,30 @@ describe("formatUpdateNotice", () => {
     assert.ok(notice.includes("2.0.0"));
   });
 
-  test("contains download URL", () => {
-    const notice = formatUpdateNotice("1.0.0", "2.0.0");
-    assert.ok(notice.includes("https://github.com/marckraw/chaperone-cli/releases/latest"));
+  test("in a project, says how to upgrade the devDependency", () => {
+    const notice = formatUpdateNotice("1.0.0", "2.0.0", { install: "project" });
+    assert.ok(notice.includes("Upgrade: \x1b[36mnpm i -D chaperone-cli@latest\x1b[0m"));
+    assert.ok(!notice.includes("-g"));
+  });
+
+  test("installed globally, says how to upgrade the global install", () => {
+    const notice = formatUpdateNotice("1.0.0", "2.0.0", { install: "global" });
+    assert.ok(notice.includes("npm i -g chaperone-cli@latest"));
+    assert.ok(!notice.includes("-D"));
+  });
+
+  test("where the install is unknown, gives the devDependency and a word on the global install", () => {
+    for (const notice of [formatUpdateNotice("1.0.0", "2.0.0"), formatUpdateNotice("1.0.0", "2.0.0", { install: "unknown" })]) {
+      assert.ok(notice.includes("npm i -D chaperone-cli@latest"));
+      assert.ok(notice.includes("(-g if installed globally)"));
+    }
   });
 
   test("in a pinned repository, says how to move the pin instead", () => {
     const notice = formatUpdateNotice("1.0.0", "2.0.0", { pinned: true });
     assert.ok(notice.includes("This repository pins 1.0.0:"));
     assert.ok(notice.includes("chaperone pin 2.0.0"));
-    assert.ok(!notice.includes("releases/latest"));
+    assert.ok(!notice.includes("npm i"));
   });
 
   test("where the machine default chose the version, says how to move the default instead", () => {
@@ -145,39 +161,88 @@ describe("formatUpdateNotice", () => {
     const notice = formatUpdateNotice("1.0.0", "2.0.0", { machineDefault: true });
     assert.ok(notice.includes("The machine default is 1.0.0:"));
     assert.ok(notice.includes("chaperone default 2.0.0"));
-    assert.ok(!notice.includes("releases/latest"));
+    assert.ok(!notice.includes("npm i"));
     // eslint-disable-next-line no-control-regex
     const widths = new Set(notice.replace(/\x1b\[[0-9;]*m/g, "").split("\n").filter(Boolean).map((line) => line.length));
     assert.strictEqual(widths.size, 1);
   });
 
   test("the box fits its longest line", () => {
-    // eslint-disable-next-line no-control-regex
-    const plain = formatUpdateNotice("1.0.0", "2.0.0").replace(/\x1b\[[0-9;]*m/g, "");
-    const widths = new Set(plain.split("\n").filter(Boolean).map((line) => line.length));
-    assert.strictEqual(widths.size, 1);
+    for (const install of ["project", "global", "unknown"] as const) {
+      // eslint-disable-next-line no-control-regex
+      const plain = formatUpdateNotice("1.0.0", "2.0.0", { install }).replace(/\x1b\[[0-9;]*m/g, "");
+      const widths = new Set(plain.split("\n").filter(Boolean).map((line) => line.length));
+      assert.strictEqual(widths.size, 1, install);
+    }
+  });
+});
+
+describe("installKind", () => {
+  test("in the node_modules of the project it runs in: project", () => {
+    const file = "/home/ada/app/node_modules/chaperone-cli/dist/update-notifier.js";
+    assert.strictEqual(installKind(file, "/home/ada/app"), "project");
+    assert.strictEqual(installKind(file, "/home/ada/app/packages/web"), "project");
+  });
+
+  test("pnpm's store inside the project: project", () => {
+    const file = "/home/ada/app/node_modules/.pnpm/chaperone-cli@1.0.0/node_modules/chaperone-cli/dist/update-notifier.js";
+    assert.strictEqual(installKind(file, "/home/ada/app"), "project");
+  });
+
+  test("in a node_modules the working directory is not in: global", () => {
+    assert.strictEqual(installKind("/usr/local/lib/node_modules/chaperone-cli/dist/update-notifier.js", "/home/ada/app"), "global");
+    // A sibling folder whose name starts the same is not inside it
+    assert.strictEqual(installKind("/home/ada/app/node_modules/chaperone-cli/dist/update-notifier.js", "/home/ada/app2"), "global");
+  });
+
+  test("Windows paths", () => {
+    const global = String.raw`C:\Users\ada\AppData\Roaming\npm\node_modules\chaperone-cli\dist\update-notifier.js`;
+    assert.strictEqual(installKind(global, String.raw`C:\work\app`), "global");
+    const local = String.raw`C:\work\app\node_modules\chaperone-cli\dist\update-notifier.js`;
+    assert.strictEqual(installKind(local, String.raw`C:\work\app`), "project");
+  });
+
+  test("npx's cache, or a checkout without node_modules: unknown", () => {
+    assert.strictEqual(installKind("/home/ada/.npm/_npx/1a2b/node_modules/chaperone-cli/dist/update-notifier.js", "/home/ada/app"), "unknown");
+    assert.strictEqual(installKind("/home/ada/chaperone-cli/src/update-notifier.ts", "/home/ada/chaperone-cli"), "unknown");
   });
 });
 
 describe("readCache", () => {
-  /** readCache in a process whose home holds `content` as the cache file. */
-  /** What readCache returned, as JSON. */
-  const readCacheWith = (content: string): string => {
-    const home = makeProject({ ".chaperone/update-check.json": content });
-    const program = `const { readCache } = await import(${JSON.stringify(join(import.meta.dirname, "update-notifier.ts"))});
-console.log(JSON.stringify(readCache()));`;
+  /** Run `code` (with readCache and writeCache in scope) in a process whose home is `home`; its stdout. */
+  const runInHome = (home: string, code: string): string => {
+    const program = `const { readCache, writeCache } = await import(${JSON.stringify(join(import.meta.dirname, "update-notifier.ts"))});
+${code}`;
     const run = spawnSync(process.execPath, ["--input-type=module", "--eval", program], {
       env: { ...process.env, HOME: home, USERPROFILE: home },
       encoding: "utf8",
     });
     return run.stdout;
   };
+  /** What readCache returned, as JSON, in a home that holds `content` as the cache file. */
+  const readCacheWith = (content: string): string =>
+    runInHome(makeProject({ ".chaperone/update-check-npm.json": content }), "console.log(JSON.stringify(readCache()));");
 
   afterEach(cleanupProjects);
 
   test("returns the cache as written, other fields included", () => {
     const cache = { lastChecked: 1, latestVersion: "2.0.0", currentVersion: "1.0.0", note: "kept" };
     assert.deepStrictEqual(JSON.parse(readCacheWith(JSON.stringify(cache))), cache);
+  });
+
+  test("never reads the binaries' cache (update-check.json, from GitHub releases)", () => {
+    const binaries = JSON.stringify({ lastChecked: Date.now(), latestVersion: "9.9.9", currentVersion: "0.12.1" });
+    const home = makeProject({ ".chaperone/update-check.json": binaries });
+    assert.strictEqual(JSON.parse(runInHome(home, "console.log(JSON.stringify(readCache()));")), null);
+  });
+
+  test("writeCache writes update-check-npm.json and leaves the binaries' update-check.json alone", () => {
+    const binaries = JSON.stringify({ lastChecked: 1, latestVersion: "0.12.1", currentVersion: "0.12.1" });
+    const home = makeProject({ ".chaperone/update-check.json": binaries });
+    const cache = { lastChecked: 2, latestVersion: "0.13.0", currentVersion: "0.12.1" };
+    runInHome(home, `writeCache(${JSON.stringify(cache)});`);
+    assert.deepStrictEqual(JSON.parse(readFileSync(join(home, ".chaperone", "update-check-npm.json"), "utf8")), cache);
+    assert.strictEqual(readFileSync(join(home, ".chaperone", "update-check.json"), "utf8"), binaries);
   });
 
   test("returns null for a cache of the wrong shape", () => {

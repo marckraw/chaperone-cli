@@ -1,31 +1,49 @@
 {
-  "name": "chaperone",
+  "name": "chaperone-cli",
   "version": "0.12.1",
   "description": "Code enforcer CLI - Ensures codebase conventions are followed",
-  "type": "module",
-  "bin": {
-    "chaperone": "./src/cli.ts"
-  },
-  "scripts": {
-    "dev": "node src/cli.ts",
-    "build": "node build.ts",
-    "build:all": "node build.ts --all",
-    "test": "node --test \"src/**/*.test.ts\" \"tools/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit",
-    "lint": "oxlint",
-    "check": "node src/cli.ts check",
-    "changeset": "changeset",
-    "changeset:version": "changeset version",
-    "changeset:tag": "changeset tag"
-  },
   "keywords": [
     "cli",
     "linter",
     "code-quality",
     "conventions"
   ],
-  "author": "",
+  "homepage": "https://github.com/marckraw/chaperone-cli#readme",
+  "bugs": "https://github.com/marckraw/chaperone-cli/issues",
   "license": "MIT",
+  "author": "Marcin Krawczyk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/marckraw/chaperone-cli.git"
+  },
+  "type": "module",
+  "bin": {
+    "chaperone": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "node src/cli.ts",
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "test": "node --test \"src/**/*.test.ts\" \"tools/**/*.test.ts\" \"scripts/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "check": "node src/cli.ts check",
+    "smoke:pack": "node scripts/pack-smoke.ts",
+    "changeset": "changeset",
+    "version-packages": "changeset version && npm install --package-lock-only"
+  },
   "dependencies": {
     "@ai-sdk/anthropic": "^1.0.0",
     "ai": "^4.0.0",
@@ -34,12 +52,15 @@
     "zod": "^3.24.0"
   },
   "devDependencies": {
-    "@changesets/cli": "^2.29.7",
+    "@changesets/cli": "^3.2.0",
     "@nkzw/oxlint-config": "4.1.0",
     "@oxlint/plugins": "1.97.0",
     "@types/node": "^24",
     "@types/picomatch": "^4.0.3",
     "oxlint": "1.97.0",
     "tsrs": "7.1.0-rc.1"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

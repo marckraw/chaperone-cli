@@ -8,7 +8,7 @@
  * is never mistaken for code. It never throws; malformed input degrades to
  * best-effort tokens.
  *
- * Pure TypeScript with no native code, so it works inside `bun build --compile`.
+ * Pure TypeScript with no native code or dependencies.
  */
 
 export type TokenType = "name" | "punct" | "string" | "template" | "regex" | "number" | "jsx" | "jsx-text";

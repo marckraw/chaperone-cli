@@ -23,94 +23,56 @@ Chaperone is built to be trusted: an invalid configuration fails loudly (exit co
 
 ## Installation
 
-Chaperone ships as a single self-contained executable — no runtime, no dependencies. Pick the method that suits you.
-
-### Quick Install (recommended)
-
-**macOS / Linux:**
+Chaperone is the npm package `chaperone-cli`; the command it installs is `chaperone`. It needs Node 24 or later.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | sh
+npm i -D chaperone-cli        # or: pnpm add -D chaperone-cli · yarn add -D chaperone-cli
+npx --no -- chaperone check
 ```
 
-With a specific version:
+As a devDependency, the version belongs to the project: the lockfile pins it, every clone and CI job runs the same one, and an upgrade is a one-line change (`npm i -D chaperone-cli@latest`). The commands in this README are written as `chaperone`; in a project, run them with `npx --no -- chaperone …` (or from a `package.json` script). `--no` runs the project's own install and never downloads: without it, a missing install makes npx look for `chaperone`, an unrelated npm package. `--` passes everything after it to Chaperone (npx would take `--version` or `--help` as its own). For a one-off run outside a project, name the package: `npx chaperone-cli check`.
+
+The package also has a programmatic API (`import { check } from "chaperone-cli"`). Its type definitions use Node's own modules (`node:…`), so a TypeScript project that imports it needs `@types/node`.
+
+To have `chaperone` on the `PATH` everywhere on the machine instead:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=0.3.0 sh
+npm i -g chaperone-cli
 ```
-
-The version the project in the current directory pins (meant for CI; see [In CI](#in-ci)):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=pinned sh
-```
-
-Custom install directory:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_INSTALL_DIR="$HOME/.local/bin" sh
-```
-
-The install script auto-detects your OS and architecture, downloads the correct binary, verifies the SHA256 checksum, and installs it. If `/usr/local/bin` is not writable, it falls back to `~/.local/bin`. Since 0.10 the binary you install is also a launcher: a repository that pins another version runs that version, so installing a newer `chaperone` no longer changes what every repository on the machine runs.
-
-**Windows (PowerShell):**
-
-```powershell
-Invoke-WebRequest -Uri "https://github.com/marckraw/chaperone-cli/releases/latest/download/chaperone-windows-x64.exe" -OutFile "$env:LOCALAPPDATA\chaperone.exe"
-# Add $env:LOCALAPPDATA to your PATH, or move chaperone.exe somewhere already in PATH
-```
-
-### Manual Download
-
-1. Go to the [latest release](https://github.com/marckraw/chaperone-cli/releases/latest)
-2. Download the binary for your platform:
-
-   | Platform | Binary |
-   |----------|--------|
-   | macOS (Apple Silicon) | `chaperone-darwin-arm64` |
-   | macOS (Intel) | `chaperone-darwin-x64` |
-   | Linux (x64) | `chaperone-linux-x64` |
-   | Linux (ARM64) | `chaperone-linux-arm64` |
-   | Windows (x64) | `chaperone-windows-x64.exe` |
-
-3. Make it executable and move to your PATH:
-   ```bash
-   chmod +x chaperone-*
-   sudo mv chaperone-* /usr/local/bin/chaperone
-   ```
 
 ### Verify Installation
 
 ```bash
-chaperone --version
+npx --no -- chaperone --version
 ```
 
 ### From Source
 
 ```bash
-# Clone the repository
 git clone https://github.com/marckraw/chaperone-cli.git
 cd chaperone-cli
+npm install                    # Node 24 or later
 
-# Node 24 or later
-npm install
-
-# Run directly
-node src/cli.ts --help
-
-# Or build a standalone executable (needs Bun, which compiles the release binaries)
-npm run build
-./bin/chaperone-darwin-arm64 --help  # macOS Apple Silicon
+node src/cli.ts --help         # Run the TypeScript source directly
+npm run build                  # Or compile to dist/, as the package ships it
+node dist/cli.js --help
 ```
+
+### Older versions (binaries)
+
+Up to 0.12, Chaperone shipped as self-contained executables on [GitHub Releases](https://github.com/marckraw/chaperone-cli/releases). Those releases stay, and `scripts/install.sh` still installs them (`curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | sh`, with `CHAPERONE_VERSION=0.11.0` for a given version), but newer versions are on npm only. To move a repository from the binary to the package, see [Moving to the npm package](MIGRATION.md#moving-to-the-npm-package-chaperone-cli).
 
 ## Quick Start
 
 ```bash
+# Add Chaperone to your project
+npm i -D chaperone-cli
+
 # Initialize Chaperone in your project
-chaperone init
+npx --no -- chaperone init
 
 # Check your codebase against the rules
-chaperone check
+npx --no -- chaperone check
 ```
 
 The `init` command scans your project, detects existing tools (TypeScript, ESLint, Prettier, package manager), and creates a `.chaperone.json` config file, pinned to the version that wrote it.
@@ -288,7 +250,7 @@ Unknown options, missing option values and unknown `--format` values are usage e
 - `--format json` and `--format ai` never contain ANSI escape codes; `json` output is always a single JSON document (also for configuration errors), so `chaperone check --format json | jq` works.
 - Text output is coloured only on an interactive terminal. `NO_COLOR` disables colours, `FORCE_COLOR=1` forces them.
 - The progress spinner only appears for text output on an interactive terminal.
-- Chaperone checks GitHub for a newer release once a day. Set `CHAPERONE_NO_UPDATE_CHECK=1` to switch this off (it is also off when `CI` is set).
+- Chaperone asks the npm registry for a newer `chaperone-cli` once a day, and says how to upgrade (`npm i -D chaperone-cli@latest`, or `npm i -g chaperone-cli@latest` for a global install). Set `CHAPERONE_NO_UPDATE_CHECK=1` to switch this off (it is also off when `CI` is set).
 
 ## Baselines
 
@@ -532,7 +494,7 @@ Deterministic content contracts per file, including filename-derived placeholder
   "severity": "error",
   "requiredFields": ["scripts.build", "scripts.test"],
   "forbiddenFields": ["private"],
-  "fieldPatterns": { "scripts.build": "^bun " }
+  "fieldPatterns": { "scripts.build": "^tsc " }
 }
 ```
 
@@ -582,8 +544,8 @@ Run a command and check its exit code and output.
   "type": "command",
   "id": "unit-tests-pass",
   "severity": "error",
-  "command": "bun",
-  "args": ["test", "--bail"],
+  "command": "npm",
+  "args": ["test"],
   "expectedExitCode": 0,
   "timeoutMs": 60000,
   "message": "Unit tests must pass"
@@ -1052,18 +1014,21 @@ With a [baseline](#baselines), every format separates the new violations (the re
 ## CI Integration
 
 ```yaml
-# GitHub Actions example
-- name: Install Chaperone (the version .chaperone.json pins)
-  run: curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=pinned sh
+# GitHub Actions example: chaperone-cli is a devDependency, so npm ci installs the version the lockfile pins
+- uses: actions/setup-node@v4
+  with:
+    node-version: 24
+    cache: npm
+- run: npm ci
 - name: Run Chaperone
-  run: chaperone check --format ai
+  run: npx --no -- chaperone check --format ai
 ```
 
-Exit code 1 fails the job on errors; exit code 2 fails it on a broken configuration, or when the pinned version cannot be installed.
+Exit code 1 fails the job on errors; exit code 2 fails it on a broken configuration.
 
 ## Release Process
 
-This repository uses **Changesets** for version control and **GitHub Actions** for binary releases.
+This repository uses **Changesets** for versions and **GitHub Actions** to publish `chaperone-cli` to npm.
 
 Target branch: `master`
 
@@ -1075,29 +1040,44 @@ For user-facing/code changes, include a changeset:
 npx changeset
 ```
 
-The PR check (`Changeset Check`) enforces this for changes under `src/`, `build.ts`, or `package.json`. The `CI` workflow runs `npm test` on Node 24 and the newest Node, Chaperone's own `check`, the same check with the compiled binary, and the launcher's tests against the compiled binary (`CHAPERONE_TEST_BINARY=bin/<binary> node --test src/launcher/compiled.test.ts`).
+The PR check (`Changeset Check`) enforces this for changes under `src/`, `tsconfig.build.json`, or `package.json` (`npx changeset --empty` for a change that releases nothing). The `CI` workflow runs, on the first Node 24, the newest 24 and the newest Node: the tests, oxlint, Chaperone's own `check`, `npm run build`, and `npm run smoke:pack`, which packs the package, installs the tarball into a fresh folder and runs its `chaperone` there.
 
 ### 2) Version PRs
 
-On pushes to `master`, `Changeset Version PR` runs and opens/updates a version PR using `changesets/action`.
+On pushes to `master` with changesets waiting, `Release` (`.github/workflows/release.yml`) opens or updates the "Version Packages" pull request.
 
-### 3) Binary Releases
+### 3) Publishing
 
-After version bumps land on `master`, `Release Binaries`:
-- reads `package.json` version,
-- creates `v<version>` tag if missing,
-- builds the executables for all targets (`bun build --compile`, until Chaperone ships on npm),
-- generates `SHA256SUMS.txt`,
-- publishes assets to GitHub Releases.
+When the merged "Version Packages" pull request leaves no changesets and npm does not have the version in `package.json` yet, `Release` runs the checks again, packs the package, and publishes it to npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers) (no token; npm trusts `release.yml` and the GitHub environment `npm`, which only `master` can use), and pushes the `v<version>` tag. It creates no GitHub release: the latest GitHub release stays the last one with binaries (0.12), which `scripts/install.sh` installs.
 
-Release assets include:
-- `chaperone-darwin-arm64`
-- `chaperone-darwin-x64`
-- `chaperone-linux-x64`
-- `chaperone-linux-arm64`
-- `chaperone-windows-x64.exe`
+### 4) The first release (once, by a maintainer)
 
-The launcher of every released version downloads pins by these names, and checks them against `SHA256SUMS.txt`: keep the names and the checksum file as they are.
+npm can only trust a workflow for a package that exists, so the first version of `chaperone-cli` is published by hand. The GitHub environment `npm` (restricted to `master`) already exists.
+
+1. Merge the "Version Packages" pull request.
+2. From a clean checkout of `master`, signed in to npm (`npm login`):
+
+   ```bash
+   npm ci
+   npm publish --access public          # prepack builds dist/ first
+   ```
+
+3. Push the tag Changesets would have made. This repository is a single package, so Changesets 3 tags `v<version>` (as an annotated tag whose message is its name), not `chaperone-cli@<version>`:
+
+   ```bash
+   VERSION=$(node -p "require('./package.json').version")
+   git tag "v$VERSION" -m "v$VERSION"
+   git push origin "v$VERSION"
+   ```
+
+4. Trust the release workflow (npm 11; the account needs two-factor authentication, and npm requires a permission flag, here `--allow-publish`):
+
+   ```bash
+   npm trust github chaperone-cli --repo marckraw/chaperone-cli --file release.yml --env npm --allow-publish
+   npm trust list chaperone-cli         # shows the configuration
+   ```
+
+From then on, merging a "Version Packages" pull request publishes the new version from `release.yml`, with provenance. That first version has none, being published from a machine.
 
 ## Development
 
@@ -1109,8 +1089,8 @@ npm test             # Run the tests (node --test)
 npm run typecheck    # tsc --noEmit
 npm run check        # Chaperone checks itself
 npm run dev          # Run the CLI from source
-npm run build        # Build for the current platform (needs bun on the PATH)
-npm run build:all    # Build for all platforms
+npm run build        # Compile src/ to dist/ (tsconfig.build.json)
+npm run smoke:pack   # Pack, install the tarball into a fresh folder, run its chaperone
 ```
 
 Running this checkout in a repository that pins a version runs the pinned version, as the installed binary would. To run the checkout itself there, set `CHAPERONE_IGNORE_PIN=1`. This repository does not pin a version: its own check runs the code under test.

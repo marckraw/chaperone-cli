@@ -32,19 +32,19 @@
         "id": "no-bun-commands",
         "severity": "error",
         "source": "CLAUDE.md",
-        "originalText": "Use npm, not Bun, yarn or pnpm",
+        "originalText": "Use npm, and no other package manager or runtime",
         "type": "regex",
         "pattern": "\\bbunx\\s|\\bbun\\s+(install|run|test|add|link|x)\\b",
         "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
         "exclude": ["CHANGELOG.md"],
-        "message": "Use npm commands (npm install, npm run, npm test, npx). Chaperone runs on Node; Bun only compiles the release binaries (build.ts) until MAR-6005.",
+        "message": "Use npm commands (npm install, npm run, npm test, npx). Chaperone runs on Node and ships on npm.",
         "mustMatch": false
       },
       {
         "id": "no-yarn-commands",
         "severity": "error",
         "source": "CLAUDE.md",
-        "originalText": "Use npm, not Bun, yarn or pnpm",
+        "originalText": "Use npm, and no other package manager or runtime",
         "type": "regex",
         "pattern": "\\byarn\\s+(install|run|start|test|build|add)",
         "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
@@ -59,7 +59,7 @@
         "id": "no-pnpm-commands",
         "severity": "error",
         "source": "CLAUDE.md",
-        "originalText": "Use npm, not Bun, yarn or pnpm",
+        "originalText": "Use npm, and no other package manager or runtime",
         "type": "regex",
         "pattern": "\\bpnpm\\s+(install|run|start|test|build|add)",
         "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
@@ -96,6 +96,23 @@
           "scripts.build": "^node\\s+"
         },
         "message": "package.json scripts run on Node: dev and build start with node"
+      },
+
+      {
+        "id": "package-ships-dist",
+        "severity": "error",
+        "source": "CLAUDE.md",
+        "originalText": "Node does not strip types inside `node_modules`, so the package ships JavaScript",
+        "type": "package-fields",
+        "requiredFields": ["bin.chaperone", "main", "types", "engines.node", "scripts.prepack"],
+        "fieldPatterns": {
+          "bin.chaperone": "^dist/cli\\.js$",
+          "main": "^dist/index\\.js$",
+          "types": "^dist/index\\.d\\.ts$",
+          "engines.node": "^>=24$",
+          "scripts.prepack": "^npm run build$"
+        },
+        "message": "The package runs from dist/ (compiled by npm run build before npm pack), on Node 24 or later"
       },
 
       {

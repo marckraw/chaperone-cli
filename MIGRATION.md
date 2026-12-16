@@ -1,3 +1,32 @@
+# Moving to the npm package (chaperone-cli)
+
+Chaperone ships as the npm package `chaperone-cli` now; the command is still `chaperone`. Versions up to 0.12 were binaries, installed with `install.sh` and pinned with `chaperoneVersion` in `.chaperone.json`. Those releases stay on GitHub, but newer versions are on npm only. A repository moves once, in one pull request:
+
+1. **Use Node 24 or later** wherever Chaperone runs: on your machine and in CI (`actions/setup-node` with `node-version: 24`, or a `.node-version` file).
+2. **Add the devDependency:** `npm i -D chaperone-cli` (or `pnpm add -D chaperone-cli`, `yarn add -D chaperone-cli`). Commit `package.json` and the lockfile: the lockfile pins the version from now on, and an upgrade is `npm i -D chaperone-cli@latest`, a one-line pull request that CI checks.
+3. **Remove `chaperoneVersion` from `.chaperone.json`.** The lockfile is the only pin now; delete the field so the two cannot disagree.
+4. **Run it from the project:** `npx --no -- chaperone check`. Compare its report with the one the binary gives before you change CI.
+5. **In CI, replace `install.sh` with `npm ci`:**
+
+   ```yaml
+   # Before
+   - run: curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=pinned sh
+   - run: chaperone check --format ai
+
+   # After
+   - uses: actions/setup-node@v4
+     with:
+       node-version: 24
+       cache: npm
+   - run: npm ci
+   - run: npx --no -- chaperone check --format ai
+   ```
+
+6. **Git hooks call `npx --no -- chaperone`** (or a `package.json` script) instead of `chaperone`: in `.husky/*`, `lefthook.yml`, `.pre-commit-config.yaml`, `simple-git-hooks` and the like. A hook then runs the repository's own version, even on a machine with an old `chaperone` on the `PATH`.
+7. **Uninstall the old binary** once no repository on the machine needs it: remove the `chaperone` that `install.sh` put in `/usr/local/bin` or `~/.local/bin` (`which chaperone` shows it), its downloaded versions (`chaperone cache clear` before removing it, or delete `~/.cache/chaperone`), and the machine default if you set one (`CHAPERONE_DEFAULT_VERSION`, or `~/.config/chaperone/config.json`). For `chaperone` on the `PATH` everywhere, `npm i -g chaperone-cli` replaces it.
+
+Why `npx --no -- chaperone`: without the project's install (before `npm install`, or outside the project), a plain `npx chaperone` looks for `chaperone`, an unrelated npm package; `--no` refuses to download, and `--` keeps flags such as `--version` for Chaperone. Outside a project, `npx chaperone-cli …` names the right package.
+
 # Migrating to Chaperone 0.10
 
 0.10 lets every repository pin the Chaperone it runs. Until now `chaperone` was one binary shared by every repository on a machine: upgrading it changed every repository's checks at once, so some repositories wrapped it in a script that downloads a fixed version. Now one field in `.chaperone.json` does that, and the `chaperone` you install runs whatever version each repository pins.
