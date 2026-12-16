@@ -212,7 +212,7 @@ describe("loadConfigWithDiagnostics: chaperoneVersion", () => {
     assert.deepStrictEqual(loadConfigWithDiagnostics(cwd).diagnostics, []);
   });
 
-  test("a pin in a preset is an error: only the project's own config is read for it", () => {
+  test("a legacy pin in a preset is an error with npm migration advice", () => {
     const cwd = makeProject({
       ".chaperone.json": json({ version: "1.0.0", extends: ["./team.json"] }),
       "team.json": json({ chaperoneVersion: "0.10.0" }),
@@ -223,7 +223,7 @@ describe("loadConfigWithDiagnostics: chaperoneVersion", () => {
         level: "error",
         source: "team.json",
         path: "chaperoneVersion",
-        message: '"chaperoneVersion" only works in the project\'s own config file, where the launcher reads it; move it there',
+        message: '"chaperoneVersion" is a legacy field. Remove it from the preset and set the Chaperone version in package.json.',
       },
     ]);
   });

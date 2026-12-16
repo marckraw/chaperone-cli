@@ -1,5 +1,5 @@
-import { readFileSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export interface LocalInstall {
   root: string;
@@ -12,16 +12,7 @@ export function findLocalInstall(start: string): LocalInstall | null {
   let directory = start;
   while (true) {
     const root = join(directory, "node_modules", "chaperone-cli");
-    const manifest = join(root, "package.json");
-    let text: string | undefined;
-    try {
-      text = readFileSync(manifest, "utf8");
-    } catch (error) {
-      if (!(error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR"))) {
-        throw error;
-      }
-    }
-    if (text !== undefined) return readLocalInstall(realpathSync(root), text, manifest);
+    if (hasInstallEntry(root)) return readLocalInstall(root);
 
     const parent = dirname(directory);
     if (parent === directory) return null;
@@ -29,7 +20,25 @@ export function findLocalInstall(start: string): LocalInstall | null {
   }
 }
 
-function readLocalInstall(root: string, text: string, manifest: string): LocalInstall {
+function hasInstallEntry(root: string): boolean {
+  try {
+    lstatSync(root);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR")) return false;
+    throw error;
+  }
+}
+
+function readLocalInstall(root: string): LocalInstall {
+  const manifest = join(root, "package.json");
+  let text: string;
+  try {
+    text = readFileSync(manifest, "utf8");
+  } catch (error) {
+    throw new Error(`cannot read ${manifest}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
   let pkg: unknown;
   try {
     pkg = JSON.parse(text);
@@ -42,5 +51,24 @@ function readLocalInstall(root: string, text: string, manifest: string): LocalIn
 
   const bin = "bin" in pkg ? pkg.bin : null;
   const entry = typeof bin === "object" && bin !== null && "chaperone" in bin ? bin.chaperone : null;
-  return { root, version: pkg.version, bin: typeof entry === "string" && entry ? join(root, entry) : null };
+  return { root: realpathSync(root), version: pkg.version, bin: typeof entry === "string" && entry ? entry : null };
+}
+
+/** Resolve the bin before spawning, including links inside the package. */
+export function resolveLocalBin({ root, bin }: LocalInstall): string {
+  if (!bin) throw new Error(`missing bin.chaperone in ${join(root, "package.json")}`);
+
+  const entry = resolve(root, bin);
+  let file: string;
+  try {
+    file = realpathSync(entry);
+  } catch (error) {
+    throw new Error(`cannot resolve bin.chaperone at ${entry}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const fromRoot = relative(root, file);
+  if (fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)) {
+    throw new Error(`bin.chaperone at ${entry} resolves outside the package root ${root}`);
+  }
+  if (!statSync(file).isFile()) throw new Error(`bin.chaperone at ${entry} is not a file`);
+  return file;
 }

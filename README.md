@@ -85,9 +85,9 @@ Install the version your project uses as a dev dependency and commit `package.js
 npm i -D chaperone-cli@<version>
 ```
 
-A global `chaperone` looks for a local `node_modules/chaperone-cli`, starting in the config file's
-directory (or the working directory if there is no config) and walking up. If it finds a
-different version, it runs that installation with the original arguments. Use
+A global `chaperone` looks for a local `node_modules/chaperone-cli`, starting in the working
+directory (`--cwd` if provided) and walking up. If it finds a different version, it runs
+that installation with the original arguments. Use
 `chaperone --version` to see which version runs.
 
 ### Existing `chaperoneVersion` pins
@@ -96,8 +96,8 @@ different version, it runs that installation with the original arguments. Use
 - A different pin exits with code `2` before checks run. Install the requested version with
   `npm i -D chaperone-cli@<version>`, then remove the field. For `check --format json`, the error
   is `pinned-version-unavailable`.
-- An invalid pin is a configuration error. Set `CHAPERONE_IGNORE_PIN=1` to set aside a valid
-  pin temporarily. The launcher still selects the local npm installation.
+- An invalid pin is a configuration error. Set `CHAPERONE_IGNORE_PIN=1` to run the invoked
+  Chaperone directly, bypassing both the repository's local npm install and any valid legacy pin.
 
 Use `npm i -g chaperone-cli@<version>` to choose the version used globally. The old machine
 default settings and the `pin`, `default`, and `cache` commands are retired.
@@ -999,7 +999,7 @@ npm run build        # Compile src/ to dist/ (tsconfig.build.json)
 npm run smoke:pack   # Pack, install the tarball into a fresh folder, run its chaperone
 ```
 
-Running this checkout in another repository can hand off to that repository’s local npm install. Run `npm run check` here to check the checkout itself.
+When running this checkout in another repository, set `CHAPERONE_IGNORE_PIN=1` to use the checkout directly.
 
 ## License
 

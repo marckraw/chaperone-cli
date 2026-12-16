@@ -20,7 +20,7 @@ async function main(): Promise<void> {
   if (launch.kind === "exit") process.exit(launch.code);
 
   const { runCommand } = await import("./main.ts");
-  process.exit(await runCommand(args, launch.context));
+  process.exit(await runCommand(args));
 }
 
 // A crash is exit code 2 (Chaperone could not do its job), not the 1 an unhandled rejection

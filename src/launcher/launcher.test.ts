@@ -3,11 +3,15 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { cleanupProjects, makeProject, writeFiles } from "../testing/fixtures.ts";
 import { VERSION } from "../version.ts";
 
 const CLI = join(import.meta.dirname, "..", "cli.ts");
 const OTHER_VERSION = "99.0.1";
+const LOCAL_ROOT = "node_modules/chaperone-cli";
+const LOCAL_MANIFEST = `${LOCAL_ROOT}/package.json`;
+const LOCAL_BIN = "dist/cli.cjs";
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("CHAPERONE_")));
 
 afterEach(cleanupProjects);
@@ -43,8 +47,20 @@ function config(pin?: string): string {
 
 function install(cwd: string, version: string, bin: string): void {
   writeFiles(cwd, {
-    "node_modules/chaperone-cli/package.json": JSON.stringify({ name: "chaperone-cli", version, bin: { chaperone: "dist/cli.cjs" } }),
-    "node_modules/chaperone-cli/dist/cli.cjs": bin,
+    [LOCAL_MANIFEST]: JSON.stringify({ name: "chaperone-cli", version, bin: { chaperone: LOCAL_BIN } }),
+    [`${LOCAL_ROOT}/${LOCAL_BIN}`]: bin,
+  });
+}
+
+function assertLocalInstallFailure(result: ReturnType<typeof run>, reason: RegExp): void {
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, reason);
+  assert.match(result.stderr, /Run npm ci in this repository/);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    success: false,
+    error: "local-install-unavailable",
+    exitCode: 2,
+    message: result.stderr.trimEnd().replace(/^chaperone: /, ""),
   });
 }
 
@@ -83,6 +99,39 @@ test("CHAPERONE_IGNORE_PIN sets a different pin aside with a note", () => {
   assert.equal(result.stderr, `chaperone: CHAPERONE_IGNORE_PIN is set: running ${VERSION}, ignoring ${OTHER_VERSION} (pinned in .chaperone.json).\n`);
 });
 
+test("CHAPERONE_IGNORE_PIN runs the invoked CLI and reports a skipped local version once", () => {
+  const cwd = makeProject({ ".chaperone.json": config() });
+  install(cwd, OTHER_VERSION, "process.exitCode = 17;");
+  const result = run(cwd, ["check", "--format", "json"], { env: { CHAPERONE_IGNORE_PIN: "1" } });
+  assert.equal(result.status, 0);
+  assert.equal(JSON.parse(result.stdout).success, true);
+  assert.equal(result.stderr, `chaperone: CHAPERONE_IGNORE_PIN is set: running ${VERSION}, ignoring local chaperone-cli ${OTHER_VERSION}.\n`);
+});
+
+test("CHAPERONE_IGNORE_PIN can bypass an unreadable local install", () => {
+  const cwd = makeProject({ ".chaperone.json": config(), [LOCAL_MANIFEST]: "{" });
+  const result = run(cwd, ["check", "--format", "json"], { env: { CHAPERONE_IGNORE_PIN: "1" } });
+  assert.equal(result.status, 0);
+  assert.equal(JSON.parse(result.stdout).success, true);
+});
+
+test("the update notice no longer suggests pinning even with a matching legacy pin", () => {
+  const cwd = makeProject({ ".chaperone.json": config(VERSION) });
+  const home = makeProject({
+    ".chaperone/update-check.json": JSON.stringify({
+      lastChecked: Date.now(),
+      currentVersion: VERSION,
+      latestVersion: OTHER_VERSION,
+    }),
+  });
+  const result = run(cwd, ["check", "--format", "json"], {
+    env: { HOME: home, USERPROFILE: home, CI: undefined, CHAPERONE_NO_UPDATE_CHECK: undefined },
+  });
+  assert.equal(result.status, 0);
+  assert.match(result.stderr, /Update available/);
+  assert.doesNotMatch(result.stderr, /chaperone pin/);
+});
+
 test("the config loader still diagnoses an invalid pin", () => {
   const cwd = makeProject({ ".chaperone.json": config("^1.2.3") });
   const result = run(cwd, ["check", "--format", "json"]);
@@ -91,9 +140,10 @@ test("the config loader still diagnoses an invalid pin", () => {
   assert.doesNotMatch(result.stdout, /pinned-version-unavailable/);
 });
 
-test("a different local install wins, starting the search at the chosen config", () => {
-  const cwd = makeProject({ ".chaperone.json": config(VERSION) });
-  const repo = makeProject({ "config/ci.json": config(OTHER_VERSION) });
+test("a different local install wins from cwd or --cwd when the config is outside the repo", () => {
+  const workspace = makeProject({ "shared/chaperone.json": config(OTHER_VERSION) });
+  const repo = join(workspace, "repo");
+  install(join(workspace, "shared"), "98.0.0", "process.exitCode = 18;");
   install(repo, OTHER_VERSION, `
     const { readFileSync } = require("node:fs");
     console.log(JSON.stringify({
@@ -107,11 +157,74 @@ test("a different local install wins, starting the search at the chosen config",
     process.exitCode = 17;
   `);
 
-  const args = ["check", "-c", join(repo, "config", "ci.json"), "--format", "json", "--since", "two words"];
-  const result = run(cwd, args, { env: { LAUNCHER_TEST: "forwarded env" } });
-  assert.equal(result.status, 17);
-  assert.equal(result.stderr, "local stderr\n");
-  assert.deepEqual(JSON.parse(result.stdout), { args, cwd: realpathSync(cwd), env: "forwarded env", stdin: "forwarded stdin", marker: true });
+  for (const [cwd, options] of [[repo, []], [workspace, ["--cwd", "repo"]]] as const) {
+    const args = ["check", ...options, "-c", "../shared/chaperone.json", "--format", "json", "--since", "two words"];
+    const result = run(cwd, args, { env: { LAUNCHER_TEST: "forwarded env" } });
+    assert.equal(result.status, 17);
+    assert.equal(result.stderr, "local stderr\n");
+    assert.deepEqual(JSON.parse(result.stdout), {
+      args,
+      cwd: realpathSync(cwd),
+      env: "forwarded env",
+      stdin: "forwarded stdin",
+      marker: true,
+    });
+  }
+});
+
+for (const [problem, manifest, reason] of [
+  ["bad JSON", "{", /invalid JSON/],
+  ["no version", JSON.stringify({ bin: { chaperone: LOCAL_BIN } }), /missing version/],
+  ["no bin.chaperone", JSON.stringify({ version: OTHER_VERSION }), /missing bin\.chaperone/],
+  ["a missing bin file", JSON.stringify({ version: OTHER_VERSION, bin: { chaperone: LOCAL_BIN } }), /cannot resolve bin\.chaperone.*ENOENT/],
+] as const) {
+  test(`a local install with ${problem} returns a launcher error`, () => {
+    const cwd = makeProject({ [LOCAL_MANIFEST]: manifest });
+    assertLocalInstallFailure(run(cwd, ["check", "--format", "json"]), reason);
+  });
+}
+
+test("a bin directory is rejected before starting Node", () => {
+  const manifest = JSON.stringify({ version: OTHER_VERSION, bin: { chaperone: "dist" } });
+  const cwd = makeProject({ [LOCAL_MANIFEST]: manifest, [`${LOCAL_ROOT}/dist/placeholder`]: "" });
+  assertLocalInstallFailure(run(cwd, ["check", "--format", "json"]), /bin\.chaperone .* is not a file/);
+});
+
+test("a bin whose path traverses outside the package root is rejected", () => {
+  const manifest = JSON.stringify({ version: OTHER_VERSION, bin: { chaperone: "../../outside.cjs" } });
+  const cwd = makeProject({ [LOCAL_MANIFEST]: manifest, "outside.cjs": "process.exitCode = 17;" });
+  assertLocalInstallFailure(run(cwd, ["check", "--format", "json"]), /bin\.chaperone .* resolves outside the package root/);
+});
+
+test("a bin under a symlink pointing outside the package root is rejected", () => {
+  const manifest = JSON.stringify({ version: OTHER_VERSION, bin: { chaperone: LOCAL_BIN } });
+  const cwd = makeProject({ [LOCAL_MANIFEST]: manifest, "outside/cli.cjs": "process.exitCode = 17;" });
+  symlinkSync(join(cwd, "outside"), join(cwd, LOCAL_ROOT, "dist"), "junction");
+  assertLocalInstallFailure(run(cwd, ["check", "--format", "json"]), /bin\.chaperone .* resolves outside the package root/);
+});
+
+test("a dangling local install shadows an ancestor install and returns a launcher error", () => {
+  const workspace = makeProject();
+  install(workspace, OTHER_VERSION, "process.exitCode = 17;");
+  const cwd = join(workspace, "repo");
+  mkdirSync(join(cwd, "node_modules"), { recursive: true });
+  symlinkSync(join(cwd, "missing"), join(cwd, LOCAL_ROOT), "junction");
+  assertLocalInstallFailure(run(cwd, ["check", "--format", "json"]), /cannot read .*package\.json.*ENOENT/);
+});
+
+test("a local install folder without package.json returns a launcher error", () => {
+  const cwd = makeProject();
+  mkdirSync(join(cwd, LOCAL_ROOT), { recursive: true });
+  assertLocalInstallFailure(run(cwd, ["check", "--format", "json"]), /cannot read .*package\.json.*ENOENT/);
+});
+
+test("a handed-off CLI with a different version from its manifest returns a launcher error", () => {
+  const cwd = makeProject();
+  install(cwd, OTHER_VERSION, `
+    import(${JSON.stringify(pathToFileURL(CLI).href)});
+  `);
+  const result = run(cwd, ["check", "--format", "json"]);
+  assertLocalInstallFailure(result, /the local install reported version 99\.0\.1, but its CLI runs/);
 });
 
 test("a launcher that has received a handoff marker enforces the pin without handing off again", () => {

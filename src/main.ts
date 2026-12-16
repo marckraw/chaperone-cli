@@ -27,7 +27,6 @@ import { EXIT, parseArgs, UsageError, type FlagSpec } from "./utils/args.ts";
 import { runAnalyze } from "./analyze/index.ts";
 import { GitError } from "./utils/git.ts";
 import { getUpdateNotification, isUpdateCheckDisabled, refreshUpdateCache } from "./update-notifier.ts";
-import type { LaunchContext } from "./launcher/index.ts";
 
 const HELP_TEXT = `
 chaperone v${VERSION} - Code enforcer CLI
@@ -449,18 +448,15 @@ async function writeReport(output: string): Promise<void> {
 /**
  * Run a command and return the exit code. The launcher handles version and retired commands.
  */
-export async function runCommand(args: string[], launch: LaunchContext): Promise<number> {
+export async function runCommand(args: string[]): Promise<number> {
   const command = args[0];
 
   // Update check: instant cached notice + fire-and-forget refresh for the next run.
-  // Disabled with CHAPERONE_NO_UPDATE_CHECK=1 (and on CI, and in a version the launcher started).
+  // Disabled with CHAPERONE_NO_UPDATE_CHECK=1 and on CI.
   let updateNotice: string | null = null;
   if (!isUpdateCheckDisabled(process.env)) {
     try {
-      updateNotice = getUpdateNotification({
-        pinned: launch.pin.kind === "pinned",
-        machineDefault: launch.machineDefault !== null,
-      });
+      updateNotice = getUpdateNotification();
     } catch {}
     refreshUpdateCache().catch(() => {});
   }

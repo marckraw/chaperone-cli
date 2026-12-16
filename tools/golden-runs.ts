@@ -8,7 +8,7 @@
  *
  * `--chaperone` is how to start Chaperone, split on spaces: `node /path/to/chaperone/src/cli.ts`, later
  * `node /path/to/chaperone/dist/cli.js`. Each repository runs as a user would run it, from its root,
- * with CHAPERONE_IGNORE_PIN=1 (run this Chaperone, whatever the repository pins) and
+ * with CHAPERONE_IGNORE_PIN=1 (run this checkout regardless of the repository's local install or pin) and
  * CHAPERONE_NO_UPDATE_CHECK=1. Install each repository's dependencies first: command rules run its
  * own scripts.
  *

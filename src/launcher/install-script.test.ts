@@ -91,6 +91,7 @@ describe("install.sh --version pinned", () => {
     const noPin = await install(project('{ "version": "1.0.0" }'), ["--version", "pinned"]);
     assert.strictEqual(noPin.exitCode, 1);
     assert.ok(noPin.stderr.includes('has no "chaperoneVersion"'));
+    assert.ok(noPin.stderr.includes("npm i -D chaperone-cli"));
 
     const range = await install(project('{ "chaperoneVersion": "^0.8.0" }'), ["--version", "pinned"]);
     assert.strictEqual(range.exitCode, 1);

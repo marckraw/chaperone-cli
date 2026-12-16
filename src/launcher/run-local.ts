@@ -13,7 +13,7 @@ export type ChildOutcome = { exitCode: number } | { signal: NodeJS.Signals };
  * (TerminateProcess), with no cleanup and its own children left behind, so the launcher only
  * swallows them and waits. Elsewhere the launcher forwards them.
  */
-function signalHandling(platform: string): { forward: NodeJS.Signals[]; swallow: NodeJS.Signals[] } {
+export function signalHandling(platform: string): { forward: NodeJS.Signals[]; swallow: NodeJS.Signals[] } {
   return platform === "win32"
     ? { forward: [], swallow: ["SIGINT", "SIGBREAK", "SIGHUP"] }
     : { forward: ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"], swallow: [] };

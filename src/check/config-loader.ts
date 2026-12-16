@@ -123,15 +123,14 @@ function addSource(
     return;
   }
 
-  // The launcher reads the pin from the project's own config before anything loads, so a pin in
-  // a preset would never apply.
+  // Legacy pins are supported in project configs only.
   const isPreset = ancestry.length > 1;
   if (isPreset && PIN_FIELD in raw) {
     state.diagnostics.push({
       level: "error",
       source: label,
       path: PIN_FIELD,
-      message: `"${PIN_FIELD}" only works in the project's own config file, where the launcher reads it; move it there`,
+      message: `"${PIN_FIELD}" is a legacy field. Remove it from the preset and set the Chaperone version in package.json.`,
     });
   }
 

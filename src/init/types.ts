@@ -48,7 +48,7 @@ export interface ProjectConfig {
 }
 
 export interface ChaperoneConfig {
-  /** The Chaperone version that wrote the config, pinned for the project */
+  /** The config format version */
   version: string;
   project: ProjectConfig;
   rules: Record<string, unknown>;

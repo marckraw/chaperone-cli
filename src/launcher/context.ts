@@ -5,9 +5,7 @@ import { homeRelativePath, resolveMachineConfigPath } from "./paths.ts";
 import { normalizeVersion, readPin, type PinState } from "./pin.ts";
 
 export interface ProjectPin {
-  configPath: string;
   configLabel: string;
-  exists: boolean;
   pin: PinState;
 }
 
@@ -15,9 +13,8 @@ export interface ProjectPin {
 export function readProjectPin(args: LauncherArgs, cwd: string): ProjectPin {
   const configPath = resolveConfigPath(args, cwd);
   const configLabel = args.config || args.cwd ? displayPath(configPath, cwd) : CONFIG_FILENAME;
-  const exists = existsSync(configPath);
   let pin: PinState = { kind: "none" };
-  if (exists) {
+  if (existsSync(configPath)) {
     try {
       pin = readPin(JSON.parse(readFileSync(configPath, "utf8")));
     } catch (error) {
@@ -25,7 +22,7 @@ export function readProjectPin(args: LauncherArgs, cwd: string): ProjectPin {
       pin = { kind: "invalid", message: `cannot read the config: ${message}` };
     }
   }
-  return { configPath, configLabel, exists, pin };
+  return { configLabel, pin };
 }
 
 const DEFAULT_ENV = "CHAPERONE_DEFAULT_VERSION";
