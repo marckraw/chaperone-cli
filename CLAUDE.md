@@ -8,7 +8,8 @@ Chaperone is a code enforcer CLI tool that ensures codebase conventions are foll
 - **Language**: TypeScript, run by Node directly (type stripping): relative imports end in `.ts`, and only erasable syntax is allowed (no enums, namespaces or constructor parameter properties). tsconfig enforces both.
 - **Package manager**: npm
 - **Tests**: `node:test` with `node:assert/strict` (`assertMatchObject` from `src/testing/assert.ts` for partial matches)
-- **Release binaries**: still compiled with `bun build --compile` (build.ts) until MAR-6005 moves Chaperone to npm. That is the only use of Bun left: nothing else needs it.
+- **Package**: published to npm as `chaperone-cli` (the command stays `chaperone`). Node does not strip types inside `node_modules`, so the package ships JavaScript: `npm run build` compiles `src/` to `dist/` with tsc (`tsconfig.build.json`, tests and `src/testing` left out), and `npm pack` runs it first. `scripts/pack-smoke.ts` checks the packed package from a fresh folder.
+- **Releases**: Changesets. `.github/workflows/release.yml` opens the "Version Packages" pull request, and once it is merged publishes to npm with trusted publishing (the GitHub environment `npm`).
 
 ## Commands
 
@@ -23,12 +24,12 @@ npm run check            # Chaperone checks itself: tsc, oxlint and the rules in
 npm run lint             # oxlint alone (.oxlintrc.json)
 npm run typecheck        # tsc --noEmit
 
-# Building the release binaries (needs bun on the PATH)
-npm run build            # Build for current platform
-npm run build:all        # Build for all platforms
+# The package
+npm run build            # Compile src/ to dist/ (tsconfig.build.json)
+npm run smoke:pack       # Pack, install the tarball into a fresh folder, run its chaperone
 ```
 
-Use npm, not Bun, yarn or pnpm: `npm install`, `npm run`, `npx`.
+Use npm, and no other package manager or runtime: `npm install`, `npm run`, `npx`.
 
 ## Linting
 

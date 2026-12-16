@@ -19,7 +19,7 @@
     // Only oxlint-disable comments count: eslint-disable ones are for other linters' rules.
     "respectEslintDisableDirectives": false
   },
-  "ignorePatterns": ["node_modules/**", "bin/**", "dist/**", "tools/oxlint/anti-slop/**"],
+  "ignorePatterns": ["node_modules/**", "dist/**", "tools/oxlint/anti-slop/**"],
   "rules": {
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",

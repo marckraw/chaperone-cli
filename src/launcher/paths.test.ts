@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   cachedBinaryPath,
   findChecksum,
@@ -93,16 +91,6 @@ describe("releaseAsset", () => {
     assert.strictEqual(releaseAsset("win32", "arm64"), null);
     assert.strictEqual(releaseAsset("freebsd", "x64"), null);
     assert.strictEqual(releaseAsset("linux", "ia32"), null);
-  });
-
-  test("matches every target build.ts publishes", () => {
-    const build = readFileSync(join(import.meta.dirname, "..", "..", "build.ts"), "utf-8");
-    const targets = [...build.matchAll(/name: "([a-z]+)-([a-z0-9]+)", target: "[^"]+", extension: "([^"]*)"/g)];
-    assert.strictEqual(targets.length, 5);
-    for (const [, os, cpu, extension] of targets) {
-      const platform = os === "windows" ? "win32" : os!;
-      assert.strictEqual(releaseAsset(platform, cpu!), `chaperone-${os}-${cpu}${extension}`);
-    }
   });
 });
 
