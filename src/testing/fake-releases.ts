@@ -215,22 +215,26 @@ export interface RunOptions {
  * sandbox's, releases come from `url`, the update check is off, and no CHAPERONE_*, FAKE_* or
  * XDG_* variable leaks in from the test's own environment (a machine default included).
  */
+/** Not passed into a sandbox: where caches and configs live, and colour settings (Node warns when both are set). */
+const SANDBOX_DROPS = new Set(["XDG_CACHE_HOME", "XDG_CONFIG_HOME", "NO_COLOR", "FORCE_COLOR"]);
+
 export function sandboxEnv(box: Sandbox, url: string, extra: Record<string, string | undefined> = {}): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (!key.startsWith("CHAPERONE_") && !key.startsWith("FAKE_") && key !== "XDG_CACHE_HOME" && key !== "XDG_CONFIG_HOME") {
+    if (!key.startsWith("CHAPERONE_") && !key.startsWith("FAKE_") && !SANDBOX_DROPS.has(key)) {
       env[key] = value;
     }
   }
   return Object.assign(env, {
+    // Node's own warnings are not Chaperone's output: Node 24.0 and 24.1 still call type stripping
+    // experimental, and tests read stderr for what Chaperone says.
+    NODE_OPTIONS: [process.env["NODE_OPTIONS"], "--disable-warning=ExperimentalWarning"].filter(Boolean).join(" "),
     HOME: box.home,
     // Windows reads the machine config from %APPDATA%
     APPDATA: join(box.home, "AppData", "Roaming"),
     CHAPERONE_CACHE_DIR: box.cache,
     CHAPERONE_RELEASES_URL: url,
     CHAPERONE_NO_UPDATE_CHECK: "1",
-    NO_COLOR: "",
-    FORCE_COLOR: "",
     ...extra,
   });
 }
@@ -280,7 +284,13 @@ export async function runProcess(
 ): Promise<Run> {
   const [program, ...args] = argv;
   const child = spawn(program!, args, { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"] });
-  const deadline = setTimeout(() => child.kill("SIGKILL"), options.killAfterMs ?? 10_000);
+  // On the deadline the pipes are closed too: a descendant still holding them would otherwise keep
+  // "close" from firing.
+  const deadline = setTimeout(() => {
+    child.kill("SIGKILL");
+    child.stdout.destroy();
+    child.stderr.destroy();
+  }, options.killAfterMs ?? 10_000);
 
   let stdout = "";
   let stderr = "";
@@ -296,11 +306,16 @@ export async function runProcess(
     stderr += chunk;
   });
 
-  const [exitCode, signalCode] = await new Promise<[number | null, NodeJS.Signals | null]>((resolve, reject) => {
-    child.once("error", reject);
-    child.once("close", (code, signal) => resolve([code, signal]));
-  });
-  clearTimeout(deadline);
+  let ended: [number | null, NodeJS.Signals | null];
+  try {
+    ended = await new Promise<[number | null, NodeJS.Signals | null]>((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", (code, signal) => resolve([code, signal]));
+    });
+  } finally {
+    clearTimeout(deadline);
+  }
+  const [exitCode, signalCode] = ended;
   return { exitCode, signalCode, pid: child.pid ?? -1, stdout, stderr };
 }
 

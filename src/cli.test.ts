@@ -24,21 +24,28 @@ interface CliRun {
  * these unpinned projects launch that version instead of this checkout.
  */
 function runCli(args: string[], cwd: string, env: Record<string, string> = {}): CliRun {
-  const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("CHAPERONE_")));
+  // Colour settings don't leak in either (and Node warns on stderr when both are set).
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith("CHAPERONE_") && key !== "NO_COLOR" && key !== "FORCE_COLOR")
+  );
   const result = spawnSync(process.execPath, [CLI, ...args], {
     cwd,
     encoding: "utf8",
+    // The large-report test prints about 1.5 MB, over spawnSync's 1 MiB default.
+    maxBuffer: 64 * 1024 * 1024,
     env: {
       ...inherited,
       XDG_CONFIG_HOME: makeProject(),
       CHAPERONE_NO_UPDATE_CHECK: "1",
-      NO_COLOR: "",
-      FORCE_COLOR: "",
       ...env,
     },
   });
+  // A run that did not exit on its own (a signal, a spawn error, a full buffer) is never an exit code.
+  if (result.status === null) {
+    throw new Error(`the CLI did not exit: signal ${result.signal ?? "none"}, ${result.error?.message ?? "no error"}\n${result.stderr}`);
+  }
   return {
-    exitCode: result.status ?? 1,
+    exitCode: result.status,
     stdout: result.stdout,
     stderr: result.stderr,
   };

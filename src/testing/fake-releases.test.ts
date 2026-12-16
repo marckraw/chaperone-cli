@@ -14,11 +14,14 @@ describe("startReleaseServer", () => {
 
   test("once stop() has resolved, the server no longer answers", async () => {
     const server = await startReleaseServer({ "1.0.0": { binary: fakeBinary("1.0.0") } });
-    const sums = await fetch(`${server.url}/v1.0.0/SHA256SUMS.txt`);
-    assert.strictEqual(sums.status, 200);
-    await sums.text();
-
-    await server.stop();
+    try {
+      const sums = await fetch(`${server.url}/v1.0.0/SHA256SUMS.txt`);
+      assert.strictEqual(sums.status, 200);
+      await sums.text();
+    } finally {
+      // Stopped even when an assertion fails: a server left listening keeps the test runner alive.
+      await server.stop();
+    }
     let refused = false;
     try {
       await fetch(`${server.url}/v1.0.0/SHA256SUMS.txt`);

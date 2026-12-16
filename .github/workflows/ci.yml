@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest Node Chaperone supports, and the newest.
-        node: ["24", "latest"]
+        # The first Node 24 (the oldest Chaperone supports), the newest 24, and the newest Node.
+        node: ["24.0.0", "24", "latest"]
     steps:
       - name: Checkout
         uses: actions/checkout@v4

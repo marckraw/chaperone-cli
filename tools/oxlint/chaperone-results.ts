@@ -9,7 +9,9 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export interface ChaperoneResult {
   file: string;
@@ -89,4 +91,7 @@ function main(): number {
 
 // exitCode, not exit(): on Node, stdout to a pipe can still be writing (asynchronously on macOS), and
 // exit() would cut it off.
-if (import.meta.main) process.exitCode = main();
+// Run as a script, not when imported (by tests). Not import.meta.main, which arrived in Node 24.2; this
+// file stands alone (repositories copy it), so it doesn't import tools/is-main.ts either.
+const entry = process.argv[1];
+if (entry && pathToFileURL(realpathSync(entry)).href === import.meta.url) process.exitCode = main();

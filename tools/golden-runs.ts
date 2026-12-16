@@ -22,6 +22,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { isMain } from "./is-main.ts";
 
 /** A JSON value, as `JSON.parse` gives it. */
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -174,6 +175,6 @@ function main(argv: string[]): number {
   return 2;
 }
 
-if (import.meta.main) {
+if (isMain(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }
