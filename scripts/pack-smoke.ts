@@ -8,13 +8,17 @@
  * Fails when the tarball holds anything but dist/, README.md, LICENSE and package.json (no src/,
  * no tests, no test helpers), when `chaperone --version` does not print the package's version, when
  * `chaperone check` does not run a config that extends a built-in preset, or when the programmatic
- * API (`import { check } from "chaperone-cli"`) does not load. Needs the network: npm installs the
- * package's dependencies from the registry.
+ * API (`import { check } from "chaperone-cli"`) does not load.
+ *
+ * TypeScript is an optional peer: in a project without it, installing the package must add no
+ * TypeScript and the rules that read code with its compiler API must report that it is missing; in
+ * a project with its own, that copy must be the only one, and those rules must run with it. Needs
+ * the network: npm installs the package's dependencies, and TypeScript, from the registry.
  */
 
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { isMain } from "../tools/is-main.ts";
@@ -111,6 +115,49 @@ function writeFixture(dir: string, withTest: boolean): void {
   else rmSync(test, { force: true });
 }
 
+/** The TypeScript a project installs for itself, in the supported peer range. */
+const PROJECT_TYPESCRIPT = "6.0.3";
+
+/** A rule that reads code with the TypeScript compiler API, and its files; `registered` makes it pass. */
+function writeTypeScriptFixture(dir: string, registered: boolean): void {
+  mkdirSync(join(dir, "src"), { recursive: true });
+  writeFileSync(
+    join(dir, ".chaperone.json"),
+    JSON.stringify(
+      {
+        rules: {
+          typescript: { enabled: false },
+          custom: [
+            { type: "registered-in-map", id: "registered", severity: "error", files: "src/**/*.sb.ts", mapFile: "src/component-list.ts" },
+          ],
+        },
+      },
+      null,
+      2
+    )
+  );
+  writeFileSync(join(dir, "src", "hero.sb.ts"), 'export default { name: "hero" };\n');
+  writeFileSync(join(dir, "src", "component-list.ts"), `export default { ${registered ? "hero: 1" : "other: 1"} };\n`);
+}
+
+/** The version of every `typescript` package under the project's node_modules, nested ones included. */
+function installedTypeScripts(project: string): string[] {
+  return readdirSync(join(project, "node_modules"), { recursive: true, encoding: "utf8" })
+    .filter((path) => /(^|[\\/]node_modules[\\/])typescript[\\/]package\.json$/.test(path))
+    .map((path) => {
+      const manifest: unknown = JSON.parse(readFileSync(join(project, "node_modules", path), "utf8"));
+      return typeof manifest === "object" && manifest !== null && "version" in manifest ? String(manifest.version) : `? (${path})`;
+    })
+    .sort();
+}
+
+function freshProject(work: string, name: string): string {
+  const project = join(work, name);
+  mkdirSync(project);
+  writeFileSync(join(project, "package.json"), JSON.stringify({ name: "smoke", private: true, type: "module" }));
+  return project;
+}
+
 function main(): void {
   const work = mkdtempSync(join(tmpdir(), "chaperone-pack-smoke-"));
   try {
@@ -121,10 +168,8 @@ function main(): void {
     assert.deepEqual(problems, [], `The tarball is wrong:\n${problems.join("\n")}`);
     console.log(`  ${packed.filename}: ${paths.length} files, only dist/ and ${[...ALLOWED_FILES].join(", ")}`);
 
-    const project = join(work, "project");
-    mkdirSync(project);
-    writeFileSync(join(project, "package.json"), JSON.stringify({ name: "smoke", private: true, type: "module" }));
-    console.log(`npm i ${packed.filename} (in a fresh folder)`);
+    const project = freshProject(work, "project");
+    console.log(`npm i ${packed.filename} (in a fresh folder, without TypeScript)`);
     run("npm", ["i", "--no-audit", "--no-fund", join(work, packed.filename)], project);
 
     // --no: run the installed chaperone, never download a package of that name. --: the rest is
@@ -156,6 +201,32 @@ function main(): void {
     );
     assert.deepEqual(JSON.parse(api.stdout), { version: packed.version, check: "function" });
     console.log('  import { check, VERSION } from "chaperone-cli": loads');
+
+    assert.deepEqual(installedTypeScripts(project), [], "installing chaperone-cli added TypeScript to a project without it");
+    console.log("  no TypeScript installed: it is an optional peer");
+    writeTypeScriptFixture(project, true);
+    const missing = run("npx", ["--no", "--", "chaperone", "check", "--format", "json"], project, 1);
+    assert.ok(
+      missing.stdout.includes("Cannot check registration: TypeScript is not installed"),
+      `registered-in-map did not report the missing TypeScript:\n${missing.stdout}\n${missing.stderr}`
+    );
+    console.log("  chaperone check: registered-in-map reports that TypeScript is not installed");
+
+    const withTypeScript = freshProject(work, "with-typescript");
+    console.log(`npm i -D typescript@${PROJECT_TYPESCRIPT}, then npm i ${packed.filename} (in a fresh folder)`);
+    run("npm", ["i", "-D", "--no-audit", "--no-fund", `typescript@${PROJECT_TYPESCRIPT}`], withTypeScript);
+    run("npm", ["i", "--no-audit", "--no-fund", join(work, packed.filename)], withTypeScript);
+    assert.deepEqual(installedTypeScripts(withTypeScript), [PROJECT_TYPESCRIPT], "the project's TypeScript is not the only one");
+    console.log(`  one TypeScript installed: the project's ${PROJECT_TYPESCRIPT}`);
+    writeTypeScriptFixture(withTypeScript, false);
+    const unregistered = run("npx", ["--no", "--", "chaperone", "check", "--format", "json"], withTypeScript, 1);
+    assert.ok(
+      unregistered.stdout.includes('Schema \\"hero\\" is not registered'),
+      `registered-in-map did not find the unregistered schema:\n${unregistered.stdout}\n${unregistered.stderr}`
+    );
+    writeTypeScriptFixture(withTypeScript, true);
+    run("npx", ["--no", "--", "chaperone", "check"], withTypeScript);
+    console.log("  chaperone check: registered-in-map runs with the project's TypeScript");
 
     console.log("Pack smoke test passed.");
   } finally {

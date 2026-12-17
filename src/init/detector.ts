@@ -3,9 +3,9 @@
  */
 
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import type * as TypeScript from "typescript";
+import { dirname } from "node:path";
 import { fileExists, readJsonFile, findFirstExisting, joinPath } from "../utils/fs.ts";
+import { projectTypeScript } from "../utils/typescript.ts";
 import {
   ESLINT_FLAT_CONFIG_FILES,
   ESLINT_LEGACY_CONFIG_FILES,
@@ -73,8 +73,9 @@ function readTsconfig(path: string): TSConfig | null {
 
 /** tsconfig.json text read with tsc's own parser; null when tsc reports an error in it. */
 function parseAsTsc(path: string, text: string): TSConfig | null {
-  // Loaded only here: typescript is large, and strict JSON needs none of it.
-  const ts: typeof TypeScript = createRequire(import.meta.url)("typescript");
+  // Loaded only here: typescript is large, and strict JSON needs none of it. Without a usable
+  // TypeScript this throws, and readTsconfig gives null, as for any unreadable tsconfig.json.
+  const ts = projectTypeScript(dirname(path));
   const { config, error } = ts.parseConfigFileTextToJson(path, text);
   if (error) return null;
   // SAFETY: compatibility: kept as in 1.x, which read the file as a TSConfig without checks; the

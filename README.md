@@ -40,6 +40,16 @@ To have `chaperone` on the `PATH` everywhere on the machine instead:
 npm i -g chaperone-cli
 ```
 
+### TypeScript
+
+Chaperone uses the project's own TypeScript and installs none: `typescript` is an optional peer dependency, `^5.0.0 || ^6.0.0`. Only the [`reserved-names`](#reserved-names) and [`registered-in-map`](#registered-in-map) rules need it (they read code with its compiler API), and `chaperone init` uses it to read a `tsconfig.json` with comments (without it, `init` leaves out that file's `strict` and `target`). The `typescript` tool runner runs the project's `tsc`, whatever its version.
+
+- **TypeScript 5 or 6 in the project:** used as it is. npm, pnpm and yarn install no second copy.
+- **No TypeScript:** nothing is installed and nothing warns. The two rules report "TypeScript is not installed" as a rule error (the check fails; it does not pass silently). Every other rule works.
+- **TypeScript 7 (no JavaScript compiler API) or older than 5:** npm stops the install with `ERESOLVE`, as it does for any peer outside its range; pnpm and yarn install with a peer warning (yarn 1 says nothing). Where it is installed anyway (`--legacy-peer-deps`, pnpm, yarn), the two rules report the version they found as a rule error, and never call an API it does not have.
+
+TypeScript is looked up from the checked project first, then from where Chaperone is installed, so a global `chaperone` uses the project's TypeScript too.
+
 ### Verify Installation
 
 ```bash

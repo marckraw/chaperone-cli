@@ -6,6 +6,7 @@ import { ruleError } from "../rule-error.ts";
 import { getRuleContext } from "./utils/rule-context.ts";
 import { createStaticProject, nodeLocation, relativeFile, StaticReadError, staticError } from "./utils/typescript-static.ts";
 import { findingMessage } from "./utils/findings.ts";
+import { projectTypeScript } from "../../utils/typescript.ts";
 
 /**
  * The exceptions file's names and reasons: a JSON object mapping each schema name that is
@@ -69,7 +70,7 @@ export async function runRegisteredInMapRule(rule: RegisteredInMapRule, options:
   // remove a registration for an unchanged schema. --since must still catch that.
   try {
     const exceptions = rule.exceptionsFile ? readExceptions(options.cwd, rule.exceptionsFile) : new Map<string, string>();
-    const ts = (await import("typescript")).default;
+    const ts = projectTypeScript(options.cwd);
     const project = createStaticProject(ts, options.cwd, [...files, rule.mapFile]);
     const keys = project.objectEntries(project.exportedExpression(rule.mapFile, rule.mapExport));
     for (const file of files) {

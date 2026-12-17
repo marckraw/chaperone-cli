@@ -7,6 +7,7 @@ import { createStaticProject, nodeLocation, relativeFile, StaticReadError } from
 import { readPackageExportNames } from "./utils/package-exports.ts";
 import { findReactComponents } from "./utils/react-components.ts";
 import { findingMessage } from "./utils/findings.ts";
+import { projectTypeScript } from "../../utils/typescript.ts";
 
 export async function runReservedNamesRule(rule: ReservedNamesRule, options: RuleRunnerOptions): Promise<RuleResult> {
   const context = getRuleContext(options);
@@ -27,7 +28,7 @@ export async function runReservedNamesRule(rule: ReservedNamesRule, options: Rul
     }));
   };
   try {
-    const ts = (await import("typescript")).default;
+    const ts = projectTypeScript(options.cwd);
     const exported = readPackageExportNames(ts, options.cwd, rule.package, rule.includeTypes ?? false);
     const reserved = new Set([...exported.names].map(normalize));
     for (const warning of exported.warnings) {
