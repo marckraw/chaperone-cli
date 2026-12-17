@@ -1,5 +1,14 @@
 # chaperone-cli
 
+## 0.14.1
+
+### Patch Changes
+
+- c8c241f: Chaperone now stops when the process that started it exits without stopping it, such as a package manager sent SIGTERM on its own: it ends the tools it is running and exits with code 2. Windows is unchanged.
+- 144f597: The note and errors for a legacy `chaperoneVersion` no longer say the version lives in package.json: they say it comes from the chaperone-cli devDependency (package.json or your workspace catalog), which is also true with a pnpm catalog.
+- 9628352: Move the config schema to zod 4. Repositories on zod 4 no longer install a second copy of zod for Chaperone. Config diagnostics are unchanged.
+- f2f1466: chaperone --version says where Chaperone runs from: npx, pnpm dlx or yarn dlx when it runs from a package-manager cache, global only for a global install, and the folder otherwise. It used to say "global" for all of them.
+
 ## 0.14.0
 
 ### Minor Changes
