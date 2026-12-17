@@ -197,6 +197,134 @@ describe("validateRule", () => {
   });
 });
 
+/**
+ * The exact text of each kind of shape error. These were the diagnostics under zod 3, and they stay
+ * the same under zod 4, whose issues are worded differently.
+ */
+describe("validateRule: the wording of shape errors", () => {
+  const cases: Array<[string, unknown, Array<[path: string, message: string]>]> = [
+    [
+      "an enum given a value that is not a string",
+      { ...VALID_RULES.regex, severity: 2 },
+      [["rules.custom[0].severity", `"severity" must be a 'error' | 'warning' (got number)`]],
+    ],
+    [
+      "an enum inside an array",
+      { ...VALID_RULES["reserved-names"], compare: [1] },
+      [
+        [
+          "rules.custom[0].compare[0]",
+          `"compare[0]" must be a 'file-name' | 'folder-name' | 'exported-identifier' | 'component-name' (got number)`,
+        ],
+      ],
+    ],
+    [
+      "a fraction where an integer goes",
+      { ...VALID_RULES.command, timeoutMs: 1.5 },
+      [["rules.custom[0].timeoutMs", `"timeoutMs" must be a integer (got number)`]],
+    ],
+    [
+      "a negative fraction: both the integer and the range are reported",
+      { ...VALID_RULES["duplicate-code"], minLines: -0.5 },
+      [
+        ["rules.custom[0].minLines", `"minLines" must be a integer (got number)`],
+        ["rules.custom[0].minLines", `"minLines" must be at least 1`],
+      ],
+    ],
+    [
+      "an integer that must be positive",
+      { ...VALID_RULES.command, timeoutMs: 0 },
+      [["rules.custom[0].timeoutMs", `"timeoutMs" must be at least 0`]],
+    ],
+    [
+      "an integer given a string",
+      { ...VALID_RULES.command, expectedExitCode: "1" },
+      [["rules.custom[0].expectedExitCode", `"expectedExitCode" must be a number (got string)`]],
+    ],
+    [
+      "a fraction in a union of an integer and a string",
+      { ...VALID_RULES["file-contract"], captureFromPath: { pattern: "(x)", group: 1.5 } },
+      [["rules.custom[0].captureFromPath.group", `"captureFromPath.group" must be a integer (got number)`]],
+    ],
+    [
+      "a negative number in a union of an integer and a string",
+      { ...VALID_RULES["file-contract"], captureFromPath: { pattern: "(x)", group: -1 } },
+      [["rules.custom[0].captureFromPath.group", `"captureFromPath.group" must be at least 0`]],
+    ],
+    [
+      "a value no member of a union takes",
+      { ...VALID_RULES["file-contract"], captureFromPath: { pattern: "(x)", group: true } },
+      [["rules.custom[0].captureFromPath.group", `"captureFromPath.group" has an invalid value (got boolean)`]],
+    ],
+    [
+      "a record given an array",
+      { ...VALID_RULES["package-fields"], fieldPatterns: [] },
+      [["rules.custom[0].fieldPatterns", `"fieldPatterns" must be a object (got array)`]],
+    ],
+    [
+      "an array shorter than its exact length",
+      { ...VALID_RULES["duplicate-code"], allow: [{ files: ["a.ts"], reason: "r" }] },
+      [["rules.custom[0].allow[0].files", `"allow[0].files" must name exactly two files`]],
+    ],
+    [
+      "an array longer than its exact length",
+      { ...VALID_RULES["duplicate-code"], allow: [{ files: ["a.ts", "b.ts", "c.ts"], reason: "r" }] },
+      [["rules.custom[0].allow[0].files", `"allow[0].files": must name exactly two files`]],
+    ],
+    [
+      "an empty array with no message of its own",
+      { ...VALID_RULES["reserved-names"], compare: [] },
+      [["rules.custom[0].compare", `"compare" must contain at least 1 item(s)`]],
+    ],
+    [
+      "an array's length comes before its items",
+      { ...VALID_RULES["duplicate-code"], allow: [{ files: [1], reason: "r" }] },
+      [
+        ["rules.custom[0].allow[0].files", `"allow[0].files" must name exactly two files`],
+        ["rules.custom[0].allow[0].files[0]", `"allow[0].files[0]" must be a string (got number)`],
+      ],
+    ],
+    [
+      "a non-empty string given an empty array is only the wrong type",
+      { ...VALID_RULES.command, command: [] },
+      [["rules.custom[0].command", `"command" must be a string (got array)`]],
+    ],
+    [
+      "a non-empty array given an empty string is only the wrong type",
+      { ...VALID_RULES["directive-export-pattern"], allowedExportNamePatterns: "" },
+      [["rules.custom[0].allowedExportNamePatterns", `"allowedExportNamePatterns" must be an array (got string)`]],
+    ],
+    [
+      "a string that does not match its pattern",
+      { ...VALID_RULES["reserved-names"], package: "Not A Package!" },
+      [["rules.custom[0].package", `"package": must be a package name`]],
+    ],
+  ];
+
+  for (const [name, raw, expected] of cases) {
+    test(name, () => {
+      assert.deepStrictEqual(
+        errorsOf(raw).map((error) => [error.path, error.message]),
+        expected
+      );
+    });
+  }
+
+  test("integers beyond the safe range are accepted", () => {
+    assert.deepStrictEqual(errorsOf({ ...VALID_RULES["file-contract"], assertions: { maxLines: 1e20 } }), []);
+  });
+
+  test("Infinity, which JSON.parse gives for 1e400, is a number but not an integer", () => {
+    const raw: unknown = JSON.parse(
+      `{"type":"file-contract","id":"x","severity":"error","files":"**","assertions":{"maxLines":-1e400}}`
+    );
+    assert.deepStrictEqual(
+      errorsOf(raw).map((error) => error.message),
+      [`"assertions.maxLines" must be a integer (got number)`, `"assertions.maxLines" must be at least 0`]
+    );
+  });
+});
+
 describe("validateConfigShape", () => {
   test("accepts a typical config", () => {
     assert.deepStrictEqual(validateConfigShape(
@@ -226,6 +354,56 @@ describe("validateConfigShape", () => {
 
   test("rejects non-object configs", () => {
     assert.ok(validateConfigShape([], ".chaperone.json")[0]!.message.includes("must be a JSON object"));
+  });
+
+  test("names the expected type of each top-level field", () => {
+    const diagnostics = validateConfigShape(
+      { extends: 5, project: 1, rules: [], include: "src", exclude: [1], integrations: true },
+      ".chaperone.json"
+    );
+    assert.deepStrictEqual(
+      diagnostics.map((diagnostic) => [diagnostic.path, diagnostic.message]),
+      [
+        ["extends", `"extends" has an invalid value (got number)`],
+        ["project", `"project" must be a object (got number)`],
+        ["rules", `"rules" must be a object (got array)`],
+        ["include", `"include" must be an array (got string)`],
+        ["exclude[0]", `"exclude[0]" must be a string (got number)`],
+        ["integrations", `"integrations" must be a object (got boolean)`],
+      ]
+    );
+  });
+
+  test("extends with an entry that is not a string is an invalid value", () => {
+    assert.deepStrictEqual(
+      validateConfigShape({ extends: ["chaperone/pure-functions", 1] }, ".chaperone.json").map((d) => d.message),
+      [`"extends" has an invalid value (got array)`]
+    );
+  });
+
+  test("project keeps any fields without a warning", () => {
+    assert.deepStrictEqual(validateConfigShape({ project: { anything: 1, nested: { x: 1 } } }, ".chaperone.json"), []);
+  });
+
+  test("warns about unknown fields nested in known objects", () => {
+    assert.deepStrictEqual(
+      validateConfigShape(
+        { rules: { typescript: { enabld: true } }, integrations: { respectEslintIgnor: true } },
+        ".chaperone.json"
+      ).map((d) => [d.level, d.path, d.message]),
+      [
+        [
+          "warning",
+          "rules.typescript.enabld",
+          `unknown field "rules.typescript.enabld" is ignored (did you mean "enabled"?)`,
+        ],
+        [
+          "warning",
+          "integrations.respectEslintIgnor",
+          `unknown field "integrations.respectEslintIgnor" is ignored (did you mean "respectEslintIgnore"?)`,
+        ],
+      ]
+    );
   });
 });
 

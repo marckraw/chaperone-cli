@@ -65,8 +65,76 @@ export const REMOVED_RULE_TYPES: Readonly<Record<string, string>> = {
 // ─── Shapes ──────────────────────────────────────────────────────────────────
 
 const severity = z.enum(["error", "warning"]);
-const nonEmpty = z.string().min(1, "must not be empty");
+
+/**
+ * A string of at least one character. zod 4's `.min(1)` also runs on a value that is not a string
+ * (an empty array would be "empty" too); this check, like zod 3's, runs only on a string.
+ */
+const nonEmpty = z.string().check((ctx) => {
+  if (ctx.value === "") {
+    ctx.issues.push({
+      code: "too_small",
+      origin: "string",
+      minimum: 1,
+      inclusive: true,
+      input: ctx.value,
+      message: "must not be empty",
+      continue: true,
+    });
+  }
+});
 const stringList = z.array(z.string());
+
+/**
+ * An array with a length check, reported the way zod 3 reported it: only for an array, and ahead
+ * of its items' issues, since zod 3 checked the length before the items. zod 4's `.min()` and
+ * `.length()` also run on a value that is not an array, and report after the items.
+ */
+function sizedArray<Item extends z.core.$ZodType>(
+  item: Item,
+  size: { min: number } | { exact: number },
+  message?: string
+) {
+  return z.array(item).superRefine(
+    (items, ctx) => {
+      const exact = "exact" in size;
+      const bound = exact ? size.exact : size.min;
+      const common = {
+        origin: "array",
+        inclusive: true,
+        exact,
+        input: items,
+        continue: true,
+        ...(message === undefined ? {} : { message }),
+      };
+      let issue: z.core.$ZodRawIssue | undefined;
+      if (items.length < bound) {
+        issue = { code: "too_small", minimum: bound, ...common };
+      } else if (exact && items.length > bound) {
+        issue = { code: "too_big", maximum: bound, ...common };
+      }
+      // Each sized array is an object field, which zod parses with an issue list of its own, so the
+      // issues already on it are its items'.
+      if (issue) ctx.issues.unshift(issue);
+    },
+    { when: (payload) => Array.isArray(payload.value) }
+  );
+}
+
+/**
+ * A whole number, checked the way zod 3's `z.number().int()` checked it, so the diagnostics stay
+ * as they were: Infinity (what JSON.parse gives for 1e400) is a number, integers beyond the safe
+ * range pass, and a fraction is reported without stopping the range checks after it.
+ * zod 4's `z.number().int()` rejects the first two and stops at the third.
+ */
+const integer = z.custom<number>().check((ctx) => {
+  const value: unknown = ctx.value;
+  if (typeof value !== "number" || Number.isNaN(value)) {
+    ctx.issues.push({ code: "invalid_type", expected: "number", input: value });
+  } else if (!Number.isInteger(value)) {
+    ctx.issues.push({ code: "invalid_type", expected: "integer", input: value, continue: true });
+  }
+});
 
 const baseRuleShape = {
   type: z.string(),
@@ -93,7 +161,7 @@ export const RULE_SCHEMAS = {
     includeTypes: z.boolean().optional(),
     package: nonEmpty.regex(/^(?:@[a-zA-Z0-9_.-]+\/)?[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/, "must be a package name"),
     files: nonEmpty,
-    compare: z.array(z.enum(["file-name", "folder-name", "exported-identifier", "component-name"])).min(1).optional(),
+    compare: sizedArray(z.enum(["file-name", "folder-name", "exported-identifier", "component-name"]), { min: 1 }).optional(),
     caseSensitive: z.boolean().optional(),
     allow: stringList.optional(),
   }),
@@ -143,7 +211,7 @@ export const RULE_SCHEMAS = {
     captureFromPath: z
       .object({
         pattern: nonEmpty,
-        group: z.union([z.number().int().nonnegative(), z.string()]).optional(),
+        group: z.union([integer.check(z.nonnegative()), z.string()]).optional(),
         source: z.enum(["path", "basename"]).optional(),
         transform: caseTransform.optional(),
       })
@@ -158,10 +226,10 @@ export const RULE_SCHEMAS = {
         mustExportNamed: z.boolean().optional(),
         mustNotImport: stringList.optional(),
         mustImport: stringList.optional(),
-        maxLines: z.number().int().nonnegative().optional(),
-        minLines: z.number().int().nonnegative().optional(),
+        maxLines: integer.check(z.nonnegative()).optional(),
+        minLines: integer.check(z.nonnegative()).optional(),
         mustHaveJSDoc: z.boolean().optional(),
-        maxExports: z.number().int().nonnegative().optional(),
+        maxExports: integer.check(z.nonnegative()).optional(),
         mustBeModule: z.boolean().optional(),
       })
       .optional(),
@@ -185,7 +253,7 @@ export const RULE_SCHEMAS = {
     ...baseRuleShape,
     type: z.literal("react-component-count"),
     files: nonEmpty,
-    maxComponents: z.number().int().min(1, "must be at least 1").optional(),
+    maxComponents: integer.check(z.gte(1, "must be at least 1")).optional(),
     ignoreNames: stringList.optional(),
   }),
   command: z.object({
@@ -194,8 +262,8 @@ export const RULE_SCHEMAS = {
     command: nonEmpty,
     args: stringList.optional(),
     cwd: z.string().optional(),
-    timeoutMs: z.number().int().positive().optional(),
-    expectedExitCode: z.number().int().optional(),
+    timeoutMs: integer.check(z.positive()).optional(),
+    expectedExitCode: integer.optional(),
     stdoutPattern: z.string().optional(),
     stderrPattern: z.string().optional(),
     output: z
@@ -216,15 +284,15 @@ export const RULE_SCHEMAS = {
   "retired-path": z.object({
     ...baseRuleShape,
     type: z.literal("retired-path"),
-    paths: z
-      .array(
-        z.object({
-          pattern: nonEmpty,
-          reason: z.string().optional(),
-          migratedTo: z.string().optional(),
-        })
-      )
-      .min(1, "must contain at least one entry"),
+    paths: sizedArray(
+      z.object({
+        pattern: nonEmpty,
+        reason: z.string().optional(),
+        migratedTo: z.string().optional(),
+      }),
+      { min: 1 },
+      "must contain at least one entry"
+    ),
   }),
   "forbidden-import": z.object({
     ...baseRuleShape,
@@ -276,7 +344,7 @@ export const RULE_SCHEMAS = {
     type: z.literal("directive-export-pattern"),
     files: nonEmpty,
     directive: nonEmpty,
-    allowedExportNamePatterns: stringList.min(1, "must contain at least one pattern"),
+    allowedExportNamePatterns: sizedArray(z.string(), { min: 1 }, "must contain at least one pattern"),
   }),
   "comment-integrity": z.object({
     ...baseRuleShape,
@@ -289,7 +357,7 @@ export const RULE_SCHEMAS = {
     files: nonEmpty.describe("Glob for the files whose keys must be unique"),
     capture: z.object({
       pattern: nonEmpty.describe("Regex applied to the path (or basename) that captures the key"),
-      group: z.number().int().min(0).optional().describe("Capture group holding the key (default 1)"),
+      group: integer.check(z.gte(0)).optional().describe("Capture group holding the key (default 1)"),
       source: z.enum(["path", "basename"]).optional().describe('What the pattern is applied to (default "path")'),
     }),
   }),
@@ -298,11 +366,11 @@ export const RULE_SCHEMAS = {
     type: z.literal("repeated-literal"),
     files: nonEmpty.describe("Glob for files to scan"),
     literalPattern: nonEmpty.optional().describe("Regex the whole literal must match to count"),
-    minTokens: z.number().int().min(1, "must be at least 1").optional().describe("Fewest whitespace-separated tokens"),
+    minTokens: integer.check(z.gte(1, "must be at least 1")).optional().describe("Fewest whitespace-separated tokens"),
     contextPattern: nonEmpty.optional().describe("Regex on the code: only literals in its contexts count"),
     contextFiles: stringList.optional().describe("Globs for files where every literal counts"),
     ignoreOrder: z.boolean().optional().describe("The same tokens in any order are the same literal"),
-    maxOccurrences: z.number().int().min(1, "must be at least 1").optional().describe("Most occurrences allowed"),
+    maxOccurrences: integer.check(z.gte(1, "must be at least 1")).optional().describe("Most occurrences allowed"),
     allow: z
       .array(z.object({ literal: nonEmpty, reason: nonEmpty.describe("Why this literal may repeat") }))
       .optional(),
@@ -311,18 +379,18 @@ export const RULE_SCHEMAS = {
     ...baseRuleShape,
     type: z.literal("duplicate-code"),
     files: nonEmpty.describe("Glob for files to compare"),
-    minTokens: z.number().int().min(1, "must be at least 1").optional().describe("Fewest tokens a copy has"),
-    minLines: z.number().int().min(1, "must be at least 1").optional().describe("Fewest lines a copy spans"),
+    minTokens: integer.check(z.gte(1, "must be at least 1")).optional().describe("Fewest tokens a copy has"),
+    minLines: integer.check(z.gte(1, "must be at least 1")).optional().describe("Fewest lines a copy spans"),
     allow: z
       .array(
         z.object({
-          files: z.array(nonEmpty).length(2, "must name exactly two files"),
+          files: sizedArray(nonEmpty, { exact: 2 }, "must name exactly two files"),
           reason: nonEmpty.describe("Why the copy is kept"),
         })
       )
       .optional(),
   }),
-} satisfies Record<RuleType, z.AnyZodObject>;
+} satisfies Record<RuleType, z.ZodObject>;
 
 const toolConfigSchema = z.object({
   enabled: z.boolean().optional(),
@@ -342,7 +410,7 @@ export const configFileSchema = z.object({
   description: z.string().optional(),
   version: z.string().optional(),
   extends: z.union([z.string(), stringList]).optional(),
-  project: z.object({}).passthrough().optional(),
+  project: z.looseObject({}).optional(),
   rules: z
     .object({
       typescript: toolConfigSchema.optional(),
@@ -391,19 +459,13 @@ function describeType(value: unknown): string {
   return typeof value;
 }
 
-function unwrap(schema: z.ZodTypeAny): z.ZodTypeAny {
+/** The schema inside `.optional()`, `.nullable()` and `.default()`. */
+function unwrap(schema: z.core.$ZodType): z.core.$ZodType {
   let current = schema;
-  for (;;) {
-    if (current instanceof z.ZodOptional || current instanceof z.ZodNullable) {
-      current = current.unwrap();
-    } else if (current instanceof z.ZodDefault) {
-      current = current._def.innerType;
-    } else if (current instanceof z.ZodEffects) {
-      current = current.innerType();
-    } else {
-      return current;
-    }
+  while (current instanceof z.ZodOptional || current instanceof z.ZodNullable || current instanceof z.ZodDefault) {
+    current = current.unwrap();
   }
+  return current;
 }
 
 interface UnknownKey {
@@ -416,7 +478,7 @@ interface UnknownKey {
  * Walk a value alongside its schema and collect keys the schema does not declare.
  */
 function collectUnknownKeys(
-  schema: z.ZodTypeAny,
+  schema: z.core.$ZodType,
   value: unknown,
   path: PathSegment[],
   out: UnknownKey[]
@@ -424,12 +486,11 @@ function collectUnknownKeys(
   const inner = unwrap(schema);
 
   if (inner instanceof z.ZodObject) {
-    if (!isPlainObject(value) || inner._def.unknownKeys === "passthrough") {
+    // A loose object (z.looseObject) keeps every key it does not declare.
+    if (!isPlainObject(value) || inner.def.catchall instanceof z.ZodUnknown) {
       return;
     }
-    // SAFETY: a ZodObject's shape maps each key to its schema, a ZodTypeAny; `instanceof` above
-    // cannot carry the type parameter, so the shape is `any` here.
-    const shape = inner.shape as Record<string, z.ZodTypeAny>;
+    const shape: Record<string, z.core.$ZodType> = inner.shape;
     const known = Object.keys(shape);
     for (const [key, child] of Object.entries(value)) {
       const childSchema = shape[key];
@@ -441,17 +502,44 @@ function collectUnknownKeys(
     }
   } else if (inner instanceof z.ZodArray) {
     if (Array.isArray(value)) {
-      // oxlint-disable-next-line typescript/no-unsafe-argument -- zod's `instanceof` narrowing gives ZodArray<any>; its element schema is a ZodTypeAny
       value.forEach((item, index) => collectUnknownKeys(inner.element, item, [...path, index], out));
     }
   } else if (inner instanceof z.ZodRecord) {
     if (isPlainObject(value)) {
       for (const [key, child] of Object.entries(value)) {
-        // oxlint-disable-next-line typescript/no-unsafe-argument -- zod's `instanceof` narrowing gives ZodRecord<any>; its value schema is a ZodTypeAny
-        collectUnknownKeys(inner.valueSchema, child, [...path, key], out);
+        collectUnknownKeys(inner.valueType, child, [...path, key], out);
       }
     }
   }
+}
+
+/**
+ * The schema the value at `path` is checked against, through objects, arrays and records;
+ * undefined where the path leaves the schema.
+ */
+function schemaAt(schema: z.core.$ZodType, path: readonly PathSegment[]): z.core.$ZodType | undefined {
+  let current = unwrap(schema);
+  for (const segment of path) {
+    let next: z.core.$ZodType | undefined;
+    if (current instanceof z.ZodObject && typeof segment === "string") {
+      const shape: Record<string, z.core.$ZodType> = current.shape;
+      next = Object.hasOwn(shape, segment) ? shape[segment] : undefined;
+    } else if (current instanceof z.ZodArray && typeof segment === "number") {
+      next = current.element;
+    } else if (current instanceof z.ZodRecord) {
+      next = current.valueType;
+    }
+    if (next === undefined) return undefined;
+    current = unwrap(next);
+  }
+  return current;
+}
+
+/**
+ * A zod issue path as config path segments. zod allows symbol keys; a parsed JSON value has none.
+ */
+function issuePath(issue: z.core.$ZodIssue): PathSegment[] {
+  return issue.path.map((segment) => (typeof segment === "symbol" ? String(segment) : segment));
 }
 
 // oxlint-disable-next-line quality/no-unknown-returns -- returns whatever an invalid config holds at the path; the callers narrow it
@@ -467,31 +555,47 @@ function valueAt(root: unknown, path: readonly PathSegment[]): unknown {
 }
 
 /**
- * Turn a zod issue into a human-readable sentence.
+ * Turn a zod issue into a human-readable sentence. The wording is the one chaperone used with
+ * zod 3, whose issue codes it was written against.
+ *
+ * @param schema the schema `root` was parsed with, which tells a literal from an enum
  */
-function describeIssue(issue: z.ZodIssue, root: unknown): string {
-  const field = issue.path.length > 0 ? `"${formatPath(issue.path)}"` : "value";
-  const received = valueAt(root, issue.path);
+function describeIssue(issue: z.core.$ZodIssue, schema: z.core.$ZodType, root: unknown): string {
+  const path = issuePath(issue);
+  const field = path.length > 0 ? `"${formatPath(path)}"` : "value";
+  const received = valueAt(root, path);
 
   switch (issue.code) {
-    case "invalid_type":
+    case "invalid_type": {
       if (received === undefined) {
         return `missing required field ${field}`;
       }
-      return `${field} must be ${issue.expected === "array" ? "an array" : `a ${issue.expected}`} (got ${describeType(received)})`;
-    case "invalid_enum_value": {
-      const options = issue.options.map((option) => `"${String(option)}"`).join(", ");
-      const suggestion =
-        typeof received === "string" ? didYouMean(received, issue.options.map(String)) : "";
+      // zod 3 called a record an object.
+      const expected = issue.expected === "record" ? "object" : issue.expected;
+      return `${field} must be ${expected === "array" ? "an array" : `a ${expected}`} (got ${describeType(received)})`;
+    }
+    case "invalid_value": {
+      // zod 4 reports a wrong literal and a wrong enum option with the same code.
+      if (schemaAt(schema, path) instanceof z.ZodLiteral) {
+        return `${field} must be ${JSON.stringify(issue.values[0])}`;
+      }
+      if (received === undefined) {
+        return `missing required field ${field}`;
+      }
+      // zod 3 reported an enum given anything but a string as a wrong type, listing its options.
+      if (typeof received !== "string") {
+        const expected = issue.values.map((option) => `'${String(option)}'`).join(" | ");
+        return `${field} must be a ${expected} (got ${describeType(received)})`;
+      }
+      const options = issue.values.map((option) => `"${String(option)}"`).join(", ");
+      const suggestion = didYouMean(received, issue.values.map(String));
       return `${field} must be one of ${options} (got ${JSON.stringify(received)})${suggestion}`;
     }
-    case "invalid_literal":
-      return `${field} must be ${JSON.stringify(issue.expected)}`;
     case "too_small":
-      if (issue.type === "array") {
+      if (issue.origin === "array") {
         return `${field} ${issue.message.startsWith("must") ? issue.message : `must contain at least ${String(issue.minimum)} item(s)`}`;
       }
-      if (issue.type === "string") {
+      if (issue.origin === "string") {
         return `${field} must not be empty`;
       }
       return `${field} ${issue.message.startsWith("must") ? issue.message : `must be at least ${String(issue.minimum)}`}`;
@@ -850,11 +954,11 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
 
   // SAFETY: the `includes` check above returned unless `type` is one of RULE_TYPES.
   const ruleType = type as RuleType;
-  const schema: z.AnyZodObject = RULE_SCHEMAS[ruleType];
+  const schema: z.ZodObject = RULE_SCHEMAS[ruleType];
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
-      add("error", describeIssue(issue, raw), issue.path);
+      add("error", describeIssue(issue, schema, raw), issuePath(issue));
     }
   }
 
@@ -919,8 +1023,8 @@ export function validateConfigShape(raw: unknown, source: string): ConfigDiagnos
       diagnostics.push({
         level: "error",
         source,
-        path: formatPath(issue.path),
-        message: describeIssue(issue, raw),
+        path: formatPath(issuePath(issue)),
+        message: describeIssue(issue, configFileSchema, raw),
       });
     }
   }
