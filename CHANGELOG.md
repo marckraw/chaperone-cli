@@ -12,3 +12,33 @@
 
 - c5907c7: Chaperone ships on npm as chaperone-cli (the command is still `chaperone`), for Node 24 or later. Breaking for anyone installing it: versions from 0.13.0 on are npm-only; the GitHub-release binaries and install.sh stay for 0.12 and older. Install it per repository with `npm i -D chaperone-cli` (the lockfile pins the version) or globally with `npm i -g chaperone-cli`. See MIGRATION.md, "Moving to the npm package".
 - dd1c295: The version a repository runs is the one its package.json and lockfile install. A global `chaperone` hands over to the repository's own node_modules/chaperone-cli when that is another version (CHAPERONE_IGNORE_PIN=1 runs the invoked one instead). A legacy `chaperoneVersion` in .chaperone.json that names another version stops the run with exit code 2 (`pinned-version-unavailable`); one that matches only asks to remove the field. `chaperone pin`, `chaperone default` and `chaperone cache` are retired (exit code 2, saying what to do instead), the machine default is no longer read, and `chaperone init` no longer writes `chaperoneVersion`.
+
+## 0.12.1
+
+### Patch Changes
+
+- 883e4d7: An unexpected crash now exits with code 2 and prints `chaperone: <error>`. It used to be an unhandled rejection with exit code 1, which means "the check found errors", so a script that reads exit code 1 as a failed check no longer gets crashes there. `chaperone init` now reads a tsconfig.json with comments or trailing commas; before, such a file gave no settings. The repository is now linted with oxlint; apart from these two fixes, Chaperone behaves as in 0.12.0.
+
+## 0.12.0
+
+### Minor Changes
+
+- 81bb2e1: Can change results: `file-pairing` now treats a file that `pair.from` matches as transformed even when `pair.to` maps it to itself, so a file can be its own companion. Before, such a file was reported as "Could not transform" (or with the rule's `message`). Those reports stop and the file is checked as its own companion; a baseline that recorded them now reports those entries as stale, and `chaperone baseline` removes them. Configs without self-mapping are unaffected, and existing baseline fingerprints are unchanged. The rest is new options, which change nothing until you use them:
+
+  - `registered-in-map` reads an `exceptionsFile`: a JSON object mapping schema names to the reason they are not in the map. Listed names pass. A missing exceptions file, one that is not JSON or not an object, or a reason that is not a string, is a "Cannot check registration" rule-level error.
+  - `file-contract` (`captureFromPath.transform`) and `file-pairing` (`pair.transform`) convert captures to pascal, camel, kebab or snake case, so a folder check can require `fan-stack.sb.ts` to sit in `FanStack/`. With `pair.transform`, the companion must exist with exactly that case, even on a filesystem that ignores case such as macOS's, so a wrong-case folder fails locally as it does on Linux CI. A `pair.transform` key naming a group that `pair.from` does not have is a configuration error.
+  - A `command` rule with `"output": "results"` prints a JSON result list (`file`, `message`, optional `fingerprint`, `line`, `column`, `suggestion`). `check` and `baseline` treat each result like a native violation, so baselining one no longer hides the next, and a result's own `fingerprint` replaces the computed hash. Result paths are normalized relative to the project. A result list the command cannot produce, or a result outside the project, is a rule-level error, which keeps the rule's baseline entries unverified. `stdoutPattern`/`stderrPattern` cannot be combined with `"output": "results"`.
+
+## 0.11.0
+
+### Minor Changes
+
+- 7538f8a: Baselines: legacy violations go in a committed `.chaperone-baseline.json` that only shrinks, so a project that adopts a rule fails only on what is new. Opt-in, and nothing has to migrate: `check` applies a baseline only when the file exists.
+
+  - `chaperone baseline` records each violation by rule id, file and a fingerprint: a hash of the offending text (the regex match and the source line) and the message, with whitespace collapsed and line references left out, so a violation that moves stays baselined and one whose line is edited is new. Counts in messages are kept, so a count that changes is a new violation. Identical violations in a file share an entry with a `count`.
+  - `chaperone check` applies the baseline when the file exists: only the violations it does not cover are results, counts and the exit code. Text and ai output show a `Baselined:` count, JSON a `baseline` object with `baselined`, `stale` and `unverified`. Entries that no longer occur are reported as stale. `--no-baseline` ignores the file.
+  - Run again, `chaperone baseline` removes stale entries and adds nothing: it lists the new violations and exits 1 if one is an error. `--allow-growth` adds them and prints every entry it added. When the file is missing from the working tree but committed, it starts from the version at `HEAD`.
+  - An entry whose tool was skipped, or a custom rule's entry in a file outside `--since`, is kept as "not verified" rather than stale. An invalid baseline file is exit code 2 (`"error": "invalid-baseline"` with `--format json`).
+  - Rule-level errors (`ruleError: true`; `ruleError()` and `isRuleError()` are exported) are never baselined. While a rule reports one, its entries are not verified, and `chaperone baseline` exits 2 without writing.
+
+- a43c43b: Two native rule types. `reserved-names` reads installed packages' export maps and declaration barrels and reports project file names, folder names, exported identifiers and React component declarations that reuse an exported name. Value exports are reserved by default (`includeTypes: true` adds types), with case sensitivity, exclusions and an allow list. `registered-in-map` reads schema names and map keys with the TypeScript compiler API, following local and imported object spreads, re-exports and path aliases; under `--since` it checks every schema, since a map change can break unchanged ones. Neither runs project or package code. Each "Cannot check…" result is a rule-level error, so it is never baselined. Existing rule types are unchanged, and TypeScript is loaded only when one of these rules runs.
