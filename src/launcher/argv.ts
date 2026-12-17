@@ -24,7 +24,6 @@ export interface LauncherArgs {
  */
 const VALUE_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   check: ["--config", "-c", "--cwd", "--format", "-f", "--since"],
-  analyze: ["--config", "-c", "--cwd", "--api-key"],
   init: ["--cwd"],
 };
 const DEFAULT_VALUE_OPTIONS: readonly string[] = ["--config", "-c", "--cwd"];

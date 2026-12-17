@@ -11,7 +11,7 @@ describe("scanArgs", () => {
       config: "ci.json",
       jsonOutput: false,
     });
-    assertMatchObject(scanArgs(["analyze", "--cwd=pkg", "--config=ci.json"]), { cwd: "pkg", config: "ci.json" });
+    assertMatchObject(scanArgs(["baseline", "--cwd=pkg", "--config=ci.json"]), { cwd: "pkg", config: "ci.json" });
   });
 
   test("knows when check prints JSON", () => {
@@ -19,7 +19,7 @@ describe("scanArgs", () => {
     assert.strictEqual(scanArgs(["check", "-f", "json"]).jsonOutput, true);
     assert.strictEqual(scanArgs(["check", "--format=json"]).jsonOutput, true);
     assert.strictEqual(scanArgs(["check", "--format", "ai"]).jsonOutput, false);
-    assert.strictEqual(scanArgs(["analyze", "--format", "json"]).jsonOutput, false);
+    assert.strictEqual(scanArgs(["baseline", "--format", "json"]).jsonOutput, false);
   });
 
   test("does not take the command itself or other values for options", () => {
@@ -30,12 +30,6 @@ describe("scanArgs", () => {
   test("reads each command's own options: -f is --force in init, not --format", () => {
     assert.deepStrictEqual(scanArgs(["init", "-f", "--cwd", "packages/a"]), { command: "init", cwd: "packages/a", jsonOutput: false });
     assert.deepStrictEqual(scanArgs(["init", "--force", "--cwd=packages/a"]), { command: "init", cwd: "packages/a", jsonOutput: false });
-    assert.deepStrictEqual(scanArgs(["analyze", "--api-key", "test-key", "--cwd", "pkg"]), {
-      command: "analyze",
-      cwd: "pkg",
-      jsonOutput: false,
-    });
-    assert.deepStrictEqual(scanArgs(["analyze", "-v", "--config", "ci.json"]), { command: "analyze", config: "ci.json", jsonOutput: false });
   });
 
   test("never takes a value that starts with -, as the commands' parser does", () => {
@@ -64,7 +58,7 @@ describe("launcherCommand", () => {
       "pin",
       "cache",
     ]);
-    assert.deepStrictEqual(["check", "help", "--help", "init", "analyze", undefined].map(launcherCommand), [
+    assert.deepStrictEqual(["check", "help", "--help", "init", "baseline", undefined].map(launcherCommand), [
       null,
       null,
       null,

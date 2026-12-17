@@ -27,6 +27,8 @@ Chaperone ships as the npm package `chaperone-cli` now; the command is still `ch
 
 Why `npx --no -- chaperone`: without the project's install (before `npm install`, or outside the project), a plain `npx chaperone` looks for `chaperone`, an unrelated npm package; `--no` refuses to download, and `--` keeps flags such as `--version` for Chaperone. Outside a project, `npx chaperone-cli …` names the right package.
 
+**`chaperone analyze` is gone (0.14.0).** Chaperone no longer calls AI APIs or depends on the AI SDK. If a script or CI job runs `chaperone analyze`, remove it: the command now exits with code 2. To write rules from `CLAUDE.md` or `AGENTS.md`, ask your coding agent (see "Writing rules with a coding agent" in the README). Configs keep loading: `aiInstructions`, `source` and `originalText` are accepted and not read.
+
 # Migrating to Chaperone 0.10
 
 0.10 lets every repository pin the Chaperone it runs. Until now `chaperone` was one binary shared by every repository on a machine: upgrading it changed every repository's checks at once, so some repositories wrapped it in a script that downloads a fixed version. Now one field in `.chaperone.json` does that, and the `chaperone` you install runs whatever version each repository pins.

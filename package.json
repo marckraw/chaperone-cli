@@ -45,8 +45,6 @@
     "version-packages": "changeset version && npm install --package-lock-only"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^1.0.0",
-    "ai": "^4.0.0",
     "picomatch": "^4.0.7",
     "typescript": "^5.9.3",
     "zod": "^3.24.0"

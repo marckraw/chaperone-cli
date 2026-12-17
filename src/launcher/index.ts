@@ -1,4 +1,4 @@
-/** Select an npm installation before loading commands, checks, zod or the AI SDK. */
+/** Select an npm installation before loading commands, checks or zod. */
 
 import { realpathSync, writeSync } from "node:fs";
 import { resolve } from "node:path";

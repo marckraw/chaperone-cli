@@ -74,8 +74,8 @@ const baseRuleShape = {
   severity: severity.describe("error fails the check; warning is reported only"),
   exclude: stringList.optional().describe("Glob patterns excluded from this rule"),
   disabled: z.boolean().optional().describe("Set to true to switch off a rule inherited from a preset"),
-  source: z.string().optional().describe("File the rule was extracted from (chaperone analyze)"),
-  originalText: z.string().optional().describe("Instruction the rule was extracted from"),
+  source: z.string().optional().describe("Where the rule came from (written by chaperone analyze before 0.14; not read)"),
+  originalText: z.string().optional().describe("Instruction the rule came from (not read)"),
   message: z.string().optional().describe("Custom violation message"),
 };
 

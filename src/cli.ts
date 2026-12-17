@@ -2,7 +2,7 @@
 
 /**
  * Select the npm installation before loading commands. A handoff never needs to load the
- * checks, zod or the AI SDK in the launcher that started it.
+ * checks or zod in the launcher that started it.
  */
 
 import { resolve } from "node:path";

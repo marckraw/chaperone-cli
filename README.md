@@ -120,8 +120,6 @@ chaperone check --format json  # Machine-readable report
 chaperone check --since origin/master   # Custom rules only look at changed files
 chaperone baseline             # Record legacy violations, so check fails only on new ones
 
-chaperone analyze              # Extract rules from CLAUDE.md, AGENTS.md, ...
-
 chaperone help
 chaperone version              # The version that runs here
 ```
@@ -212,7 +210,7 @@ chaperone baseline --allow-growth  # Adds new violations too, on purpose, and li
 | `rules.typescript` / `rules.eslint` / `rules.prettier` | `{ "enabled": boolean, "args": string[] }` for the tool runners. |
 | `rules.custom` | Custom rules (see [Custom rule types](#custom-rule-types)). |
 | `integrations.useTypescriptPaths` | Resolve tsconfig `paths`/`baseUrl` aliases in import rules (default `true`). `respectEslintIgnore` and `respectPrettierIgnore` are accepted for compatibility but have no effect; `chaperone init` no longer writes them. |
-| `aiInstructions` | Which instruction files `chaperone analyze` reads. |
+| `aiInstructions` | Accepted for compatibility and not read: `chaperone analyze`, which read it, was removed in 0.14. |
 | `project` | Informational tool detection written by `chaperone init`. |
 
 ### Excludes
@@ -281,7 +279,7 @@ Custom rules live in `rules.custom`. Every rule has these common fields:
 | `exclude` | `string[]` | No | Extra exclude patterns for this rule (same semantics as the global `exclude`). |
 | `disabled` | `boolean` | No | `true` switches the rule off (also rules inherited from presets). A disabled entry only needs `id`. |
 | `message` | `string` | No* | Custom violation message (*required for `regex`). For `comment-integrity`, `unique-capture`, `repeated-literal` and `duplicate-code`, the finding follows in parentheses. |
-| `source`, `originalText` | `string` | No | Written by `chaperone analyze` to trace a rule to its instruction. |
+| `source`, `originalText` | `string` | No | Where a rule came from. Not read; `chaperone analyze` wrote them before 0.14. |
 
 A rule whose file globs match no files at all is reported as **"matched no files, so it checked nothing"** in every output format, and the status line says `PASSED, but not everything was checked`. That usually means a typo in the glob.
 
@@ -910,13 +908,11 @@ All three formats contain the same facts:
 
 With a [baseline](#baselines), every format separates the new violations (the results) from the baselined ones, and lists stale entries; JSON adds a `baseline` object.
 
-## `chaperone analyze`
+## Writing rules with a coding agent
 
-`chaperone analyze` reads AI instruction files (`CLAUDE.md`, `AGENTS.md`, `.cursorrules`, ...) and asks Claude (`ANTHROPIC_API_KEY`) to turn enforceable instructions into rules.
+Chaperone does not call AI APIs. To turn the instructions in `CLAUDE.md`, `AGENTS.md` or `.cursorrules` into rules, ask the coding agent you already use (Claude Code, Codex, ...) to read them and this README's [custom rule types](#custom-rule-types), add rules to `.chaperone.json`, and run `chaperone check` until it passes. `--format ai` is the report written for that loop.
 
-- It only produces `regex`, `file-pairing`, `file-contract`, `package-fields`, `component-location`, `command` and `symbol-reference` rules; structural rules are written by hand. Every extracted rule is validated with the same schema as `check`; invalid ones are listed with the reason.
-- It patches **only your own config file**: `extends`, excludes and every other field are kept, presets are never inlined, and ids used by presets are not reused. If your config does not load, analyze stops before calling the API and writes nothing (exit code 2).
-- `--dry-run` previews, `--force` replaces the rules analyze added before (those with `source`).
+`chaperone analyze`, which sent those files to the Anthropic API, was removed in 0.14.0; it now exits with code 2.
 
 ## CI Integration
 

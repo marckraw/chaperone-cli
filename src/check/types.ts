@@ -164,7 +164,7 @@ export interface BaseRule {
 }
 
 /**
- * Optional metadata for AI-generated rules
+ * Where a rule came from. Not read; `chaperone analyze` wrote it before 0.14.0.
  */
 export interface AIGeneratedMetadata {
   source?: string; // File it was extracted from (e.g., "CLAUDE.md")
@@ -511,6 +511,7 @@ export interface ToolConfig {
 
 /**
  * AI instructions configuration
+ * @deprecated Not read since 0.14.0, when `chaperone analyze` was removed; accepted so old configs load.
  */
 export interface AIInstructionsConfig {
   autoDetect: boolean;
@@ -609,6 +610,7 @@ export const DEFAULT_CONFIG: ChaperoneConfig = {
 
 /**
  * AI instruction file info
+ * @deprecated Nothing produces it since 0.14.0, when `chaperone analyze` was removed.
  */
 export interface AIInstructionFile {
   path: string;
