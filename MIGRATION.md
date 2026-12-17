@@ -1,12 +1,57 @@
 # Moving to the npm package (chaperone-cli)
 
-Chaperone ships as the npm package `chaperone-cli` now; the command is still `chaperone`. Versions up to 0.12 were binaries, installed with `install.sh` and pinned with `chaperoneVersion` in `.chaperone.json`. Those releases stay on GitHub, but newer versions are on npm only. A repository moves once, in one pull request:
+Chaperone ships as the npm package `chaperone-cli`, for Node 24 or later. The command is still `chaperone`. Versions up to 0.12 were binaries, installed with `install.sh`, a download step in CI or a wrapper script, and pinned with `chaperoneVersion` in `.chaperone.json`. Those releases stay on GitHub, so an old pin keeps working until its repository moves. Newer versions are on npm only.
 
-1. **Use Node 24 or later** wherever Chaperone runs: on your machine and in CI (`actions/setup-node` with `node-version: 24`, or a `.node-version` file).
-2. **Add the devDependency:** `npm i -D chaperone-cli` (or `pnpm add -D chaperone-cli`, `yarn add -D chaperone-cli`). Commit `package.json` and the lockfile: the lockfile pins the version from now on, and an upgrade is `npm i -D chaperone-cli@latest`, a one-line pull request that CI checks.
-3. **Remove `chaperoneVersion` from `.chaperone.json`.** The lockfile is the only pin now; delete the field so the two cannot disagree.
-4. **Run it from the project:** `npx --no -- chaperone check`. Compare its report with the one the binary gives before you change CI.
-5. **In CI, replace `install.sh` with `npm ci`:**
+A repository moves once, in one pull request, and this section is all you need for it. The rest of the file is reference: [what changed in the checks](#what-changed-in-the-checks-before-013) for repositories older than 0.12, [moving checks into Chaperone](#moving-checks-into-chaperone), and the [history of the binaries](#history-the-binaries-010-to-012). **Don't follow the history's steps** (`chaperone pin`, `chaperone default`, `install.sh`, `CHAPERONE_VERSION=pinned`, the wrapper parity check): they explain how a repository got where it is, not how it moves to npm.
+
+## Steps
+
+1. **Record what runs today, before you change anything.** Note the version (`chaperoneVersion` in `.chaperone.json`, a `VERSION` constant in a wrapper script, a version in CI) and how it runs (a wrapper script, a download in CI, a `chaperone` on the `PATH`). Then save its report, run the way the repository runs it, for step 10:
+
+   ```sh
+   node scripts/chaperone.mjs check --format json > /tmp/before.json; echo "exit=$?"   # through a wrapper script
+   chaperone check --format json > /tmp/before.json; echo "exit=$?"                    # through the installed binary
+   ```
+
+2. **Find every place that mentions Chaperone.** Search for the word, not for file names or commands:
+
+   ```sh
+   git grep -n -i chaperone
+   ```
+
+   Expect hits in package.json scripts, git hooks (`.husky/*`, `lefthook.yml`, `.pre-commit-config.yaml`, `simple-git-hooks`), CI workflows, the wrapper script and its tests, `.chaperone.json` and the local presets it extends, scripts that read the config, code that writes configs (templates, tests, fixtures), and docs. A narrower search misses things: in JSON a rule names the wrapper as `scripts/chaperone\\.mjs`, which neither `grep 'chaperone.mjs'` nor `grep -F chaperone.mjs` finds. Every hit is handled by one of the steps below, or is a dated record (a changelog, an audit) that stays as it is.
+
+3. **Use Node 24 or later** wherever Chaperone runs: on your machine and in CI (`actions/setup-node` with `node-version: 24`, or a `.node-version` file).
+
+4. **Add the devDependency** at the root of the repository, and commit `package.json` and the lockfile (and `pnpm-workspace.yaml` when the version goes in a catalog). Install 0.14 or later. (0.13 still depended on the AI SDK, which brought `@opentelemetry/api` into the install, where pnpm can link it as an optional peer of other packages.)
+
+   | | Add it | Upgrade later |
+   |---|---|---|
+   | npm | `npm i -D -E chaperone-cli` | `npm i -D -E chaperone-cli@latest` |
+   | pnpm | `pnpm add -D -E chaperone-cli` (`-w` at a workspace root) | `pnpm add -D -E chaperone-cli@latest` |
+   | Yarn | `yarn add -D -E chaperone-cli` | `yarn add -D -E chaperone-cli@latest` |
+
+   `-E` writes the exact version. A range works too, and pnpm workspaces may use a catalog: see [pnpm, Yarn and exact versions](#pnpm-yarn-and-exact-versions).
+
+5. **Remove `chaperoneVersion`** from `.chaperone.json`, and from every config that something writes: a template or generator that creates `.chaperone.json`, a test or canary that writes a scratch config, a fixture. The lockfile is the only pin now. While a `chaperoneVersion` is left, chaperone-cli reads it as follows:
+   - the same version as the one running: a note (`remove "chaperoneVersion" from .chaperone.json: the version comes from the chaperone-cli devDependency (package.json or your workspace catalog).`), and the check runs;
+   - any other version: exit code 2 before anything is checked (`pinned-version-unavailable` in `--format json`). A pin older than 0.13 always differs, since npm never had those versions.
+
+   `CHAPERONE_IGNORE_PIN=1` runs the invoked `chaperone` and skips both the pin and the project's install. It's for a one-off comparison, not for scripts.
+
+6. **Delete the wrapper script**, if there is one: the script (often `scripts/chaperone.mjs`), the helpers and tests that belong to it, and the cache it kept (such as `node_modules/.cache/chaperone`). There's nothing to prove first: step 10 compares the reports. Do read each file before deleting it, though. A script next to the wrapper that reads `.chaperone.json` (step 9) is a different thing, and may still be needed.
+
+7. **Run it by its path in package.json scripts and git hooks:**
+
+   ```json
+   "scripts": {
+     "chaperone": "./node_modules/.bin/chaperone check"
+   }
+   ```
+
+   Hooks call that script (`npm run chaperone`) or the path. A bare `chaperone`, `npx --no -- chaperone` or `pnpm exec chaperone` runs the project's version when it is installed, but falls back to a `chaperone` installed on the machine when it isn't, and many machines still have an old binary. The path fails instead. See [Which chaperone runs](#which-chaperone-runs).
+
+8. **In CI, install the dependencies and run the script.** Delete every step that installed Chaperone: `install.sh` (`CHAPERONE_VERSION=…`), a download of a release binary, a step that read `chaperoneVersion`, CI variables that name a version, and **every cache step whose key uses `chaperoneVersion`**. Once the field is gone, such a key doesn't fail. It quietly becomes `…-undefined` (or ends in nothing), and the job carries on.
 
    ```yaml
    # Before
@@ -19,131 +64,91 @@ Chaperone ships as the npm package `chaperone-cli` now; the command is still `ch
        node-version: 24
        cache: npm
    - run: npm ci
-   - run: npx --no -- chaperone check --format ai
+   - run: ./node_modules/.bin/chaperone check --format ai
    ```
 
-6. **Git hooks call `npx --no -- chaperone`** (or a `package.json` script) instead of `chaperone`: in `.husky/*`, `lefthook.yml`, `.pre-commit-config.yaml`, `simple-git-hooks` and the like. A hook then runs the repository's own version, even on a machine with an old `chaperone` on the `PATH`.
-7. **Uninstall the old binary** once no repository on the machine needs it: remove the `chaperone` that `install.sh` put in `/usr/local/bin` or `~/.local/bin` (`which chaperone` shows it), its downloaded versions (`chaperone cache clear` before removing it, or delete `~/.cache/chaperone`), and the machine default if you set one (`CHAPERONE_DEFAULT_VERSION`, or `~/.config/chaperone/config.json`). For `chaperone` on the `PATH` everywhere, `npm i -g chaperone-cli` replaces it.
+   With pnpm, install with `pnpm install --frozen-lockfile` and run the same path, or the package.json script.
 
-Why `npx --no -- chaperone`: without the project's install (before `npm install`, or outside the project), a plain `npx chaperone` looks for `chaperone`, an unrelated npm package; `--no` refuses to download, and `--` keeps flags such as `--version` for Chaperone. Outside a project, `npx chaperone-cli …` names the right package.
+9. **Update what still describes the old setup.**
+   - **Rules** in `.chaperone.json` and its local presets that name the wrapper or the old command, such as a `package-fields` rule requiring `scripts.chaperone` to be `^node scripts/chaperone\\.mjs check$`. Rewrite them for the new setup rather than deleting them: `^\\./node_modules/\\.bin/chaperone check$`, and perhaps a required `devDependencies.chaperone-cli`. If the repository has canaries for those rules, update them too.
+   - **Scripts that read the rules** must use `loadConfig` from `chaperone-cli`. It merges the built-in presets, the local presets and `.chaperone.json` the way `check` does, and leaves out disabled rules. Parsing `.chaperone.json` yourself misses every rule a preset brings, and the built-in presets exist only inside the package:
 
-**`chaperone analyze` is gone (0.14.0).** Chaperone no longer calls AI APIs or depends on the AI SDK. If a script or CI job runs `chaperone analyze`, remove it: the command now exits with code 2. To write rules from `CLAUDE.md` or `AGENTS.md`, ask your coding agent (see "Writing rules with a coding agent" in the README). Configs keep loading: `aiInstructions`, `source` and `originalText` are accepted and not read.
+     ```js
+     import { loadConfig } from "chaperone-cli";
 
-# Migrating to Chaperone 0.10
+     const config = loadConfig(process.cwd()); // throws ConfigError when the config is invalid
+     const regexRules = (config.rules?.custom ?? []).filter((rule) => rule.type === "regex");
+     ```
 
-0.10 lets every repository pin the Chaperone it runs. Until now `chaperone` was one binary shared by every repository on a machine: upgrading it changed every repository's checks at once, so some repositories wrapped it in a script that downloads a fixed version. Now one field in `.chaperone.json` does that, and the `chaperone` you install runs whatever version each repository pins.
+   - **Scripts that used the binary as more than a CLI:** running it as a Bun runtime (`BUN_BE_BUN=1`), or reading the built-in presets out of its bytes. Do that work in Node with the package's exports instead.
+   - **Docs:** README, AGENTS.md, CLAUDE.md and contributing guides that describe the wrapper, the download, `chaperone pin` or `chaperoneVersion`. Dated records stay as they are.
+   - **Tests and fixtures** that use `chaperoneVersion` or the wrapper's command as sample data: change the sample, so the retired field isn't shown as current.
 
-The checks themselves do not change: a config that passes on 0.9 passes on 0.10. Coming from 0.8 or older? Read [Coming from 0.8.x](#coming-from-08x-what-09-changed) and [Coming from 0.7.x](#coming-from-07x-what-08-changed) too: their changes apply to you as well.
+10. **Compare the reports, and fix what is new.**
 
-## What's new in 0.10
+    ```sh
+    ./node_modules/.bin/chaperone check --format json > /tmp/after.json; echo "exit=$?"
+    diff <(jq -S .results /tmp/before.json) <(jq -S .results /tmp/after.json)
+    diff <(jq -S '[.rules[] | {id, status, filesChecked}]' /tmp/before.json) \
+         <(jq -S '[.rules[] | {id, status, filesChecked}]' /tmp/after.json)
+    ```
 
-- **`"chaperoneVersion": "0.10.0"`** in `.chaperone.json` pins the version. An exact version (`v0.10.0` is read as `0.10.0`); a range, `latest` or a misspelled field name is an error (exit 2) with a suggestion.
-- **The installed `chaperone` is a launcher.** When the pin names another version, it downloads that release once, checks it against the release's `SHA256SUMS.txt`, caches it in `~/.cache/chaperone/<version>/` and runs it with the same arguments, stdio and environment, passing its exit code (and signals) through. It works offline once a version is cached, and it never runs another version in its place: when the pinned one is unavailable, the run fails with exit code 2 and says what to do.
-- **`chaperone pin [version]`** writes the field; **`chaperone cache`** lists and clears downloaded versions; **`chaperone --version`** names the version that runs here and the launcher's.
-- **`install.sh --version pinned`** (or `CHAPERONE_VERSION=pinned`) installs the version a repository pins: one line in CI.
-- **`chaperone init`** pins new configs to the version that wrote them.
-- **0.10.1: a machine default.** Where nothing pins a version, `chaperone default <version>` (or `CHAPERONE_DEFAULT_VERSION`) names the version the machine runs, treated exactly like a pin. A machine with many unpinned repositories can then install the launcher without moving all of them at once: see [Upgrading a machine with many unpinned repositories](#upgrading-a-machine-with-many-unpinned-repositories).
+    The exit codes must match, and the first `diff` must print nothing. In the second, a rule may check a few files fewer: the wrapper files you deleted. (Reports from before 0.8 have no `.rules`; compare `.results` alone.) Coming from 0.12, expect the same report. Coming from 0.10 or 0.11, expect it too, apart from two changes in 0.12 ([below](#what-changed-in-the-checks-before-013)); the first repository moved, from 0.10, got the same results rule by rule. [What changed besides the install](#what-changed-besides-the-install) lists what could still differ. Coming from 0.9 or older, the checks changed on the way: read [What changed in the checks before 0.13](#what-changed-in-the-checks-before-013), then fix the new violations in the code, or record them in a [baseline](./README.md#baselines). Don't delete a rule, lower a severity or widen an exclude to make the check pass.
 
-See [Pinning a version](./README.md#versions) for everything else (the cache, the environment variables, what happens offline, the machine default).
+11. **On each machine, once its repositories have moved** (not part of the pull request): remove the `chaperone` that `install.sh` put in `/usr/local/bin` or `~/.local/bin` (`which chaperone` shows it), its downloaded versions (`chaperone cache clear` before removing it, or delete `~/.cache/chaperone`), and the machine default if you set one (`CHAPERONE_DEFAULT_VERSION`, or `~/.config/chaperone/config.json`). For `chaperone` on the `PATH` everywhere, `npm i -g chaperone-cli` replaces it.
 
-## Upgrading to 0.10
+## Done when
 
-1. **Install the launcher once:** `curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=0.10.1 sh`. This is the last upgrade that changes what every repository runs: a repository that pins keeps its version from now on. Until a repository pins, it runs 0.10.1. **On a machine where repositories do not pin yet, especially if some run Chaperone in a git hook, do not run this line: follow [Upgrading a machine with many unpinned repositories](#upgrading-a-machine-with-many-unpinned-repositories) instead, which keeps them on the version they run today.**
-2. **Pin each repository:** `chaperone pin` pins the version you installed; `chaperone pin 0.9.0` keeps the version a repository runs today, to upgrade it later on its own. Commit `.chaperone.json`.
-3. **Install the pinned version in CI:** replace `CHAPERONE_VERSION: v0.9.0` (or a hard-coded download) with `curl -fsSL .../install.sh | CHAPERONE_VERSION=pinned sh`. The field is then the only place the version lives. (Outside CI, that is without `CI` set, `pinned` refuses a pin older than 0.10: such a version has no launcher, and as a workstation's `chaperone` it would run in every repository. Workstations keep the launcher.)
-4. **Delete wrapper scripts,** once the pinned version demonstrably runs in their place (next section).
+- `package.json` has `chaperone-cli` 0.14 or later as a devDependency, and the lockfile is committed.
+- `git grep -n chaperoneVersion` finds nothing but dated records.
+- No wrapper script, `install.sh` line, binary download, or cache keyed on Chaperone's version is left.
+- Scripts, hooks and CI run `./node_modules/.bin/chaperone`, or a package.json script that does.
+- Rules, scripts that read the config, docs and fixtures describe the new setup.
+- `./node_modules/.bin/chaperone --version` prints `chaperone v<version> (local install)`.
+- The report is the one from before, or each difference is explained, and fixed or baselined. CI passes.
 
-Upgrading a repository later is `chaperone pin <version>`: the launcher downloads the version, and the diff is one line that CI checks.
+## Which `chaperone` runs
 
-## Upgrading a machine with many unpinned repositories
+| How it is called | The project's install is there | It is missing (a fresh clone, a branch switch without an install) |
+|---|---|---|
+| `./node_modules/.bin/chaperone` | the project's version | fails: `not found` |
+| a bare `chaperone` in a package.json script | the project's version | the first `chaperone` on the `PATH` |
+| `npx --no -- chaperone`, `pnpm exec chaperone` | the project's version | a `chaperone` installed on the machine |
+| a global `chaperone` of 0.13 or later | hands over to the project's version | runs itself |
+| a global binary of 0.12 or older | runs itself, or the version a pin or machine default names | the same |
 
-Until a repository pins, it runs whatever `chaperone` the machine has installed. Replace an old `chaperone` (0.9 or earlier) with the launcher, and every repository that does not pin moves to the new version at once. That includes repositories that run Chaperone in a git hook, where a check that 0.8 made stricter can start refusing commits in a repository you are not even working on. A machine default (0.10.1 or later) prevents that: those repositories keep running the version they run today, the installed `chaperone` becomes the launcher, and each repository moves when it pins.
+Only a global of 0.13 or later knows about npm. It looks for `node_modules/chaperone-cli` from the working directory up (from `--cwd` when given), and runs that installation when its version is a different one. Older binaries never look: they run the version they are, or the one a `chaperoneVersion` or a machine default names. Machines that ran Chaperone before npm usually still have such a binary, so scripts and hooks name the path, where a missing install is an error rather than a silent run of an old version.
 
-The order matters: **set the default first, then install the launcher.**
+In a terminal, `npx --no -- chaperone` is fine once the project is installed. `--no` refuses to download: without it, a missing install makes npx fetch `chaperone`, an unrelated npm package. `--` passes flags such as `--version` to Chaperone.
 
-- Not with the old binary: it has no `default` command and answers `Unknown command: default`.
-- Not after installing: until the default is set, every unpinned repository, and every hook in it, runs the new version.
+`chaperone --version` says which one runs. The project's own install prints `chaperone v0.14.0 (local install)`. Anything else names where it runs from instead: `global`, `npx`, `pnpm dlx`, `yarn dlx`, or `running from <folder>` when it can't tell, followed by `; this repository has no chaperone-cli in node_modules` (or `; local install has the same version`). A binary of 0.12 or older prints none of these.
 
-So set it with the new binary, run from a temporary directory, while the old `chaperone` is still the one on your PATH:
+## pnpm, Yarn and exact versions
 
-1. Note the version the machine runs today, and where it is installed:
+- **pnpm workspaces:** add it at the root, `pnpm add -D -w -E chaperone-cli`. `pnpm exec chaperone` finds the root's install from any package in the workspace.
+- **pnpm catalogs:** if the root's other devDependencies use `catalog:`, do the same. `pnpm add -D -w -E chaperone-cli --save-catalog` writes `chaperone-cli: 0.14.0` to the `catalog` in `pnpm-workspace.yaml` and `"chaperone-cli": "catalog:"` to `package.json`. An upgrade then changes the catalog entry, followed by `pnpm install`.
+- **Yarn:** `yarn chaperone` runs the project's bin. With Plug'n'Play there is no `node_modules`, so neither the `./node_modules/.bin` path nor a global's handover can find the install: use `yarn chaperone` in scripts and hooks there. This guide has been tried with npm and pnpm, not with Plug'n'Play: compare the reports (step 10) with extra care.
+- **An exact version or a range:** the lockfile pins the version that runs either way. `npm i -D chaperone-cli` without `-E` writes `^0.14.0`, which for a 0.x version allows 0.14 patches only, taken when the lockfile is next refreshed. Use an exact version unless the repository's other devDependencies use ranges. With an exact version, `package.json` itself says which version runs, which is what people, rules and tools that read `package.json` see. Either way, an upgrade is a one-line change that CI checks.
 
-   ```sh
-   chaperone --version     # chaperone v0.7.1
-   command -v chaperone    # /Users/you/.local/bin/chaperone
-   ```
+## What changed besides the install
 
-2. Fetch the launcher into a temporary directory. The `chaperone` on your PATH does not change (the script notes that the directory is not in PATH: that is expected):
+- **Node instead of Bun.** The binaries were built with Bun, which runs regexes on JavaScriptCore. The package runs on Node, whose regexes are V8's. Rule patterns are JavaScript regexes in both, and on the repositories compared so far they matched the same text, but the two engines can differ in corner cases. The report comparison in step 10 is what catches that. Timings differ as well: a script that times rules (a regex budget) must time them in Node now, and its old numbers don't carry over. Don't count on the move alone making the check faster: on the first large repository moved, a full check took about as long as before.
+- **Globs** are matched by picomatch instead of Bun's glob. The two agreed on every pattern from the repositories compared, dot folders such as `.storybook/` included.
+- **Retired in 0.13:** `chaperone pin`, `chaperone default` and `chaperone cache` exit with code 2 and say what to do instead. The machine default (`CHAPERONE_DEFAULT_VERSION`, `defaultVersion` in `~/.config/chaperone/config.json`) is no longer read; while one is set to another version, each run prints a note asking you to remove it. `chaperone init` no longer writes `chaperoneVersion`.
+- **Removed in 0.14: `chaperone analyze`.** Chaperone no longer calls AI APIs or depends on the AI SDK. If a script or CI job runs `chaperone analyze`, remove it: the command now exits with code 2. To write rules from `CLAUDE.md` or `AGENTS.md`, ask your coding agent (see "Writing rules with a coding agent" in the README). Configs keep loading: `aiInstructions`, `source` and `originalText` are accepted and not read. The `analyze`, `runAnalyze` and `formatAnalyzeResult` exports are gone.
 
-   ```sh
-   tmp="$(mktemp -d)"
-   curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=0.10.1 CHAPERONE_INSTALL_DIR="$tmp" sh
-   ```
+## Ignore the old binaries' update notice
 
-3. Set the machine default to the version from step 1, with that launcher:
+Binaries look for updates among the GitHub releases, and the newest release there is 0.12.1, the last binary. So a 0.12.0 or older binary keeps printing `Update available: … → 0.12.1`, followed by `This repository pins …: chaperone pin 0.12.1`, `The machine default is …: chaperone default 0.12.1`, or a link to the release. Released binaries can't be changed, so the notice never mentions npm. Ignore it: don't upgrade to 0.12.1 on the way, move straight to `chaperone-cli`. `CHAPERONE_NO_UPDATE_CHECK=1` turns the notice off from 0.8 on, and it is already off when `CI` is set. Once a repository runs `chaperone-cli`, the notice comes from npm and says `npm i -D chaperone-cli@latest`.
 
-   ```sh
-   "$tmp/chaperone" default 0.7.1
-   ```
+# What changed in the checks before 0.13
 
-   It downloads 0.7.1, checks it against the release's `SHA256SUMS.txt` and caches it, and only then writes `"defaultVersion": "0.7.1"` to `~/.config/chaperone/config.json` (`$XDG_CONFIG_HOME/chaperone/config.json` when `XDG_CONFIG_HOME` is set), keeping anything else in the file. If the download or the check fails, nothing is written: fix the cause and run it again. Because the version is then cached, hooks keep working offline from the first run.
+The move to npm changes no rule, but a repository also catches up on what changed in the checks since its version. Read the parts for every version after yours.
 
-   Without the network at hand, write the file by hand instead. This never replaces an existing file; if there is one, add the field to it:
-
-   ```sh
-   dir="${XDG_CONFIG_HOME:-$HOME/.config}/chaperone"
-   mkdir -p "$dir"
-   [ -e "$dir/config.json" ] || printf '{\n  "defaultVersion": "0.7.1"\n}\n' > "$dir/config.json"
-   ```
-
-   The first run that needs 0.7.1 then downloads it, and fails (exit code 2, never another version) if it cannot. Running `chaperone default 0.7.1` later, online, downloads it ahead of time.
-
-4. Before installing anything, check what the launcher would run. In a repository that does not pin a version:
-
-   ```sh
-   "$tmp/chaperone" default      # Machine default: Chaperone 0.7.1, in ~/.config/chaperone/config.json.
-   "$tmp/chaperone" --version    # chaperone v0.7.1 (machine default in ~/.config/chaperone/config.json, launched by v0.10.1)
-   ```
-
-   For more certainty, compare a check. `chaperone check --format json > /tmp/old.json; echo $?` and `"$tmp/chaperone" check --format json > /tmp/new.json; echo $?` must exit with the same code, and `diff <(jq -S .results /tmp/old.json) <(jq -S .results /tmp/new.json)` must print nothing. If `--version` does not name the machine default, stop here: the old `chaperone` is still installed, and nothing has changed.
-
-5. Install the launcher over the old binary, in the same directory, and clean up:
-
-   ```sh
-   curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=0.10.1 CHAPERONE_INSTALL_DIR="$(dirname "$(command -v chaperone)")" sh
-   rm -rf "$tmp"
-   ```
-
-6. Check that `chaperone --version` in an unpinned repository prints the line from step 4, and in a pinned one, its pin. If it prints the old version alone, the old binary is still first on your PATH: the install script falls back to `~/.local/bin` when the directory is not writable.
-
-From then on, repositories move one at a time:
-
-- `chaperone pin 0.10.1` in a repository (then commit `.chaperone.json`) moves that one, and `chaperone pin 0.7.1` records the version it runs today.
-- Once no unpinned repository needs the old version, `chaperone default 0.10.1` moves the rest. Or `chaperone default --clear` removes the default, and unpinned repositories run the installed `chaperone`.
-
-0.7.1 and older still print their own "Update available" notice: they predate the switch the launcher uses to turn it off. Installing the latest `chaperone` does not move those repositories: the default and the pins do. A shell, hook or app that sets `CHAPERONE_DEFAULT_VERSION`, or another `XDG_CONFIG_HOME`, sees a different default; `chaperone default` shows the one in effect.
-
-## Replacing a wrapper script
-
-Some repositories already pin Chaperone with a script. accent.'s `scripts/chaperone.mjs` is the model: a `VERSION` constant, a download of the release binary into `node_modules/.cache`, a check against `SHA256SUMS.txt`, and `pnpm chaperone` running `node scripts/chaperone.mjs check`. The launcher does all of that, so the script can go, but only after proving that `chaperone` runs the same version the script did. Replace the mechanism first, at the script's version, and upgrade afterwards, so each step can be checked on its own:
-
-1. Read the version the script pins (accent.'s: `const VERSION = "0.8.0"`), and pin the same one: `chaperone pin 0.8.0`.
-2. Prove the same version runs:
-   - `node scripts/chaperone.mjs --version` and `chaperone --version` must name the same version (`chaperone v0.8.0`, and `chaperone v0.8.0 (pinned in .chaperone.json, launched by v0.10.1)`).
-   - `node scripts/chaperone.mjs check --format json > /tmp/script.json; echo $?` and `chaperone check --format json > /tmp/pinned.json; echo $?` must exit with the same code and report the same results: `diff <(jq -S '.results' /tmp/script.json) <(jq -S '.results' /tmp/pinned.json)` prints nothing.
-   (Versions before 0.10 report `unknown field "chaperoneVersion" is ignored` among the configuration warnings; that warning is the only expected difference, in `.diagnostics`.)
-3. Point everything at `chaperone`: package.json scripts (`"chaperone": "chaperone check"`), git hooks and CI (`CHAPERONE_VERSION=pinned`). Then delete the script and its cache (`node_modules/.cache/chaperone`).
-4. Now upgrade: `chaperone pin 0.10.1`, run `chaperone check`, and fix what newly fails (for 0.8 → 0.10, see [Coming from 0.8.x](#coming-from-08x-what-09-changed)).
-
-## What might newly fail in 0.10
-
-- **Nothing in the checks.** Existing rules report exactly what they reported on 0.9.
-- A config with an invalid `chaperoneVersion`, a misspelled one (`chaperone_version`), or one in a preset fails with exit code 2. None of these could exist before 0.10, so only a pin you add can trigger them.
-- A pin of a version before 0.10 runs that version, which warns `unknown field "chaperoneVersion" is ignored`. Warnings never change the exit code.
-- `chaperone --version` adds a note in parentheses, and in a pinned repository its first version is the pinned one: `chaperone v0.9.0 (pinned in .chaperone.json, launched by v0.10.0)`. The output still starts with `chaperone v<version>`.
-- `chaperone help` runs in the pinned version, so a repository pinned to 0.9 shows 0.9's help (without `pin` and `cache`, which work anyway).
-- A repository that pins a version the machine has not cached yet needs the network on its first run. Offline, the run fails with exit code 2 instead of running another version.
-- With a machine default (0.10.1), a repository that does not pin runs the default's version, with the same rules as a pin. An invalid default (a range, a misspelled field, a file that is not JSON) fails every run that would use it with exit code 2, saying where it came from. Without a default, nothing changes.
+- **0.12:** a `file-pairing` file that `pair.to` maps to itself is now its own companion, so its "Could not transform" reports stop (and baseline entries for them turn stale). From 0.12.1, a crash exits with code 2 instead of 1.
+- **0.11 and the rest of 0.12** added features (baselines, rule types, options) that change nothing until a config uses them. [CHANGELOG.md](./CHANGELOG.md) has the details.
+- **0.10** changed nothing in the checks.
+- **0.9 and 0.8:** below. Their commands are written as `chaperone`: run them as `./node_modules/.bin/chaperone`.
 
 ## Coming from 0.8.x: what 0.9 changed
 
@@ -171,81 +176,6 @@ Two fixes:
 
 - **symbol-reference rules** can report new "not referenced" violations: an export that a target file only named in a comment (often a test's header comment) was never really referenced. Reference it for real, usually by calling it in the test. Do not add a string or a comment to satisfy the rule. On one 2,000-file project the upgrade found none, so expect few.
 - Nothing else changes for existing rules: the four new types run only where a config adds them.
-
-## Moving checks into Chaperone
-
-Optional, and worth it: a check that is config runs in the same pass as the others, honours `--since`, reports in every format, and its config is validated. Replace a script only once the rule finds what the script finds (see [Prove parity before deleting a script](#prove-parity-before-deleting-a-script)).
-
-### From jscpd to `duplicate-code`
-
-| `.jscpd.json` | `duplicate-code` rule |
-|---------------|-----------------------|
-| `path` + `pattern` (+ `format`) | `files`: one glob, e.g. `"{apps/*/src,packages/ui/src}/**/*.{ts,tsx}"` |
-| `ignore` | `exclude` (`.gitignore`-style, merged with the global `exclude`) |
-| `minTokens` | `minTokens` (default 100 instead of jscpd's 50). Tokens are counted the way jscpd 5 counts them, so keep your value. |
-| `minLines` | `minLines` (default 5, as in jscpd) |
-| a wrapper script's allowlist | `allow: [{ "files": ["a", "b"], "reason": "..." }]`; an entry that no longer matches a copy is reported |
-| `// jscpd:ignore-start` ... `// jscpd:ignore-end` | keep them, or write `chaperone-ignore-start` / `chaperone-ignore-end` |
-| `threshold` | no equivalent: every copy outside `allow` fails already |
-| `mode`, `reporters`, `output`, `exitCode` | not needed: comments are always dropped, and Chaperone reports and exits |
-
-Expect the same copies (on one 1,200-file TypeScript project, the same pairs, line ranges and token counts). The known differences each find more: a copy between a `.ts` and a `.tsx` file counts, re-indented JSX is still a copy, and a copy spanning exactly `minLines` lines counts (jscpd 5 wants one more). A copy's last line is the line of its last token, where jscpd sometimes reports the next one.
-
-### From a class-string script to `repeated-literal`
-
-A script that counts copies of class strings in `className`, `cn(...)` and `cva(...)`:
-
-```json
-{
-  "id": "repeated-classes",
-  "type": "repeated-literal",
-  "severity": "error",
-  "files": "{apps,packages}/*/src/**/*.{ts,tsx}",
-  "exclude": ["**/*.test.{ts,tsx}", "**/*.stories.tsx"],
-  "contextPattern": "\\bclassName\\s*=|(?:^|[^\\w$.])(?:cn|cva)\\s*\\(",
-  "contextFiles": ["**/*.styles.ts"],
-  "ignoreOrder": true,
-  "minTokens": 4,
-  "maxOccurrences": 2,
-  "allow": [{ "literal": "flex h-full min-h-0 flex-col", "reason": "A column that fills its pane: layout, not a look" }]
-}
-```
-
-`attributes` and `functions` become one `contextPattern` (an attribute name followed by `=`, a function name followed by `(`), class files become `contextFiles`, "the same utilities in any order" is `ignoreOrder`, and `allowlist: [{ classes, reason }]` becomes `allow: [{ literal, reason }]`. Once parity holds (below), delete the script and its `command` rule.
-
-### From a doc-comment script to `comment-integrity`
-
-```json
-{
-  "id": "merge-broken-comments",
-  "type": "comment-integrity",
-  "severity": "error",
-  "files": "{apps,packages,scripts}/**/*.{ts,tsx,mts,js,mjs,jsx}"
-}
-```
-
-Point `files` at what the script walked, and exclude what it skipped (build output, generated files). It reports the same three problems at the same lines: a comment line with no comment open (once per run of lines), a comment opening inside another (with the outer comment's line), and a comment that never closes.
-
-### From a migration-numbering script to `unique-capture`
-
-```json
-{
-  "id": "migration-numbers",
-  "type": "unique-capture",
-  "severity": "error",
-  "files": "db/migrations/*.sql",
-  "capture": { "pattern": "^(\\d{4})_[a-z0-9_]+\\.sql$", "source": "basename" }
-}
-```
-
-Copy the script's file-name pattern into `capture.pattern`, with the number as the first group: files the pattern doesn't match are ignored, as a script that skips them would. `unique-capture` only replaces the duplicate-number check. A script that also checks a migration journal (order, dates), a snapshot chain, migrations that run no SQL, or merged migrations that changed keeps doing so: shrink the script to those checks, or keep it whole.
-
-### Prove parity before deleting a script
-
-1. Run the script and the new rule on the current tree, and compare what they report: the same files, lines and groups. Differences need an explanation (the rule's docs list the known ones), not a shrug.
-2. Break the tree on purpose, in a scratch copy or a branch you throw away: paste a component into a second file, add a third copy of a class string, delete a doc comment's `/**`, copy a migration under the same number. Run both again: each must report the break.
-3. Carry over the script's allowlist entry by entry, with its reason. An entry the rule reports as unused was stale in the script too: remove it, don't keep it quiet.
-4. Only then delete the script, its `command` rule and any dependency it alone needed (jscpd).
 
 ## Coming from 0.7.x: what 0.8 changed
 
@@ -365,7 +295,206 @@ If a boundary rule now floods with violations you cannot fix yet, lower its `sev
 - **`chaperone analyze`** only edits your own config file and refuses to run when the config does not load.
 - **`chaperone init`** no longer writes `integrations` (`respectEslintIgnore`/`respectPrettierIgnore` never did anything) or the default excludes.
 
-## Upgrade checklist
+# Moving checks into Chaperone
+
+Optional, and worth it: a check that is config runs in the same pass as the others, honours `--since`, reports in every format, and its config is validated. Replace a script only once the rule finds what the script finds (see [Prove parity before deleting a script](#prove-parity-before-deleting-a-script)).
+
+## From jscpd to `duplicate-code`
+
+| `.jscpd.json` | `duplicate-code` rule |
+|---------------|-----------------------|
+| `path` + `pattern` (+ `format`) | `files`: one glob, e.g. `"{apps/*/src,packages/ui/src}/**/*.{ts,tsx}"` |
+| `ignore` | `exclude` (`.gitignore`-style, merged with the global `exclude`) |
+| `minTokens` | `minTokens` (default 100 instead of jscpd's 50). Tokens are counted the way jscpd 5 counts them, so keep your value. |
+| `minLines` | `minLines` (default 5, as in jscpd) |
+| a wrapper script's allowlist | `allow: [{ "files": ["a", "b"], "reason": "..." }]`; an entry that no longer matches a copy is reported |
+| `// jscpd:ignore-start` ... `// jscpd:ignore-end` | keep them, or write `chaperone-ignore-start` / `chaperone-ignore-end` |
+| `threshold` | no equivalent: every copy outside `allow` fails already |
+| `mode`, `reporters`, `output`, `exitCode` | not needed: comments are always dropped, and Chaperone reports and exits |
+
+Expect the same copies (on one 1,200-file TypeScript project, the same pairs, line ranges and token counts). The known differences each find more: a copy between a `.ts` and a `.tsx` file counts, re-indented JSX is still a copy, and a copy spanning exactly `minLines` lines counts (jscpd 5 wants one more). A copy's last line is the line of its last token, where jscpd sometimes reports the next one.
+
+## From a class-string script to `repeated-literal`
+
+A script that counts copies of class strings in `className`, `cn(...)` and `cva(...)`:
+
+```json
+{
+  "id": "repeated-classes",
+  "type": "repeated-literal",
+  "severity": "error",
+  "files": "{apps,packages}/*/src/**/*.{ts,tsx}",
+  "exclude": ["**/*.test.{ts,tsx}", "**/*.stories.tsx"],
+  "contextPattern": "\\bclassName\\s*=|(?:^|[^\\w$.])(?:cn|cva)\\s*\\(",
+  "contextFiles": ["**/*.styles.ts"],
+  "ignoreOrder": true,
+  "minTokens": 4,
+  "maxOccurrences": 2,
+  "allow": [{ "literal": "flex h-full min-h-0 flex-col", "reason": "A column that fills its pane: layout, not a look" }]
+}
+```
+
+`attributes` and `functions` become one `contextPattern` (an attribute name followed by `=`, a function name followed by `(`), class files become `contextFiles`, "the same utilities in any order" is `ignoreOrder`, and `allowlist: [{ classes, reason }]` becomes `allow: [{ literal, reason }]`. Once parity holds (below), delete the script and its `command` rule.
+
+## From a doc-comment script to `comment-integrity`
+
+```json
+{
+  "id": "merge-broken-comments",
+  "type": "comment-integrity",
+  "severity": "error",
+  "files": "{apps,packages,scripts}/**/*.{ts,tsx,mts,js,mjs,jsx}"
+}
+```
+
+Point `files` at what the script walked, and exclude what it skipped (build output, generated files). It reports the same three problems at the same lines: a comment line with no comment open (once per run of lines), a comment opening inside another (with the outer comment's line), and a comment that never closes.
+
+## From a migration-numbering script to `unique-capture`
+
+```json
+{
+  "id": "migration-numbers",
+  "type": "unique-capture",
+  "severity": "error",
+  "files": "db/migrations/*.sql",
+  "capture": { "pattern": "^(\\d{4})_[a-z0-9_]+\\.sql$", "source": "basename" }
+}
+```
+
+Copy the script's file-name pattern into `capture.pattern`, with the number as the first group: files the pattern doesn't match are ignored, as a script that skips them would. `unique-capture` only replaces the duplicate-number check. A script that also checks a migration journal (order, dates), a snapshot chain, migrations that run no SQL, or merged migrations that changed keeps doing so: shrink the script to those checks, or keep it whole.
+
+## Prove parity before deleting a script
+
+1. Run the script and the new rule on the current tree, and compare what they report: the same files, lines and groups. Differences need an explanation (the rule's docs list the known ones), not a shrug.
+2. Break the tree on purpose, in a scratch copy or a branch you throw away: paste a component into a second file, add a third copy of a class string, delete a doc comment's `/**`, copy a migration under the same number. Run both again: each must report the break.
+3. Carry over the script's allowlist entry by entry, with its reason. An entry the rule reports as unused was stale in the script too: remove it, don't keep it quiet.
+4. Only then delete the script, its `command` rule and any dependency it alone needed (jscpd).
+
+# History: the binaries (0.10 to 0.12)
+
+> **History. Don't follow these steps.** This part describes the binaries, 0.10 to 0.12: `install.sh`, `chaperoneVersion`, the launcher, `chaperone pin`, `chaperone default`, `chaperone cache` and wrapper scripts. It is here to explain what a repository may have today. From 0.13 on, `pin`, `default` and `cache` exit with code 2, a `chaperoneVersion` that differs from the running version stops the run, and newer versions have no binary to install. To move a repository, follow [Moving to the npm package](#moving-to-the-npm-package-chaperone-cli).
+
+What follows is the 0.10 upgrade guide as it was written then.
+
+0.10 lets every repository pin the Chaperone it runs. Until now `chaperone` was one binary shared by every repository on a machine: upgrading it changed every repository's checks at once, so some repositories wrapped it in a script that downloads a fixed version. Now one field in `.chaperone.json` does that, and the `chaperone` you install runs whatever version each repository pins.
+
+The checks themselves do not change: a config that passes on 0.9 passes on 0.10. Coming from 0.8 or older? Read [Coming from 0.8.x](#coming-from-08x-what-09-changed) and [Coming from 0.7.x](#coming-from-07x-what-08-changed) too: their changes apply to you as well.
+
+## What's new in 0.10
+
+- **`"chaperoneVersion": "0.10.0"`** in `.chaperone.json` pins the version. An exact version (`v0.10.0` is read as `0.10.0`); a range, `latest` or a misspelled field name is an error (exit 2) with a suggestion.
+- **The installed `chaperone` is a launcher.** When the pin names another version, it downloads that release once, checks it against the release's `SHA256SUMS.txt`, caches it in `~/.cache/chaperone/<version>/` and runs it with the same arguments, stdio and environment, passing its exit code (and signals) through. It works offline once a version is cached, and it never runs another version in its place: when the pinned one is unavailable, the run fails with exit code 2 and says what to do.
+- **`chaperone pin [version]`** writes the field; **`chaperone cache`** lists and clears downloaded versions; **`chaperone --version`** names the version that runs here and the launcher's.
+- **`install.sh --version pinned`** (or `CHAPERONE_VERSION=pinned`) installs the version a repository pins: one line in CI.
+- **`chaperone init`** pins new configs to the version that wrote them.
+- **0.10.1: a machine default.** Where nothing pins a version, `chaperone default <version>` (or `CHAPERONE_DEFAULT_VERSION`) names the version the machine runs, treated exactly like a pin. A machine with many unpinned repositories can then install the launcher without moving all of them at once: see [Upgrading a machine with many unpinned repositories](#upgrading-a-machine-with-many-unpinned-repositories).
+
+The README of those versions described everything else (the cache, the environment variables, what happens offline, the machine default): see its ["Pinning a version" at v0.10.1](https://github.com/marckraw/chaperone-cli/blob/v0.10.1/README.md#pinning-a-version). Today's README describes npm.
+
+## Upgrading to 0.10
+
+1. **Install the launcher once:** `curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=0.10.1 sh`. This is the last upgrade that changes what every repository runs: a repository that pins keeps its version from now on. Until a repository pins, it runs 0.10.1. **On a machine where repositories do not pin yet, especially if some run Chaperone in a git hook, do not run this line: follow [Upgrading a machine with many unpinned repositories](#upgrading-a-machine-with-many-unpinned-repositories) instead, which keeps them on the version they run today.**
+2. **Pin each repository:** `chaperone pin` pins the version you installed; `chaperone pin 0.9.0` keeps the version a repository runs today, to upgrade it later on its own. Commit `.chaperone.json`.
+3. **Install the pinned version in CI:** replace `CHAPERONE_VERSION: v0.9.0` (or a hard-coded download) with `curl -fsSL .../install.sh | CHAPERONE_VERSION=pinned sh`. The field is then the only place the version lives. (Outside CI, that is without `CI` set, `pinned` refuses a pin older than 0.10: such a version has no launcher, and as a workstation's `chaperone` it would run in every repository. Workstations keep the launcher.)
+4. **Delete wrapper scripts,** once the pinned version demonstrably runs in their place (next section).
+
+Upgrading a repository later is `chaperone pin <version>`: the launcher downloads the version, and the diff is one line that CI checks.
+
+## Upgrading a machine with many unpinned repositories
+
+Until a repository pins, it runs whatever `chaperone` the machine has installed. Replace an old `chaperone` (0.9 or earlier) with the launcher, and every repository that does not pin moves to the new version at once. That includes repositories that run Chaperone in a git hook, where a check that 0.8 made stricter can start refusing commits in a repository you are not even working on. A machine default (0.10.1 or later) prevents that: those repositories keep running the version they run today, the installed `chaperone` becomes the launcher, and each repository moves when it pins.
+
+The order matters: **set the default first, then install the launcher.**
+
+- Not with the old binary: it has no `default` command and answers `Unknown command: default`.
+- Not after installing: until the default is set, every unpinned repository, and every hook in it, runs the new version.
+
+So set it with the new binary, run from a temporary directory, while the old `chaperone` is still the one on your PATH:
+
+1. Note the version the machine runs today, and where it is installed:
+
+   ```sh
+   chaperone --version     # chaperone v0.7.1
+   command -v chaperone    # /Users/you/.local/bin/chaperone
+   ```
+
+2. Fetch the launcher into a temporary directory. The `chaperone` on your PATH does not change (the script notes that the directory is not in PATH: that is expected):
+
+   ```sh
+   tmp="$(mktemp -d)"
+   curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=0.10.1 CHAPERONE_INSTALL_DIR="$tmp" sh
+   ```
+
+3. Set the machine default to the version from step 1, with that launcher:
+
+   ```sh
+   "$tmp/chaperone" default 0.7.1
+   ```
+
+   It downloads 0.7.1, checks it against the release's `SHA256SUMS.txt` and caches it, and only then writes `"defaultVersion": "0.7.1"` to `~/.config/chaperone/config.json` (`$XDG_CONFIG_HOME/chaperone/config.json` when `XDG_CONFIG_HOME` is set), keeping anything else in the file. If the download or the check fails, nothing is written: fix the cause and run it again. Because the version is then cached, hooks keep working offline from the first run.
+
+   Without the network at hand, write the file by hand instead. This never replaces an existing file; if there is one, add the field to it:
+
+   ```sh
+   dir="${XDG_CONFIG_HOME:-$HOME/.config}/chaperone"
+   mkdir -p "$dir"
+   [ -e "$dir/config.json" ] || printf '{\n  "defaultVersion": "0.7.1"\n}\n' > "$dir/config.json"
+   ```
+
+   The first run that needs 0.7.1 then downloads it, and fails (exit code 2, never another version) if it cannot. Running `chaperone default 0.7.1` later, online, downloads it ahead of time.
+
+4. Before installing anything, check what the launcher would run. In a repository that does not pin a version:
+
+   ```sh
+   "$tmp/chaperone" default      # Machine default: Chaperone 0.7.1, in ~/.config/chaperone/config.json.
+   "$tmp/chaperone" --version    # chaperone v0.7.1 (machine default in ~/.config/chaperone/config.json, launched by v0.10.1)
+   ```
+
+   For more certainty, compare a check. `chaperone check --format json > /tmp/old.json; echo $?` and `"$tmp/chaperone" check --format json > /tmp/new.json; echo $?` must exit with the same code, and `diff <(jq -S .results /tmp/old.json) <(jq -S .results /tmp/new.json)` must print nothing. If `--version` does not name the machine default, stop here: the old `chaperone` is still installed, and nothing has changed.
+
+5. Install the launcher over the old binary, in the same directory, and clean up:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=0.10.1 CHAPERONE_INSTALL_DIR="$(dirname "$(command -v chaperone)")" sh
+   rm -rf "$tmp"
+   ```
+
+6. Check that `chaperone --version` in an unpinned repository prints the line from step 4, and in a pinned one, its pin. If it prints the old version alone, the old binary is still first on your PATH: the install script falls back to `~/.local/bin` when the directory is not writable.
+
+From then on, repositories move one at a time:
+
+- `chaperone pin 0.10.1` in a repository (then commit `.chaperone.json`) moves that one, and `chaperone pin 0.7.1` records the version it runs today.
+- Once no unpinned repository needs the old version, `chaperone default 0.10.1` moves the rest. Or `chaperone default --clear` removes the default, and unpinned repositories run the installed `chaperone`.
+
+0.7.1 and older still print their own "Update available" notice: they predate the switch the launcher uses to turn it off. Installing the latest `chaperone` does not move those repositories: the default and the pins do. A shell, hook or app that sets `CHAPERONE_DEFAULT_VERSION`, or another `XDG_CONFIG_HOME`, sees a different default; `chaperone default` shows the one in effect.
+
+## Replacing a wrapper script
+
+> **History (0.10).** This replaced a wrapper with the 0.10 launcher and `chaperone pin`, which no longer exist. To remove a wrapper today, follow step 6 of [Moving to the npm package](#moving-to-the-npm-package-chaperone-cli).
+
+Some repositories already pinned Chaperone with a script. A typical `scripts/chaperone.mjs` is the model: a `VERSION` constant, a download of the release binary into `node_modules/.cache`, a check against `SHA256SUMS.txt`, and `pnpm chaperone` running `node scripts/chaperone.mjs check`. The launcher does all of that, so the script can go, but only after proving that `chaperone` runs the same version the script did. Replace the mechanism first, at the script's version, and upgrade afterwards, so each step can be checked on its own:
+
+1. Read the version the script pins (for example `const VERSION = "0.8.0"`), and pin the same one: `chaperone pin 0.8.0`.
+2. Prove the same version runs:
+   - `node scripts/chaperone.mjs --version` and `chaperone --version` must name the same version (`chaperone v0.8.0`, and `chaperone v0.8.0 (pinned in .chaperone.json, launched by v0.10.1)`).
+   - `node scripts/chaperone.mjs check --format json > /tmp/script.json; echo $?` and `chaperone check --format json > /tmp/pinned.json; echo $?` must exit with the same code and report the same results: `diff <(jq -S '.results' /tmp/script.json) <(jq -S '.results' /tmp/pinned.json)` prints nothing.
+   (Versions before 0.10 report `unknown field "chaperoneVersion" is ignored` among the configuration warnings; that warning is the only expected difference, in `.diagnostics`.)
+3. Point everything at `chaperone`: package.json scripts (`"chaperone": "chaperone check"`), git hooks and CI (`CHAPERONE_VERSION=pinned`). Then delete the script and its cache (`node_modules/.cache/chaperone`).
+4. Now upgrade: `chaperone pin 0.10.1`, run `chaperone check`, and fix what newly fails (for 0.8 → 0.10, see [Coming from 0.8.x](#coming-from-08x-what-09-changed)).
+
+## What might newly fail in 0.10
+
+- **Nothing in the checks.** Existing rules report exactly what they reported on 0.9.
+- A config with an invalid `chaperoneVersion`, a misspelled one (`chaperone_version`), or one in a preset fails with exit code 2. None of these could exist before 0.10, so only a pin you add can trigger them.
+- A pin of a version before 0.10 runs that version, which warns `unknown field "chaperoneVersion" is ignored`. Warnings never change the exit code.
+- `chaperone --version` adds a note in parentheses, and in a pinned repository its first version is the pinned one: `chaperone v0.9.0 (pinned in .chaperone.json, launched by v0.10.0)`. The output still starts with `chaperone v<version>`.
+- `chaperone help` runs in the pinned version, so a repository pinned to 0.9 shows 0.9's help (without `pin` and `cache`, which work anyway).
+- A repository that pins a version the machine has not cached yet needs the network on its first run. Offline, the run fails with exit code 2 instead of running another version.
+- With a machine default (0.10.1), a repository that does not pin runs the default's version, with the same rules as a pin. An invalid default (a range, a misspelled field, a file that is not JSON) fails every run that would use it with exit code 2, saying where it came from. Without a default, nothing changes.
+
+## Upgrade checklist for 0.10 (history)
+
+> **History.** The checklist for moving to the 0.10 binary. For the npm move, see [Done when](#done-when).
 
 1. Install the 0.10.1 launcher once (`CHAPERONE_VERSION=0.10.1` with the install script). On a machine with repositories that do not pin yet, set the machine default first ([Upgrading a machine with many unpinned repositories](#upgrading-a-machine-with-many-unpinned-repositories)). Repositories that pin keep their version from then on.
 2. In each repository: replace a wrapper script, if there is one, at its own version first ([Replacing a wrapper script](#replacing-a-wrapper-script)); then `chaperone pin 0.10.1` and commit `.chaperone.json`.
@@ -376,9 +505,11 @@ If a boundary rule now floods with violations you cannot fix yet, lower its `sev
 7. Fix new violations in the code (symbol-reference after 0.9; regex `^`/`$`, aliased imports, component counts and symbol references after 0.8).
 8. Replace scripts that are now config, with parity proven first ([Moving checks into Chaperone](#moving-checks-into-chaperone)).
 
-## Prompt for AI agents
+## Prompt for AI agents moving to 0.10 (history)
 
-Paste this into a coding agent working in any repository that uses Chaperone:
+> **History. Don't paste this today:** it pins 0.10.1 and installs binaries. An agent moving a repository to npm follows [Moving to the npm package](#moving-to-the-npm-package-chaperone-cli) and its [Done when](#done-when) list.
+
+The prompt, as it was:
 
 ```text
 This repository uses Chaperone, a CLI that checks repo conventions from .chaperone.json.
