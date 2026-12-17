@@ -79,7 +79,8 @@ The `init` command scans your project, detects existing tools (TypeScript, ESLin
 
 ## Versions
 
-Install the version your project uses as a dev dependency and commit `package.json` and the lockfile:
+Install the version your project uses as a dev dependency and commit `package.json` and the lockfile
+(and the workspace catalog, such as `pnpm-workspace.yaml`, when that is where the version is set):
 
 ```bash
 npm i -D chaperone-cli@<version>
@@ -92,7 +93,8 @@ that installation with the original arguments. Use
 
 ### Existing `chaperoneVersion` pins
 
-- A matching pin in `.chaperone.json` allows the command to run and prints a note to remove the field.
+- A matching pin in `.chaperone.json` allows the command to run and prints a note to remove the field:
+  the version comes from the chaperone-cli devDependency (package.json or your workspace catalog).
 - A different pin exits with code `2` before checks run. Install the requested version with
   `npm i -D chaperone-cli@<version>`, then remove the field. A pin older than 0.13 names a binary
   that npm never had: remove the field (see [Moving to the npm package](MIGRATION.md#moving-to-the-npm-package-chaperone-cli)).

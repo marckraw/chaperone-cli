@@ -26,7 +26,7 @@ describe("decidePin", () => {
   test("a binary-era pin says to remove the field", () => {
     const decision = decidePin(pinned("0.12.1"), ".chaperone.json", "0.13.0", false);
     assert.equal(decision.kind, "fail");
-    assert.ok("message" in decision && decision.message.includes("remove the field to run the chaperone-cli in package.json (0.13.0)"));
+    assert.ok("message" in decision && decision.message.includes("remove the field to run the chaperone-cli devDependency (0.13.0)"));
     assert.ok("message" in decision && !decision.message.includes("npm i -D"));
   });
 

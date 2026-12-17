@@ -4,6 +4,9 @@ import { editDistance } from "../utils/suggest.ts";
 
 export const PIN_FIELD = "chaperoneVersion";
 
+/** Where the version is set now. Not always package.json: a pnpm catalog, for one, sets it in pnpm-workspace.yaml. */
+export const VERSION_HOME = "the chaperone-cli devDependency (package.json or your workspace catalog)";
+
 /** Shown in messages as what a pin looks like. */
 const EXAMPLE_VERSION = "0.10.0";
 
@@ -56,7 +59,7 @@ export function checkPinValue(value: unknown): PinCheck {
   const base = `"${PIN_FIELD}" must be an exact version, such as "${EXAMPLE_VERSION}"`;
   const trimmed = value.trim().toLowerCase();
   if (trimmed === "" || trimmed === "latest" || trimmed === "*" || trimmed === "x" || trimmed === "next") {
-    return { ok: false, message: `${base} (got "${value}"): remove the field and set the Chaperone version in package.json` };
+    return { ok: false, message: `${base} (got "${value}"): remove the field and set the version of ${VERSION_HOME}` };
   }
 
   const suggestion = suggestVersion(value);

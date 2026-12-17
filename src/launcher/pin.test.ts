@@ -46,10 +46,10 @@ describe("checkPinValue", () => {
     assert.strictEqual(suggestion("nope"), null);
   });
 
-  test('"latest" and empty values point at package.json', () => {
+  test('"latest" and empty values point at the chaperone-cli devDependency', () => {
     for (const input of ["latest", "", "*"]) {
       const check = checkPinValue(input);
-      assert.ok(!check.ok && check.message.includes("set the Chaperone version in package.json"));
+      assert.ok(!check.ok && check.message.includes("set the version of the chaperone-cli devDependency (package.json or your workspace catalog)"));
     }
   });
 

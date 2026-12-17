@@ -69,7 +69,7 @@ test("a matching legacy pin runs the check and prints one migration note", () =>
   const check = run(cwd, ["check", "--format", "json"]);
   assert.equal(check.status, 0);
   assert.equal(JSON.parse(check.stdout).success, true);
-  assert.equal(check.stderr, 'chaperone: remove "chaperoneVersion" from .chaperone.json: the version now lives in package.json.\n');
+  assert.equal(check.stderr, 'chaperone: remove "chaperoneVersion" from .chaperone.json: the version comes from the chaperone-cli devDependency (package.json or your workspace catalog).\n');
 
   const version = run(cwd, ["--version"]);
   assert.equal(version.status, 0);
@@ -81,7 +81,7 @@ test("a different legacy pin exits before checks and keeps the JSON error contra
   const text = run(cwd, ["check"]);
   assert.equal(text.status, 2);
   assert.equal(text.stdout, "");
-  const message = `this repository pins ${OTHER_VERSION} in .chaperone.json; with chaperone-cli the version lives in package.json: ` +
+  const message = `this repository pins ${OTHER_VERSION} in .chaperone.json; the version comes from the chaperone-cli devDependency (package.json or your workspace catalog): ` +
     `install chaperone-cli@${OTHER_VERSION} (npm i -D chaperone-cli@${OTHER_VERSION}) and remove the field`;
   assert.equal(text.stderr, `chaperone: ${message}\n`);
 
