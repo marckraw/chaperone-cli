@@ -47,7 +47,7 @@
   "dependencies": {
     "picomatch": "^4.0.7",
     "typescript": "^5.9.3",
-    "zod": "^3.24.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
