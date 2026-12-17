@@ -10,29 +10,38 @@ import { watchParent } from "./parent-watch.ts";
 afterEach(cleanupProjects);
 
 describe("watchParent", () => {
-  test("calls onOrphaned once, after the parent process id changes", (t) => {
-    t.mock.timers.enable({ apis: ["setInterval"] });
+  // Real timers: Node 24.0.0's mock timers keep an interval running after clearInterval in its callback.
+  test("calls onOrphaned once, after the parent process id changes", async () => {
     let parent = 100;
+    let reads = 0;
     let orphaned = 0;
-    watchParent({ onOrphaned: () => orphaned++, intervalMs: 1000, readParentPid: () => parent, platform: "linux" });
-    t.mock.timers.tick(3000);
-    assert.equal(orphaned, 0);
-    parent = 1;
-    t.mock.timers.tick(1000);
-    assert.equal(orphaned, 1);
-    t.mock.timers.tick(5000);
-    assert.equal(orphaned, 1);
+    const readParentPid = () => (reads++, parent);
+    const stop = watchParent({ onOrphaned: () => orphaned++, intervalMs: 5, readParentPid, platform: "linux" });
+    try {
+      await waitFor("a few checks", () => reads >= 4);
+      assert.equal(orphaned, 0);
+      parent = 1;
+      await waitFor("onOrphaned", () => orphaned > 0);
+      const readsWhenOrphaned = reads;
+      await sleep(50);
+      assert.equal(orphaned, 1);
+      assert.equal(reads, readsWhenOrphaned);
+    } finally {
+      stop();
+    }
   });
 
-  test("stops watching when asked", (t) => {
-    t.mock.timers.enable({ apis: ["setInterval"] });
-    let parent = 100;
-    let orphaned = 0;
-    const stop = watchParent({ onOrphaned: () => orphaned++, readParentPid: () => parent, platform: "linux" });
+  test("stops watching when asked", async () => {
+    let reads = 0;
+    const stop = watchParent({
+      onOrphaned: () => assert.fail("orphaned after stop"),
+      intervalMs: 5,
+      readParentPid: () => (reads++, reads),
+      platform: "linux",
+    });
     stop();
-    parent = 1;
-    t.mock.timers.tick(5000);
-    assert.equal(orphaned, 0);
+    await sleep(50);
+    assert.equal(reads, 1);
   });
 
   test("does nothing on Windows", () => {
