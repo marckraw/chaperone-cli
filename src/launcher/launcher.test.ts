@@ -12,6 +12,8 @@ const OTHER_VERSION = "99.0.1";
 const LOCAL_ROOT = "node_modules/chaperone-cli";
 const LOCAL_MANIFEST = `${LOCAL_ROOT}/package.json`;
 const LOCAL_BIN = "dist/cli.cjs";
+/** The tests run the CLI from this checkout, which is neither a global install nor a package-manager cache. */
+const SOURCE_ROOT = realpathSync(resolve(import.meta.dirname, "../.."));
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("CHAPERONE_")));
 
 afterEach(cleanupProjects);
@@ -269,7 +271,7 @@ test("a same-version local install runs the original CLI", () => {
   install(cwd, VERSION, "process.exitCode = 17;");
   const result = run(cwd, ["--version"]);
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, `chaperone v${VERSION} (global; local install has the same version)\n`);
+  assert.equal(result.stdout, `chaperone v${VERSION} (running from ${SOURCE_ROOT}; local install has the same version)\n`);
 });
 
 test("a linked package root is recognized as the running local install", () => {
@@ -283,10 +285,10 @@ test("a linked package root is recognized as the running local install", () => {
   assert.equal(result.stdout, `chaperone v${VERSION} (local install)\n`);
 });
 
-test("version describes a global install with no repo install", () => {
+test("version says where it runs from when the repo has no install", () => {
   const result = run(makeProject(), ["--version"]);
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, `chaperone v${VERSION} (global; this repository has no chaperone-cli in node_modules)\n`);
+  assert.equal(result.stdout, `chaperone v${VERSION} (running from ${SOURCE_ROOT}; this repository has no chaperone-cli in node_modules)\n`);
 });
 
 test("retired commands explain their replacements and exit 2", () => {

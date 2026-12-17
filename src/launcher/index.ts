@@ -8,6 +8,7 @@ import { launcherCommand, scanArgs, type LauncherArgs } from "./argv.ts";
 import { logLine, readProjectPin, retiredDefaultNote } from "./context.ts";
 import { findLocalInstall, resolveLocalBin, type LocalInstall } from "./local-install.ts";
 import { formatMarker, isOwnMarker, LAUNCH_MARKER, parseMarker } from "./marker.ts";
+import { installOrigin } from "./origin.ts";
 import { decidePin, isTruthyEnv } from "./plan.ts";
 
 export type LauncherOutcome = { kind: "run-self" } | { kind: "exit"; code: number };
@@ -81,10 +82,12 @@ export async function runLauncher(args: string[], packageRoot: string): Promise<
   if (pin.kind !== "continue") logLine(pin.message);
 
   if (command === "version") {
+    const root = realpathSync(packageRoot);
+    const origin = installOrigin(root) ?? `running from ${root}`;
     let details = ignorePin
       ? "invoked install; CHAPERONE_IGNORE_PIN is set"
-      : "global; this repository has no chaperone-cli in node_modules";
-    if (local) details = "global; local install has the same version";
+      : `${origin}; this repository has no chaperone-cli in node_modules`;
+    if (local) details = `${origin}; local install has the same version`;
     if (skippedLocal) details = `local install v${skippedLocal.version} skipped by CHAPERONE_IGNORE_PIN`;
     if (runningLocal) details = "local install";
     if (pin.kind === "match") details = `pinned in ${project.configLabel}: remove the field`;
