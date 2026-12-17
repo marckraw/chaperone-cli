@@ -1,7 +1,8 @@
 name: Release
 
 # On every push to master:
-# - with changesets waiting, opens or updates the "Version Packages" pull request;
+# - with changesets waiting, opens or updates the "Version Packages" pull request, and dispatches
+#   CI and Changeset Check on it (version-checks);
 # - without, publishes the version in package.json to npm (chaperone-cli) if npm does not have it yet.
 # npm trusts this file and the environment by their names (npm trust list chaperone-cli): renaming
 # either breaks publishing.
@@ -55,7 +56,28 @@ jobs:
         with:
           script: npm run version-packages
 
-  # GitHub runs no checks on a pull request its own token opened, so they run here, before publishing.
+  # GitHub starts no pull_request runs for a pull request its own token opened or updated, but it
+  # does start workflow_dispatch runs. These run on the branch's new head commit, so their checks
+  # show on the "Version Packages" pull request under the same names as on any other.
+  version-checks:
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          # The branch changesets/action/version pushes: changeset-release/<the branch released from>.
+          VERSION_BRANCH: changeset-release/${{ github.ref_name }}
+        run: |
+          for workflow in ci.yml changeset-check.yml; do
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches" \
+              -f ref="${VERSION_BRANCH}"
+            echo "Dispatched ${workflow} on ${VERSION_BRANCH}."
+          done
+
+  # The Version Packages pull request ran these too (dispatched above); they run again on what
+  # is published, before publishing.
   pack:
     needs: select-mode
     if: needs.select-mode.outputs.mode == 'publish'
