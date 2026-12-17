@@ -223,7 +223,7 @@ describe("loadConfigWithDiagnostics: chaperoneVersion", () => {
         level: "error",
         source: "team.json",
         path: "chaperoneVersion",
-        message: '"chaperoneVersion" is a legacy field. Remove it from the preset and set the Chaperone version in package.json.',
+        message: '"chaperoneVersion" is a legacy field. Remove it from the preset and set the version of the chaperone-cli devDependency (package.json or your workspace catalog).',
       },
     ]);
   });

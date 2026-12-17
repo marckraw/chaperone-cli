@@ -1,6 +1,6 @@
 /** The legacy pin rules and their messages. Pure. */
 
-import type { PinState } from "./pin.ts";
+import { VERSION_HOME, type PinState } from "./pin.ts";
 
 /** Environment values that switch something on: anything but "", "0" and "false". */
 export function isTruthyEnv(value: string | undefined): boolean {
@@ -14,7 +14,7 @@ type PinDecision =
 export function decidePin(pin: PinState, configLabel: string, version: string, ignorePin: boolean): PinDecision {
   if (pin.kind !== "pinned") return { kind: "continue" };
   if (pin.version === version) {
-    return { kind: "match", message: `remove "chaperoneVersion" from ${configLabel}: the version now lives in package.json.` };
+    return { kind: "match", message: `remove "chaperoneVersion" from ${configLabel}: the version comes from ${VERSION_HOME}.` };
   }
   if (ignorePin) {
     return {
@@ -27,13 +27,13 @@ export function decidePin(pin: PinState, configLabel: string, version: string, i
     return {
       kind: "fail",
       message: `this repository pins ${pin.version} in ${configLabel}, a version from before Chaperone was on npm: ` +
-        `remove the field to run the chaperone-cli in package.json (${version}), or keep using the ${pin.version} binary. ` +
+        `remove the field to run the chaperone-cli devDependency (${version}), or keep using the ${pin.version} binary. ` +
         `See MIGRATION.md, "Moving to the npm package".`,
     };
   }
   return {
     kind: "fail",
-    message: `this repository pins ${pin.version} in ${configLabel}; with chaperone-cli the version lives in package.json: ` +
+    message: `this repository pins ${pin.version} in ${configLabel}; the version comes from ${VERSION_HOME}: ` +
       `install chaperone-cli@${pin.version} (npm i -D chaperone-cli@${pin.version}) and remove the field`,
   };
 }

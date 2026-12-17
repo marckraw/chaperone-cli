@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { PIN_FIELD } from "../launcher/pin.ts";
+import { PIN_FIELD, VERSION_HOME } from "../launcher/pin.ts";
 import { getBuiltInPreset, listBuiltInPresets } from "../presets/index.ts";
 import {
   formatDiagnostic,
@@ -130,7 +130,7 @@ function addSource(
       level: "error",
       source: label,
       path: PIN_FIELD,
-      message: `"${PIN_FIELD}" is a legacy field. Remove it from the preset and set the Chaperone version in package.json.`,
+      message: `"${PIN_FIELD}" is a legacy field. Remove it from the preset and set the version of ${VERSION_HOME}.`,
     });
   }
 
