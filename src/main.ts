@@ -24,7 +24,6 @@ import { copyToClipboard } from "./utils/clipboard.ts";
 import { createSpinner } from "./utils/spinner.ts";
 import { createPalette, shouldUseColor } from "./utils/ansi.ts";
 import { EXIT, parseArgs, UsageError, type FlagSpec } from "./utils/args.ts";
-import { runAnalyze } from "./analyze/index.ts";
 import { GitError } from "./utils/git.ts";
 import { getUpdateNotification, isUpdateCheckDisabled, refreshUpdateCache } from "./update-notifier.ts";
 
@@ -38,7 +37,6 @@ COMMANDS:
   init        Initialize Chaperone configuration
   check       Check codebase for convention violations
   baseline    Record existing violations, so check fails only on new ones
-  analyze     Extract rules from AI instruction files (CLAUDE.md, etc.)
   version     Show the version that runs here
   help        Show this help message
 
@@ -63,11 +61,6 @@ GENERAL OPTIONS:
   --help, -h            Show help
   --version, -v         Show version
 
-ANALYZE OPTIONS:
-  --dry-run             Preview extracted rules without saving
-  --force               Replace existing AI-extracted rules
-  --verbose, -v         Show detailed output
-
 EXIT CODES:
   0  passed
   1  the check found errors
@@ -85,10 +78,11 @@ EXAMPLES:
   chaperone check --format ai            AI-friendly output
   chaperone check --format json          JSON output for CI/CD
   chaperone baseline                     Record legacy violations (only shrinks after that)
-  chaperone analyze                      Extract rules from AI files
-  chaperone analyze --dry-run            Preview without saving
   chaperone version
 `;
+
+const ANALYZE_REMOVED = `chaperone analyze was removed in 0.14.0: Chaperone no longer calls AI APIs.
+Ask your coding agent to write rules into .chaperone.json; the README lists every rule type.`;
 
 const CHECK_HELP_TEXT = `
 chaperone check - Check codebase for convention violations
@@ -472,7 +466,8 @@ export async function runCommand(args: string[]): Promise<number> {
   } else if (command === "init") {
     exitCode = await runInit(args.slice(1));
   } else if (command === "analyze") {
-    exitCode = await runAnalyze(args.slice(1));
+    console.error(ANALYZE_REMOVED);
+    exitCode = EXIT.ERROR;
   } else {
     console.error(`Unknown command: ${command}`);
     console.error('Run "chaperone help" for usage information');

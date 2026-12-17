@@ -207,9 +207,9 @@
         "files": "src/utils/**/*.ts",
         "restrictions": [
           {
-            "source": "\\.\\./(check|init|analyze|presets)/",
+            "source": "\\.\\./(check|init|presets)/",
             "allowedIn": [],
-            "message": "Utils must not import from application modules (check, init, analyze, presets)"
+            "message": "Utils must not import from application modules (check, init, presets)"
           }
         ]
       },
@@ -227,7 +227,7 @@
             "message": "The launcher runs before every command, also when it hands over to a pinned version: it must not load zod or the AI SDK"
           },
           {
-            "source": "^\\.\\./(check|analyze|init|presets|main)(/|$)",
+            "source": "^\\.\\./(check|init|presets|main)(/|$)",
             "allowedIn": [],
             "message": "The launcher must not load the commands: they run only when this binary, not a pinned version, runs the command"
           }
@@ -239,7 +239,7 @@
         "type": "regex",
         "severity": "error",
         "files": "src/{cli.ts,launcher/index.ts,launcher/context.ts}",
-        "pattern": "^\\s*import\\s(?!type\\b)[^;]*from\\s+[\"']\\./(main|check|analyze|init|presets|index|install|commands|config-text)[\"'/]",
+        "pattern": "^\\s*import\\s(?!type\\b)[^;]*from\\s+[\"']\\./(main|check|init|presets|index|install|commands|config-text)[\"'/]",
         "message": "Loaded lazily (await import(...)) on purpose: a static import here makes every hand-over to a pinned version load it (the commands with zod and the AI SDK, or node:crypto and node:util)"
       },
 

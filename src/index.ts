@@ -71,10 +71,6 @@ export type {
   RulesConfig,
 } from "./check/index.ts";
 
-// Analyze command exports
-export { analyze, runAnalyze, formatAnalyzeResult } from "./analyze/index.ts";
-export type { AnalyzeOptions, AnalyzeResult, SkippedInstruction } from "./analyze/index.ts";
-
 // Utils exports
 export { execCommand, findNpmBinary, commandExists } from "./utils/process.ts";
 export { globSync, matchGlob, getAllFiles } from "./utils/glob.ts";

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { join } from "node:path";
-import { readJsonFile, type AnalyzeResult, type CustomRule } from "./index.ts";
+import { readJsonFile } from "./index.ts";
 import { cleanupProjects, makeProject } from "./testing/fixtures.ts";
 
 afterEach(cleanupProjects);
@@ -23,19 +23,4 @@ describe("the public API, as a consumer uses it", () => {
     assert.deepStrictEqual(json, { name: "x" });
   });
 
-  test("an AnalyzeResult's rules are CustomRules", () => {
-    const result: AnalyzeResult = {
-      success: true,
-      extractedRules: [],
-      addedRules: [],
-      skippedRules: [],
-      skippedInstructions: [],
-      summary: "",
-      aiFiles: [],
-    };
-    const extracted: CustomRule[] = result.extractedRules;
-    const added: CustomRule[] = result.addedRules;
-    const skipped: CustomRule[] = result.skippedRules.map((entry) => entry.rule);
-    assert.deepStrictEqual([extracted, added, skipped], [[], [], []]);
-  });
 });

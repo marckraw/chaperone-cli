@@ -53,7 +53,6 @@ export { runCommentIntegrityRule, isCommentIntegrityRule, findCommentProblems } 
 export { runUniqueCaptureRule, isUniqueCaptureRule, findDuplicateCaptures } from "./unique-capture.ts";
 export { runRepeatedLiteralRule, isRepeatedLiteralRule } from "./repeated-literal.ts";
 export { runDuplicateCodeRule, isDuplicateCodeRule } from "./duplicate-code.ts";
-export { detectAIInstructionFiles } from "./ai-instructions.ts";
 
 /**
  * Result from running all custom rules
