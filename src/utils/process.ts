@@ -2,7 +2,7 @@
  * Process utilities for running commands
  */
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { which } from "./which.ts";
@@ -24,6 +24,21 @@ export interface ExecOptions {
   env?: Record<string, string>;
 }
 
+/** Commands started by {@link execCommand} that have not ended yet */
+const running = new Set<ChildProcess>();
+
+/**
+ * Send `signal` to every command {@link execCommand} started that is still running, for a
+ * Chaperone that is about to exit before they finish.
+ */
+export function stopRunningCommands(signal: NodeJS.Signals = "SIGTERM"): void {
+  for (const child of running) {
+    try {
+      child.kill(signal);
+    } catch {}
+  }
+}
+
 /**
  * Execute a command and return stdout, stderr, and exit code
  */
@@ -42,6 +57,7 @@ export function execCommand(
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
     });
+    running.add(child);
 
     let stdout = "";
     let stderr = "";
@@ -62,6 +78,7 @@ export function execCommand(
 
     child.on("close", (code) => {
       clearTimeout(timer);
+      running.delete(child);
       if (settled) return;
       settled = true;
       resolve({
@@ -74,6 +91,7 @@ export function execCommand(
 
     child.on("error", (err) => {
       clearTimeout(timer);
+      running.delete(child);
       if (settled) return;
       settled = true;
       resolve({
