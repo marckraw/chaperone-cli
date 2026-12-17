@@ -7,6 +7,24 @@
 
 import { resolve } from "node:path";
 import { runLauncher } from "./launcher/index.ts";
+import { logLine } from "./launcher/context.ts";
+import { watchParent } from "./utils/parent-watch.ts";
+import { stopRunningCommands } from "./utils/process.ts";
+
+// Orphaned (the process that started Chaperone exited without stopping it): stop the tools it
+// runs and exit. A launcher that handed off to the local install exits without signaling it; the
+// local Chaperone, orphaned in turn, stops itself the same way.
+watchParent({
+  onOrphaned: () => {
+    stopRunningCommands("SIGTERM");
+    try {
+      logLine("stopping: the process that started it has exited.");
+    } catch {
+      // stderr went away with the parent
+    }
+    process.exit(2);
+  },
+});
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
