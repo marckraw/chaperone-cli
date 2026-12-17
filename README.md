@@ -947,7 +947,7 @@ The PR check (`Changeset Check`) enforces this for changes under `src/`, `tsconf
 
 ### 2) Version PRs
 
-On pushes to `master` with changesets waiting, `Release` (`.github/workflows/release.yml`) opens or updates the "Version Packages" pull request.
+On pushes to `master` with changesets waiting, `Release` (`.github/workflows/release.yml`) opens or updates the "Version Packages" pull request. GitHub starts no `pull_request` runs for a pull request that its own token opened or updated, so `Release` then starts `CI` and `Changeset Check` on the pull request's branch with `workflow_dispatch`, and their checks show on the pull request as on any other.
 
 ### 3) Publishing
 
