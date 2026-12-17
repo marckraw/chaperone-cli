@@ -2,7 +2,7 @@
 
 Chaperone ships as the npm package `chaperone-cli`, for Node 24 or later. The command is still `chaperone`. Versions up to 0.12 were binaries, installed with `install.sh`, a download step in CI or a wrapper script, and pinned with `chaperoneVersion` in `.chaperone.json`. Those releases stay on GitHub, so an old pin keeps working until its repository moves. Newer versions are on npm only.
 
-A repository moves once, in one pull request, and this section is all you need for it. The rest of the file is reference: [what changed in the checks](#what-changed-in-the-checks-before-013) for repositories on 0.9 or older, [moving checks into Chaperone](#moving-checks-into-chaperone), and the [history of the binaries](#history-the-binaries-010-to-012). **Don't follow the history's steps** (`chaperone pin`, `chaperone default`, `install.sh`, `CHAPERONE_VERSION=pinned`, the wrapper parity check): they explain how a repository got where it is, not how it moves to npm.
+A repository moves once, in one pull request, and this section is all you need for it. The rest of the file is reference: [what changed in the checks](#what-changed-in-the-checks-before-013) for repositories older than 0.12, [moving checks into Chaperone](#moving-checks-into-chaperone), and the [history of the binaries](#history-the-binaries-010-to-012). **Don't follow the history's steps** (`chaperone pin`, `chaperone default`, `install.sh`, `CHAPERONE_VERSION=pinned`, the wrapper parity check): they explain how a repository got where it is, not how it moves to npm.
 
 ## Steps
 
@@ -23,7 +23,7 @@ A repository moves once, in one pull request, and this section is all you need f
 
 3. **Use Node 24 or later** wherever Chaperone runs: on your machine and in CI (`actions/setup-node` with `node-version: 24`, or a `.node-version` file).
 
-4. **Add the devDependency** at the root of the repository, and commit `package.json` and the lockfile. Install 0.14 or later. (0.13 still depended on the AI SDK, which brought `@opentelemetry/api` into the install, where pnpm can link it as an optional peer of other packages.)
+4. **Add the devDependency** at the root of the repository, and commit `package.json` and the lockfile (and `pnpm-workspace.yaml` when the version goes in a catalog). Install 0.14 or later. (0.13 still depended on the AI SDK, which brought `@opentelemetry/api` into the install, where pnpm can link it as an optional peer of other packages.)
 
    | | Add it | Upgrade later |
    |---|---|---|
@@ -34,7 +34,7 @@ A repository moves once, in one pull request, and this section is all you need f
    `-E` writes the exact version. A range works too, and pnpm workspaces may use a catalog: see [pnpm, Yarn and exact versions](#pnpm-yarn-and-exact-versions).
 
 5. **Remove `chaperoneVersion`** from `.chaperone.json`, and from every config that something writes: a template or generator that creates `.chaperone.json`, a test or canary that writes a scratch config, a fixture. The lockfile is the only pin now. While a `chaperoneVersion` is left, chaperone-cli reads it as follows:
-   - the same version as the one running: a note (`remove "chaperoneVersion" from .chaperone.json: the version now lives in package.json.`), and the check runs;
+   - the same version as the one running: a note (`remove "chaperoneVersion" from .chaperone.json: the version comes from the chaperone-cli devDependency (package.json or your workspace catalog).`), and the check runs;
    - any other version: exit code 2 before anything is checked (`pinned-version-unavailable` in `--format json`). A pin older than 0.13 always differs, since npm never had those versions.
 
    `CHAPERONE_IGNORE_PIN=1` runs the invoked `chaperone` and skips both the pin and the project's install. It's for a one-off comparison, not for scripts.
@@ -93,7 +93,7 @@ A repository moves once, in one pull request, and this section is all you need f
          <(jq -S '[.rules[] | {id, status, filesChecked}]' /tmp/after.json)
     ```
 
-    The exit codes must match, and the first `diff` must print nothing. In the second, a rule may check a few files fewer: the wrapper files you deleted. (Reports from before 0.8 have no `.rules`; compare `.results` alone.) Coming from 0.10 to 0.12, expect the same report: the first repository moved, from 0.10, got the same results rule by rule ([what else changed](#what-changed-besides-the-install) lists what could still differ). Coming from 0.9 or older, the checks changed on the way: read [What changed in the checks before 0.13](#what-changed-in-the-checks-before-013), then fix the new violations in the code, or record them in a [baseline](./README.md#baselines). Don't delete a rule, lower a severity or widen an exclude to make the check pass.
+    The exit codes must match, and the first `diff` must print nothing. In the second, a rule may check a few files fewer: the wrapper files you deleted. (Reports from before 0.8 have no `.rules`; compare `.results` alone.) Coming from 0.12, expect the same report. Coming from 0.10 or 0.11, expect it too, apart from two changes in 0.12 ([below](#what-changed-in-the-checks-before-013)); the first repository moved, from 0.10, got the same results rule by rule. [What changed besides the install](#what-changed-besides-the-install) lists what could still differ. Coming from 0.9 or older, the checks changed on the way: read [What changed in the checks before 0.13](#what-changed-in-the-checks-before-013), then fix the new violations in the code, or record them in a [baseline](./README.md#baselines). Don't delete a rule, lower a severity or widen an exclude to make the check pass.
 
 11. **On each machine, once its repositories have moved** (not part of the pull request): remove the `chaperone` that `install.sh` put in `/usr/local/bin` or `~/.local/bin` (`which chaperone` shows it), its downloaded versions (`chaperone cache clear` before removing it, or delete `~/.cache/chaperone`), and the machine default if you set one (`CHAPERONE_DEFAULT_VERSION`, or `~/.config/chaperone/config.json`). For `chaperone` on the `PATH` everywhere, `npm i -g chaperone-cli` replaces it.
 
@@ -119,7 +119,9 @@ A repository moves once, in one pull request, and this section is all you need f
 
 Only a global of 0.13 or later knows about npm. It looks for `node_modules/chaperone-cli` from the working directory up (from `--cwd` when given), and runs that installation when its version is a different one. Older binaries never look: they run the version they are, or the one a `chaperoneVersion` or a machine default names. Machines that ran Chaperone before npm usually still have such a binary, so scripts and hooks name the path, where a missing install is an error rather than a silent run of an old version.
 
-In a terminal, `npx --no -- chaperone` is fine once the project is installed. `--no` refuses to download: without it, a missing install makes npx fetch `chaperone`, an unrelated npm package. `--` passes flags such as `--version` to Chaperone. `chaperone --version` says which one runs: `chaperone v0.14.0 (local install)`.
+In a terminal, `npx --no -- chaperone` is fine once the project is installed. `--no` refuses to download: without it, a missing install makes npx fetch `chaperone`, an unrelated npm package. `--` passes flags such as `--version` to Chaperone.
+
+`chaperone --version` says which one runs. The project's own install prints `chaperone v0.14.0 (local install)`. Anything else names where it runs from instead: `global`, `npx`, `pnpm dlx`, `yarn dlx`, or `running from <folder>` when it can't tell, followed by `; this repository has no chaperone-cli in node_modules` (or `; local install has the same version`). A binary of 0.12 or older prints none of these.
 
 ## pnpm, Yarn and exact versions
 
@@ -141,7 +143,12 @@ Binaries look for updates among the GitHub releases, and the newest release ther
 
 # What changed in the checks before 0.13
 
-The move to npm changes no rule, but a repository on 0.9 or older also catches up on what changed in the checks since its version. 0.10 changed nothing in the checks, and 0.11 and 0.12 added features (baselines, rule types and options). Read the parts for every version after yours. Their commands are written as `chaperone`: run them as `./node_modules/.bin/chaperone`.
+The move to npm changes no rule, but a repository also catches up on what changed in the checks since its version. Read the parts for every version after yours.
+
+- **0.12:** a `file-pairing` file that `pair.to` maps to itself is now its own companion, so its "Could not transform" reports stop (and baseline entries for them turn stale). From 0.12.1, a crash exits with code 2 instead of 1.
+- **0.11 and the rest of 0.12** added features (baselines, rule types, options) that change nothing until a config uses them. [CHANGELOG.md](./CHANGELOG.md) has the details.
+- **0.10** changed nothing in the checks.
+- **0.9 and 0.8:** below. Their commands are written as `chaperone`: run them as `./node_modules/.bin/chaperone`.
 
 ## Coming from 0.8.x: what 0.9 changed
 
