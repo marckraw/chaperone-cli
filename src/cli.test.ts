@@ -249,6 +249,35 @@ describe("chaperone init", () => {
   });
 });
 
+describe("chaperone analyze", () => {
+  test("was removed: it exits 2 and points to the README", () => {
+    const cwd = projectWithRules([NO_TODO], {
+      ".chaperone.json": JSON.stringify({
+        version: "1.0.0",
+        aiInstructions: { autoDetect: true, files: ["CLAUDE.md"], extractRules: true },
+        rules: { custom: [{ ...NO_TODO, source: "CLAUDE.md", originalText: "No TODOs." }] },
+      }),
+    });
+    const result = runCli(["analyze", "--dry-run"], cwd);
+    assert.strictEqual(result.exitCode, 2);
+    assert.match(result.stderr, /chaperone analyze was removed in 0\.14\.0/);
+    assert.match(result.stderr, /README lists every rule type/);
+  });
+
+  test("its config fields still load, without diagnostics", () => {
+    const cwd = projectWithRules([], {
+      ".chaperone.json": JSON.stringify({
+        version: "1.0.0",
+        aiInstructions: { autoDetect: true, files: ["CLAUDE.md"], extractRules: true },
+        rules: { custom: [{ ...NO_TODO, source: "CLAUDE.md", originalText: "No TODOs." }] },
+      }),
+    });
+    const result = runCli(["check", "--format", "json"], cwd);
+    assert.strictEqual(result.exitCode, 0);
+    assert.deepStrictEqual(JSON.parse(result.stdout).diagnostics, []);
+  });
+});
+
 describe("chaperone check --since", () => {
   const git = (cwd: string, ...args: string[]) =>
     spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd });

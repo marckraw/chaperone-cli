@@ -222,9 +222,9 @@
         "exclude": ["**/*.test.ts"],
         "restrictions": [
           {
-            "source": "^(zod|ai|@ai-sdk/)",
+            "source": "^zod",
             "allowedIn": [],
-            "message": "The launcher runs before every command, also when it hands over to a pinned version: it must not load zod or the AI SDK"
+            "message": "The launcher runs before every command, also when it hands over to a pinned version: it must not load zod"
           },
           {
             "source": "^\\.\\./(check|init|presets|main)(/|$)",
@@ -240,7 +240,7 @@
         "severity": "error",
         "files": "src/{cli.ts,launcher/index.ts,launcher/context.ts}",
         "pattern": "^\\s*import\\s(?!type\\b)[^;]*from\\s+[\"']\\./(main|check|init|presets|index|install|commands|config-text)[\"'/]",
-        "message": "Loaded lazily (await import(...)) on purpose: a static import here makes every hand-over to a pinned version load it (the commands with zod and the AI SDK, or node:crypto and node:util)"
+        "message": "Loaded lazily (await import(...)) on purpose: a static import here makes every hand-over to a pinned version load it (the commands with zod, or node:crypto and node:util)"
       },
 
       {
@@ -290,20 +290,6 @@
     "dist",
     "build"
   ],
-  "aiInstructions": {
-    "autoDetect": true,
-    "files": [
-      "AGENTS.md",
-      "CLAUDE.md",
-      "GEMINI.md",
-      "CODEX.md",
-      ".cursorrules",
-      ".cursor/rules/*.mdc",
-      ".github/copilot-instructions.md",
-      ".instructions.md"
-    ],
-    "extractRules": true
-  },
   "project": {
     "typescript": {
       "detected": true,
