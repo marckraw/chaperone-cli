@@ -6,12 +6,14 @@ A repository moves once, in one pull request, and this section is all you need f
 
 ## Steps
 
-1. **Record what runs today, before you change anything.** Note the version (`chaperoneVersion` in `.chaperone.json`, a `VERSION` constant in a wrapper script, a version in CI) and how it runs (a wrapper script, a download in CI, a `chaperone` on the `PATH`). Then save its report, run the way the repository runs it, for step 10:
+1. **Record what runs today, before you change anything.** Run the repository's tests and audit on an up-to-date master first, so failures that were already there aren't blamed on the move. Note the version (`chaperoneVersion` in `.chaperone.json`, a `VERSION` constant in a wrapper script, a version in CI) and how it runs (a wrapper script, a download in CI, a `chaperone` on the `PATH`). Then save its report, run the way the repository runs it, for step 10:
 
    ```sh
    node scripts/chaperone.mjs check --format json > /tmp/before.json; echo "exit=$?"   # through a wrapper script
    chaperone check --format json > /tmp/before.json; echo "exit=$?"                    # through the installed binary
    ```
+
+   If the binary of the version you noted isn't on your machine, install it for this run only. This is the one use of `install.sh` in a move: `mkdir -p /tmp/old-chaperone && curl -fsSL https://raw.githubusercontent.com/marckraw/chaperone-cli/master/scripts/install.sh | CHAPERONE_VERSION=<version> CHAPERONE_INSTALL_DIR=/tmp/old-chaperone sh`, then run `/tmp/old-chaperone/chaperone`.
 
 2. **Find every place that mentions Chaperone.** Search for the word, not for file names or commands:
 
@@ -21,7 +23,7 @@ A repository moves once, in one pull request, and this section is all you need f
 
    Expect hits in package.json scripts, git hooks (`.husky/*`, `lefthook.yml`, `.pre-commit-config.yaml`, `simple-git-hooks`), CI workflows, the wrapper script and its tests, `.chaperone.json` and the local presets it extends, scripts that read the config, code that writes configs (templates, tests, fixtures), and docs. A narrower search misses things: in JSON a rule names the wrapper as `scripts/chaperone\\.mjs`, which neither `grep 'chaperone.mjs'` nor `grep -F chaperone.mjs` finds. Every hit is handled by one of the steps below, or is a dated record (a changelog, an audit) that stays as it is.
 
-3. **Use Node 24 or later** wherever Chaperone runs: on your machine and in CI (`actions/setup-node` with `node-version: 24`, or a `.node-version` file).
+3. **Use Node 24 or later** wherever Chaperone runs: on your machine and in CI. Keep the repository's own way of choosing Node (`node-version-file: .nvmrc` in `actions/setup-node`, a `.node-version` file) and raise the version there. Don't add a `node-version: 24` next to it: some repositories have a rule that forbids it.
 
 4. **Add the devDependency** at the root of the repository, and commit `package.json` and the lockfile (and `pnpm-workspace.yaml` when the version goes in a catalog). Install 0.14 or later. (0.13 still depended on the AI SDK, which brought `@opentelemetry/api` into the install, where pnpm can link it as an optional peer of other packages.)
 
@@ -33,13 +35,13 @@ A repository moves once, in one pull request, and this section is all you need f
 
    `-E` writes the exact version. A range works too, and pnpm workspaces may use a catalog: see [pnpm, Yarn and exact versions](#pnpm-yarn-and-exact-versions).
 
-5. **Remove `chaperoneVersion`** from `.chaperone.json`, and from every config that something writes: a template or generator that creates `.chaperone.json`, a test or canary that writes a scratch config, a fixture. The lockfile is the only pin now. While a `chaperoneVersion` is left, chaperone-cli reads it as follows:
+5. **Remove `chaperoneVersion`** from `.chaperone.json`, and from every config that something writes: a template or generator that creates `.chaperone.json`, a test or canary that writes a scratch config, a fixture. A repository that writes configs for other projects (a generator, a `doctor --write` command) must also add `chaperone-cli` to the project it writes, and remove a pin left there. The lockfile is the only pin now. While a `chaperoneVersion` is left, chaperone-cli reads it as follows:
    - the same version as the one running: a note (`remove "chaperoneVersion" from .chaperone.json: the version comes from the chaperone-cli devDependency (package.json or your workspace catalog).`), and the check runs;
-   - any other version: exit code 2 before anything is checked (`pinned-version-unavailable` in `--format json`). A pin older than 0.13 always differs, since npm never had those versions.
+   - any other version: exit code 2 before anything runs, `--version` and `--help` included (`pinned-version-unavailable` in `--format json`). A pin older than 0.13 always differs, since npm never had those versions.
 
    `CHAPERONE_IGNORE_PIN=1` runs the invoked `chaperone` and skips both the pin and the project's install. It's for a one-off comparison, not for scripts.
 
-6. **Delete the wrapper script**, if there is one: the script (often `scripts/chaperone.mjs`), the helpers and tests that belong to it, and the cache it kept (such as `node_modules/.cache/chaperone`). There's nothing to prove first: step 10 compares the reports. Do read each file before deleting it, though. A script next to the wrapper that reads `.chaperone.json` (step 9) is a different thing, and may still be needed.
+6. **Delete the wrapper script**, if there is one: the script (often `scripts/chaperone.mjs`), the helpers and tests that belong to it, and the cache it kept (such as `node_modules/.cache/chaperone`). There's nothing to prove first: step 10 compares the reports. Do read each file before deleting it, though. A script next to the wrapper that reads `.chaperone.json` (step 9) is a different thing, and may still be needed. Note what else the wrapper did. Forwarding signals is no longer needed, since npm links `node_modules/.bin/chaperone` to the CLI and pnpm's shim `exec`s Node, so no process sits in between. A SHA-256 check of the binary is replaced by the lockfile's integrity hash. A version line it printed on stderr has to come from somewhere else now (step 7).
 
 7. **Run it by its path in package.json scripts and git hooks:**
 
@@ -51,7 +53,9 @@ A repository moves once, in one pull request, and this section is all you need f
 
    Hooks call that script (`npm run chaperone`) or the path. A bare `chaperone`, `npx --no -- chaperone` or `pnpm exec chaperone` runs the project's version when it is installed, but falls back to a `chaperone` installed on the machine when it isn't, and many machines still have an old binary. The path fails instead. See [Which chaperone runs](#which-chaperone-runs).
 
-8. **In CI, install the dependencies and run the script.** Delete every step that installed Chaperone: `install.sh` (`CHAPERONE_VERSION=…`), a download of a release binary, a step that read `chaperoneVersion`, CI variables that name a version, and **every cache step whose key uses `chaperoneVersion`**. Once the field is gone, such a key doesn't fail. It quietly becomes `…-undefined` (or ends in nothing), and the job carries on.
+   The same goes for scripts and tests that run the wrapper or a bare `chaperone`: canary runners, boundary tests, evals, tests that check the `--version` output. Point them at `node_modules/.bin/chaperone` and run it as a command, not with `node` (pnpm's is a shell script). If something read the version line the wrapper printed, have the script print it now (`./node_modules/.bin/chaperone --version`).
+
+8. **In CI, install the dependencies and run the script.** Delete every step that installed Chaperone: `install.sh` (`CHAPERONE_VERSION=…`), a download of a release binary, a step that read `chaperoneVersion`, CI variables that name a version, and **every cache step whose key uses `chaperoneVersion`**. Once the field is gone, such a key doesn't fail. It quietly becomes `…-undefined` (or ends in nothing), and the job carries on. Pushing a change to `.github/workflows/*` needs a token that may edit workflows (the `workflow` scope, or the Workflows permission of a fine-grained token or app): check yours before you start, not at the push.
 
    ```yaml
    # Before
@@ -61,7 +65,7 @@ A repository moves once, in one pull request, and this section is all you need f
    # After
    - uses: actions/setup-node@v4
      with:
-       node-version: 24
+       node-version-file: .nvmrc   # the repository's own choice, at 24 or later (step 3)
        cache: npm
    - run: npm ci
    - run: ./node_modules/.bin/chaperone check --format ai
@@ -71,7 +75,7 @@ A repository moves once, in one pull request, and this section is all you need f
 
 9. **Update what still describes the old setup.**
    - **Rules** in `.chaperone.json` and its local presets that name the wrapper or the old command, such as a `package-fields` rule requiring `scripts.chaperone` to be `^node scripts/chaperone\\.mjs check$`. Rewrite them for the new setup rather than deleting them: `^\\./node_modules/\\.bin/chaperone check$`, and perhaps a required `devDependencies.chaperone-cli`. If the repository has canaries for those rules, update them too.
-   - **Scripts that read the rules** must use `loadConfig` from `chaperone-cli`. It merges the built-in presets, the local presets and `.chaperone.json` the way `check` does, and leaves out disabled rules. Parsing `.chaperone.json` yourself misses every rule a preset brings, and the built-in presets exist only inside the package:
+   - **Scripts that list or inspect the rules** must use `loadConfig` from `chaperone-cli`. It merges the built-in presets, the local presets and `.chaperone.json` the way `check` does, and leaves out disabled rules. Parsing `.chaperone.json` yourself misses every rule a preset brings, and the built-in presets exist only inside the package:
 
      ```js
      import { loadConfig } from "chaperone-cli";
@@ -80,8 +84,10 @@ A repository moves once, in one pull request, and this section is all you need f
      const regexRules = (config.rules?.custom ?? []).filter((rule) => rule.type === "regex");
      ```
 
+     `loadConfig` returns the merged rules, without the file each came from. A script that needs each rule's source file, or that writes a changed config back and runs it with `--config`, keeps its own reader.
+
    - **Scripts that used the binary as more than a CLI:** running it as a Bun runtime (`BUN_BE_BUN=1`), or reading the built-in presets out of its bytes. Do that work in Node with the package's exports instead.
-   - **Docs:** README, AGENTS.md, CLAUDE.md and contributing guides that describe the wrapper, the download, `chaperone pin` or `chaperoneVersion`. Dated records stay as they are.
+   - **Docs:** README, AGENTS.md, CLAUDE.md and contributing guides that describe the wrapper, the download, `chaperone pin` or `chaperoneVersion`. Dated records stay as they are. An ADR that describes the old setup gets a status note saying what replaced it.
    - **Tests and fixtures** that use `chaperoneVersion` or the wrapper's command as sample data: change the sample, so the retired field isn't shown as current.
 
 10. **Compare the reports, and fix what is new.**
@@ -93,14 +99,30 @@ A repository moves once, in one pull request, and this section is all you need f
          <(jq -S '[.rules[] | {id, status, filesChecked}]' /tmp/after.json)
     ```
 
-    The exit codes must match, and the first `diff` must print nothing. In the second, a rule may check a few files fewer: the wrapper files you deleted. (Reports from before 0.8 have no `.rules`; compare `.results` alone.) Coming from 0.12, expect the same report. Coming from 0.10 or 0.11, expect it too, apart from two changes in 0.12 ([below](#what-changed-in-the-checks-before-013)); the first repository moved, from 0.10, got the same results rule by rule. [What changed besides the install](#what-changed-besides-the-install) lists what could still differ. Coming from 0.9 or older, the checks changed on the way: read [What changed in the checks before 0.13](#what-changed-in-the-checks-before-013), then fix the new violations in the code, or record them in a [baseline](./README.md#baselines). Don't delete a rule, lower a severity or widen an exclude to make the check pass.
+    Without `jq`, Node writes the same two views to files to diff (the rules with their keys in another order):
+
+    ```sh
+    node -e '
+    const fs = require("node:fs");
+    const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+    for (const name of ["before", "after"]) {
+      const report = JSON.parse(fs.readFileSync(`/tmp/${name}.json`, "utf8"));
+      const rules = (report.rules ?? []).map(({ id, status, filesChecked }) => ({ id, status, filesChecked }));
+      fs.writeFileSync(`/tmp/${name}.results.json`, JSON.stringify(sorted(report.results), null, 2) + "\n");
+      fs.writeFileSync(`/tmp/${name}.rules.json`, JSON.stringify(rules, null, 2) + "\n");
+    }'
+    diff /tmp/before.results.json /tmp/after.results.json
+    diff /tmp/before.rules.json /tmp/after.rules.json
+    ```
+
+    The exit codes must match, and the first `diff` must print nothing. In the second, a rule may check a few files fewer: the wrapper files you deleted, a checksums file next to it included. `summary.totalFiles` drops by those the config's `include` matches. To prove where a drop comes from, run the new version on the unchanged base commit, `git worktree add /tmp/base <base-sha>` and then `CHAPERONE_IGNORE_PIN=1 ./node_modules/.bin/chaperone check --cwd /tmp/base --format json`, or the old binary on the new branch. Take the exact commit the branch starts from, not a local `master` that may be behind. (Reports from before 0.8 have no `.rules`; compare `.results` alone.) Coming from 0.12, expect the same report. Coming from 0.10 or 0.11, expect it too, apart from two changes in 0.12 ([below](#what-changed-in-the-checks-before-013)); the first repository moved, from 0.10, got the same results rule by rule. [What changed besides the install](#what-changed-besides-the-install) lists what could still differ. Coming from 0.9 or older, the checks changed on the way: read [What changed in the checks before 0.13](#what-changed-in-the-checks-before-013), then fix the new violations in the code, or record them in a [baseline](./README.md#baselines). Don't delete a rule, lower a severity or widen an exclude to make the check pass.
 
 11. **On each machine, once its repositories have moved** (not part of the pull request): remove the `chaperone` that `install.sh` put in `/usr/local/bin` or `~/.local/bin` (`which chaperone` shows it), its downloaded versions (`chaperone cache clear` before removing it, or delete `~/.cache/chaperone`), and the machine default if you set one (`CHAPERONE_DEFAULT_VERSION`, or `~/.config/chaperone/config.json`). For `chaperone` on the `PATH` everywhere, `npm i -g chaperone-cli` replaces it.
 
 ## Done when
 
 - `package.json` has `chaperone-cli` 0.14 or later as a devDependency, and the lockfile is committed.
-- `git grep -n chaperoneVersion` finds nothing but dated records.
+- `git grep -n chaperoneVersion` finds nothing but dated records, and code and tests that remove or forbid the field (they have to name it).
 - No wrapper script, `install.sh` line, binary download, or cache keyed on Chaperone's version is left.
 - Scripts, hooks and CI run `./node_modules/.bin/chaperone`, or a package.json script that does.
 - Rules, scripts that read the config, docs and fixtures describe the new setup.
@@ -126,13 +148,14 @@ In a terminal, `npx --no -- chaperone` is fine once the project is installed. `-
 ## pnpm, Yarn and exact versions
 
 - **pnpm workspaces:** add it at the root, `pnpm add -D -w -E chaperone-cli`. `pnpm exec chaperone` finds the root's install from any package in the workspace.
-- **pnpm catalogs:** if the root's other devDependencies use `catalog:`, do the same. `pnpm add -D -w -E chaperone-cli --save-catalog` writes `chaperone-cli: 0.14.0` to the `catalog` in `pnpm-workspace.yaml` and `"chaperone-cli": "catalog:"` to `package.json`. An upgrade then changes the catalog entry, followed by `pnpm install`.
+- **pnpm catalogs:** if the root's other devDependencies use `catalog:`, do the same, by hand: add `chaperone-cli: 0.14.0` to the `catalog` in `pnpm-workspace.yaml` and `"chaperone-cli": "catalog:"` to `package.json`, then run `pnpm install`. Don't use `pnpm add --save-catalog`. It doesn't exist before pnpm 10.12, and later versions rewrite `pnpm-workspace.yaml`: 10.20 drops its comments, changes the quotes and re-sorts it, and 10.34 re-sorts it, which leaves comments next to the wrong entries. Check that the lockfile diff changes nothing but chaperone-cli and what it brings. An upgrade then changes the catalog entry, followed by `pnpm install`.
 - **Yarn:** `yarn chaperone` runs the project's bin. With Plug'n'Play there is no `node_modules`, so neither the `./node_modules/.bin` path nor a global's handover can find the install: use `yarn chaperone` in scripts and hooks there. This guide has been tried with npm and pnpm, not with Plug'n'Play: compare the reports (step 10) with extra care.
 - **An exact version or a range:** the lockfile pins the version that runs either way. `npm i -D chaperone-cli` without `-E` writes `^0.14.0`, which for a 0.x version allows 0.14 patches only, taken when the lockfile is next refreshed. Use an exact version unless the repository's other devDependencies use ranges. With an exact version, `package.json` itself says which version runs, which is what people, rules and tools that read `package.json` see. Either way, an upgrade is a one-line change that CI checks.
 
 ## What changed besides the install
 
 - **Node instead of Bun.** The binaries were built with Bun, which runs regexes on JavaScriptCore. The package runs on Node, whose regexes are V8's. Rule patterns are JavaScript regexes in both, and on the repositories compared so far they matched the same text, but the two engines can differ in corner cases. The report comparison in step 10 is what catches that. Timings differ as well: a script that times rules (a regex budget) must time them in Node now, and its old numbers don't carry over. Don't count on the move alone making the check faster: on the first large repository moved, a full check took about as long as before.
+- **A second TypeScript.** chaperone-cli depends on `typescript` 5.9, `zod` 4 and `picomatch` 4. Some rules read code with TypeScript's compiler API, which the `typescript` 7 package no longer has, so a repository on TypeScript 6 or 7 gets 5.9 installed next to its own. A check that allows only one TypeScript version in the lockfile has to allow this one.
 - **Globs** are matched by picomatch instead of Bun's glob. The two agreed on every pattern from the repositories compared, dot folders such as `.storybook/` included.
 - **Retired in 0.13:** `chaperone pin`, `chaperone default` and `chaperone cache` exit with code 2 and say what to do instead. The machine default (`CHAPERONE_DEFAULT_VERSION`, `defaultVersion` in `~/.config/chaperone/config.json`) is no longer read; while one is set to another version, each run prints a note asking you to remove it. `chaperone init` no longer writes `chaperoneVersion`.
 - **Removed in 0.14: `chaperone analyze`.** Chaperone no longer calls AI APIs or depends on the AI SDK. If a script or CI job runs `chaperone analyze`, remove it: the command now exits with code 2. To write rules from `CLAUDE.md` or `AGENTS.md`, ask your coding agent (see "Writing rules with a coding agent" in the README). Configs keep loading: `aiInstructions`, `source` and `originalText` are accepted and not read. The `analyze`, `runAnalyze` and `formatAnalyzeResult` exports are gone.
