@@ -126,6 +126,7 @@ export async function check(options: CheckOptionsWithProgress): Promise<CheckSum
       baselined: match.baselined,
       stale: match.stale,
       unverified: match.unverified,
+      unsized: match.unsized,
     };
   }
 

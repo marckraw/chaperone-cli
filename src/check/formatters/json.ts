@@ -57,6 +57,11 @@ export interface JsonOutput {
     stale: BaselineEntry[];
     /** Entries that did not occur, but whose tool or file was not checked in this run */
     unverified: BaselineEntry[];
+    /**
+     * Entries written by Chaperone 0.14.2 or older for a count rule with a custom message: they do
+     * not record the count, so they cover the violation at any size. `chaperone baseline` records it.
+     */
+    unsized: BaselineEntry[];
   };
 }
 
@@ -125,6 +130,7 @@ export function formatJson(summary: CheckSummary, options: JsonFormatOptions = {
       baselined: { ...baselinedCounts(summary), results: baselined.map(toJsonResult) },
       stale: summary.baseline.stale,
       unverified: summary.baseline.unverified,
+      unsized: summary.baseline.unsized ?? [],
     };
   }
 

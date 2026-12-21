@@ -1,6 +1,7 @@
 import type { CheckResult, ReactComponentCountRule } from "../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "./types.ts";
 import { findReactComponents } from "./utils/react-components.ts";
+import { countedMessage } from "./utils/findings.ts";
 import { getRuleContext } from "./utils/rule-context.ts";
 
 /**
@@ -55,9 +56,10 @@ export async function runReactComponentCountRule(
       file,
       line: firstExtraComponent?.line,
       rule: `react-component-count/${rule.id}`,
-      message:
-        rule.message
-        || `File defines ${components.length} React components (${componentNames.join(", ")}), maximum allowed is ${maxComponents}`,
+      ...countedMessage(
+        rule.message,
+        `File defines ${components.length} React components (${componentNames.join(", ")}), maximum allowed is ${maxComponents}`
+      ),
       severity: rule.severity,
       source: "custom",
       suggestion: `Move ${componentNames.slice(maxComponents).join(", ")} into separate files`,

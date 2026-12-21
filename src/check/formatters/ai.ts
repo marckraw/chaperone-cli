@@ -231,6 +231,10 @@ export function formatAI(summary: CheckSummary, options: AIFormatOptions = {}): 
     if (stale > 0) {
       actions.push(`Run \`chaperone baseline\` to remove ${stale} stale baseline entr${stale === 1 ? "y" : "ies"}`);
     }
+    const unsized = summary.baseline?.unsized?.length ?? 0;
+    if (unsized > 0) {
+      actions.push(`Run \`chaperone baseline\` to record the count of ${unsized} baseline entr${unsized === 1 ? "y" : "ies"} written by Chaperone 0.14.2 or older`);
+    }
     if (omitted > 0) {
       actions.push(`${omitted} result(s) were omitted above; fix the listed ones, then re-run the check`);
     }
@@ -278,6 +282,16 @@ function formatBaselineSection(summary: CheckSummary): string[] {
       `${report.stale.length} stale entr${report.stale.length === 1 ? "y no longer occurs" : "ies no longer occur"}; run \`chaperone baseline\` to remove ${report.stale.length === 1 ? "it" : "them"}:`
     );
     for (const entry of report.stale) {
+      lines.push(`- ${code(describeEntry(entry))}`);
+    }
+  }
+  const unsized = report.unsized ?? [];
+  if (unsized.length > 0) {
+    lines.push("");
+    lines.push(
+      `${unsized.length} entr${unsized.length === 1 ? "y was" : "ies were"} written by Chaperone 0.14.2 or older without ${unsized.length === 1 ? "its" : "their"} count, so ${unsized.length === 1 ? "it covers" : "they cover"} any count; run \`chaperone baseline\` to record it:`
+    );
+    for (const entry of unsized) {
       lines.push(`- ${code(describeEntry(entry))}`);
     }
   }

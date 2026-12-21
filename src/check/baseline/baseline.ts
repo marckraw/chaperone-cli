@@ -8,6 +8,11 @@
  * baselined; one whose line is edited does not.
  * Identical violations in one file share an entry with a count.
  *
+ * A result whose custom message leaves out a count (`defaultMessage`) is fingerprinted from the
+ * rule's own message, which has it. Chaperone 0.14.2 and older fingerprinted the custom message, so
+ * their entries for such results do not record the count: they still match (`legacyFingerprint`),
+ * are reported as unsized, and `chaperone baseline` replaces them with entries that record it.
+ *
  * Rule-level errors (see ../rule-error) are never baselined: they are the rule failing to check.
  */
 
@@ -46,6 +51,11 @@ export class BaselineError extends Error {
 export interface FingerprintedResult {
   result: CheckResult;
   fingerprint: string;
+  /**
+   * For a result with a `defaultMessage`: the fingerprint Chaperone 0.14.2 and older gave it, from
+   * its custom message, without the count. An entry matched by it is unsized.
+   */
+  legacyFingerprint?: string;
 }
 
 /**
@@ -66,18 +76,34 @@ export function normalizeMessage(message: string): string {
     .replace(/(\S):\d+(?::\d+)?(?:-\d+)?\b/g, "$1:#");
 }
 
+function hashParts(parts: readonly string[]): string {
+  return createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0, 16);
+}
+
+function hashText(result: CheckResult, lineText: string | undefined, message: string): string {
+  return hashParts([normalizeText(result.context?.matchedText ?? ""), normalizeText(lineText ?? ""), normalizeMessage(message)]);
+}
+
 /**
  * The fingerprint of one result: its regex match, the source line it points at (`lineText`, when
- * it has one) and its message. The line matters with the match: two `console.log` calls in a file
+ * it has one) and its message: the rule's own (`defaultMessage`) when the shown one is a custom
+ * message without the count. The line matters with the match: two `console.log` calls in a file
  * match the same text, and replacing one must not pass as the other. A result that carries its
  * own `fingerprint` (a command rule's result list) is identified by that alone.
  */
 export function fingerprintResult(result: CheckResult, lineText?: string): string {
-  const parts =
-    result.fingerprint !== undefined
-      ? ["fingerprint", result.fingerprint]
-      : [normalizeText(result.context?.matchedText ?? ""), normalizeText(lineText ?? ""), normalizeMessage(result.message)];
-  return createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0, 16);
+  if (result.fingerprint !== undefined) return hashParts(["fingerprint", result.fingerprint]);
+  return hashText(result, lineText, result.defaultMessage ?? result.message);
+}
+
+/**
+ * The fingerprint Chaperone 0.14.2 and older gave a result whose custom message leaves out the
+ * count: from the custom message. Undefined when it is the same as `fingerprintResult`'s.
+ */
+export function legacyFingerprintResult(result: CheckResult, lineText?: string): string | undefined {
+  if (result.fingerprint !== undefined || result.defaultMessage === undefined) return undefined;
+  if (normalizeMessage(result.defaultMessage) === normalizeMessage(result.message)) return undefined;
+  return hashText(result, lineText, result.message);
 }
 
 /**
@@ -99,7 +125,12 @@ export function fingerprintResults(
 
   return results.map((result) => {
     const lineText = result.file && result.line ? linesOf(result.file)?.[result.line - 1] : undefined;
-    return { result, fingerprint: fingerprintResult(result, lineText) };
+    const legacyFingerprint = legacyFingerprintResult(result, lineText);
+    return {
+      result,
+      fingerprint: fingerprintResult(result, lineText),
+      ...(legacyFingerprint !== undefined && { legacyFingerprint }),
+    };
   });
 }
 
@@ -125,6 +156,13 @@ export interface BaselineMatch {
   stale: BaselineEntry[];
   /** Entries that did not occur, but whose rule or file was not checked this run */
   unverified: BaselineEntry[];
+  /**
+   * Entries from Chaperone 0.14.2 or older that matched a result by its legacy fingerprint: they do
+   * not record the count, so they cover the violation at any size. Counted as matched this run.
+   */
+  unsized: BaselineEntry[];
+  /** The baselined results those unsized entries matched */
+  unsizedResults: CheckResult[];
 }
 
 /**
@@ -132,7 +170,8 @@ export interface BaselineMatch {
  * When a file has more identical violations than its entry's count, the first ones (by line)
  * are baselined and the rest are fresh. `isVerifiable` says whether an entry's absence means
  * it was fixed (false: its tool did not run, or its file was outside `--since`). Rule-level errors
- * are always fresh, and while a rule reports one its entries are unverified.
+ * are always fresh, and while a rule reports one its entries are unverified. A result that matches
+ * no entry by its fingerprint may match one by its legacy fingerprint: that entry is unsized.
  */
 export function matchBaseline(
   fingerprinted: readonly FingerprintedResult[],
@@ -151,24 +190,40 @@ export function matchBaseline(
   const ordered = [...fingerprinted].sort(
     (a, b) => (a.result.line ?? 0) - (b.result.line ?? 0) || (a.result.column ?? 0) - (b.result.column ?? 0)
   );
-  const baselinedSet = new Set<CheckResult>();
-  for (const { result, fingerprint } of ordered) {
-    if (isRuleError(result)) continue;
-    const key = entryKey({ rule: result.rule, file: result.file, fingerprint });
+  const take = (key: string): boolean => {
     const left = remaining.get(key) ?? 0;
-    if (left > 0) {
-      remaining.set(key, left - 1);
+    if (left === 0) return false;
+    remaining.set(key, left - 1);
+    return true;
+  };
+  const baselinedSet = new Set<CheckResult>();
+  const unsizedSet = new Set<CheckResult>();
+  const unsizedCounts = new Map<string, number>();
+  for (const { result, fingerprint, legacyFingerprint } of ordered) {
+    if (isRuleError(result)) continue;
+    if (take(entryKey({ rule: result.rule, file: result.file, fingerprint }))) {
       baselinedSet.add(result);
+      continue;
+    }
+    if (legacyFingerprint === undefined) continue;
+    const legacyKey = entryKey({ rule: result.rule, file: result.file, fingerprint: legacyFingerprint });
+    if (take(legacyKey)) {
+      baselinedSet.add(result);
+      unsizedSet.add(result);
+      unsizedCounts.set(legacyKey, (unsizedCounts.get(legacyKey) ?? 0) + 1);
     }
   }
 
   const stale: BaselineEntry[] = [];
   const unverified: BaselineEntry[] = [];
+  const unsized: BaselineEntry[] = [];
   const seen = new Set<string>();
   for (const entry of entries) {
     const key = entryKey(entry);
     if (seen.has(key)) continue;
     seen.add(key);
+    const used = unsizedCounts.get(key) ?? 0;
+    if (used > 0) unsized.push(withCount(entry, used));
     const left = remaining.get(key) ?? 0;
     if (left === 0) continue;
     (verifiable(entry) ? stale : unverified).push(withCount(entry, left));
@@ -177,7 +232,18 @@ export function matchBaseline(
   // Keep the results in their original order
   const fresh = fingerprinted.filter(({ result }) => !baselinedSet.has(result)).map(({ result }) => result);
   const baselined = fingerprinted.filter(({ result }) => baselinedSet.has(result)).map(({ result }) => result);
-  return { fresh, baselined, stale, unverified };
+  const unsizedResults = baselined.filter((result) => unsizedSet.has(result));
+  return { fresh, baselined, stale, unverified, unsized, unsizedResults };
+}
+
+/**
+ * What an entry says to people reading the file: the result's message, and with a custom message
+ * that leaves out a count, the rule's own message after it, so the recorded count shows in review.
+ */
+function entryMessage(result: CheckResult): string {
+  const { message, defaultMessage } = result;
+  if (defaultMessage === undefined || normalizeMessage(defaultMessage) === normalizeMessage(message)) return message;
+  return `${message} (${defaultMessage})`;
 }
 
 /**
@@ -187,7 +253,7 @@ export function entriesFor(fingerprinted: readonly FingerprintedResult[]): Basel
   const byKey = new Map<string, BaselineEntry>();
   for (const { result, fingerprint } of fingerprinted) {
     if (isRuleError(result)) continue;
-    const entry: BaselineEntry = { rule: result.rule, file: result.file, fingerprint, message: result.message };
+    const entry: BaselineEntry = { rule: result.rule, file: result.file, fingerprint, message: entryMessage(result) };
     const key = entryKey(entry);
     const existing = byKey.get(key);
     byKey.set(key, existing ? withCount(existing, countOf(existing) + 1) : entry);
@@ -227,6 +293,11 @@ export interface BaselineUpdate {
   refused: BaselineEntry[];
   /** Entries kept although they did not occur, because their rule or file was not checked */
   unverified: BaselineEntry[];
+  /**
+   * Entries that replace unsized ones (Chaperone 0.14.2 or older, a count rule with a custom
+   * message): the same violations, now with the count they have today
+   */
+  sized: BaselineEntry[];
   /** Results the updated baseline does not cover */
   fresh: CheckResult[];
   /** Whether the file's content changes */
@@ -235,7 +306,9 @@ export interface BaselineUpdate {
 
 /**
  * The next baseline. With no previous one, every current violation is recorded. Otherwise the
- * entries that no longer occur are removed and nothing is added, unless `allowGrowth`.
+ * entries that no longer occur are removed and nothing is added, unless `allowGrowth`. Unsized
+ * entries are replaced with ones that record today's count: they covered any count, so this only
+ * narrows the baseline.
  */
 export function updateBaseline(
   previous: Baseline | null,
@@ -251,22 +324,28 @@ export function updateBaseline(
       added: entries,
       refused: [],
       unverified: [],
+      sized: [],
       fresh: [],
       changed: true,
     };
   }
 
   const match = matchBaseline(fingerprinted, previous.entries, options.isVerifiable);
-  const staleCounts = new Map(match.stale.map((entry) => [entryKey(entry), countOf(entry)]));
+  const dropped = new Map<string, number>();
+  for (const entry of [...match.stale, ...match.unsized]) {
+    dropped.set(entryKey(entry), (dropped.get(entryKey(entry)) ?? 0) + countOf(entry));
+  }
   const kept: BaselineEntry[] = [];
   for (const entry of mergeEntries(previous.entries)) {
-    const count = countOf(entry) - (staleCounts.get(entryKey(entry)) ?? 0);
+    const count = countOf(entry) - (dropped.get(entryKey(entry)) ?? 0);
     if (count > 0) kept.push(withCount(entry, count));
   }
 
+  const unsized = new Set(match.unsizedResults);
+  const sized = entriesFor(fingerprinted.filter(({ result }) => unsized.has(result)));
   const fresh = new Set(match.fresh);
   const growth = entriesFor(fingerprinted.filter(({ result }) => fresh.has(result)));
-  const entries = options.allowGrowth ? mergeEntries([...kept, ...growth]) : kept;
+  const entries = mergeEntries([...kept, ...sized, ...(options.allowGrowth ? growth : [])]);
   const baseline: Baseline = { version: BASELINE_VERSION, entries };
   return {
     baseline,
@@ -275,6 +354,7 @@ export function updateBaseline(
     added: options.allowGrowth ? growth : [],
     refused: options.allowGrowth ? [] : growth,
     unverified: match.unverified,
+    sized,
     fresh: options.allowGrowth ? [] : match.fresh,
     changed: serializeBaseline(baseline) !== serializeBaseline(previous),
   };

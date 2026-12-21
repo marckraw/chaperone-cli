@@ -11,6 +11,7 @@ import {
   entriesFor,
   fingerprintResult,
   fingerprintResults,
+  legacyFingerprintResult,
   matchBaseline,
   normalizeMessage,
   parseBaseline,
@@ -62,6 +63,17 @@ describe("fingerprints", () => {
     assert.strictEqual(given({ message: "FanStack has no slot", line: 9 }), given({}));
     assert.notStrictEqual(given({ fingerprint: "placeable:Hero" }), given({}));
     assert.notStrictEqual(given({}), fingerprintResult(result(), "a"));
+  });
+
+  test("a custom message without the count: the rule's own message, with it, decides", () => {
+    const counted = (count: number, message = "Keep it short") =>
+      result({ line: undefined, message, defaultMessage: `File exceeds maximum of 5 lines (has ${count})` });
+    assert.notStrictEqual(fingerprintResult(counted(8)), fingerprintResult(counted(900)));
+    assert.strictEqual(fingerprintResult(counted(8)), fingerprintResult(counted(8, "Reworded")));
+    assert.strictEqual(fingerprintResult(counted(8)), fingerprintResult(result({ line: undefined, message: "File exceeds maximum of 5 lines (has 8)" })));
+    // What 0.14.2 and older computed is kept, to match their entries
+    assert.strictEqual(legacyFingerprintResult(counted(900)), fingerprintResult(result({ line: undefined, message: "Keep it short" })));
+    assert.strictEqual(legacyFingerprintResult(result()), undefined);
   });
 
   test("change when the offending line changes", () => {
@@ -310,5 +322,148 @@ describe("check() with a baseline", () => {
   test("an invalid baseline file stops the check", async () => {
     const cwd = project({ "src/a.ts": "", ".chaperone-baseline.json": "[]" });
     await assert.rejects(check({ cwd, format: "text" }), BaselineError);
+  });
+});
+
+describe("a count rule with its own message", () => {
+  const MESSAGE = "Keep it tidy";
+  const lines = (count: number) => Array.from({ length: count }, (_, index) => `// ${index + 1}`).join("\n") + "\n";
+  const exports = (count: number) => Array.from({ length: count }, (_, index) => `export const e${index} = ${index};`).join("\n") + "\n";
+  const components = (count: number) =>
+    Array.from({ length: count }, (_, index) => `export function C${index}() { return <div />; }`).join("\n") + "\n";
+
+  const CASES = [
+    { name: "maxLines", file: "src/a.ts", rule: { type: "file-contract", assertions: { maxLines: 5 } }, before: lines(8), after: lines(900) },
+    { name: "minLines", file: "src/a.ts", rule: { type: "file-contract", assertions: { minLines: 10 } }, before: lines(6), after: lines(1) },
+    { name: "maxExports", file: "src/a.ts", rule: { type: "file-contract", assertions: { maxExports: 1 } }, before: exports(2), after: exports(5) },
+    {
+      name: "react-component-count",
+      file: "src/a.tsx",
+      rule: { type: "react-component-count", maxComponents: 1 },
+      before: components(2),
+      after: components(4),
+    },
+  ];
+
+  function project(rule: object, file: string, content: string, message?: string): string {
+    const custom = { id: "counted", severity: "error", files: "src/**/*.{ts,tsx}", ...rule, ...(message && { message }) };
+    return makeProject({ ".chaperone.json": JSON.stringify({ version: "1.0.0", rules: { custom: [custom] } }), [file]: content });
+  }
+
+  async function writeBaselineFor(cwd: string): Promise<void> {
+    const summary = await check({ cwd, format: "text", useBaseline: false });
+    const entries = entriesFor(fingerprintResults(summary.results, (file) => readFileSync(join(cwd, file), "utf-8")));
+    writeBaselineFile(cwd, { version: 1, entries });
+  }
+
+  for (const { name, file, rule, before, after } of CASES) {
+    test(`${name}: a baselined file that gets worse fails, and shows the custom message`, async () => {
+      const cwd = project(rule, file, before, MESSAGE);
+      await writeBaselineFor(cwd);
+      const unchanged = await check({ cwd, format: "text" });
+      assert.strictEqual(unchanged.success, true);
+      assert.strictEqual(unchanged.baseline?.baselined.length, 1);
+
+      writeFileSync(join(cwd, file), after);
+      const worse = await check({ cwd, format: "text" });
+      assert.strictEqual(worse.success, false);
+      assert.deepStrictEqual(worse.results.map((r) => r.message), [MESSAGE]);
+      assert.strictEqual(worse.baseline?.stale.length, 1);
+    });
+  }
+
+  test("the baseline entry keeps the custom message and says the count", async () => {
+    const cwd = project(CASES[0]!.rule, "src/a.ts", lines(8), MESSAGE);
+    await writeBaselineFor(cwd);
+    assert.deepStrictEqual(
+      readBaselineFile(cwd)?.entries.map((entry) => entry.message),
+      [`${MESSAGE} (File exceeds maximum of 5 lines (has 8))`]
+    );
+  });
+
+  test("the fingerprint does not depend on the custom message: adding or rewording it keeps the entry", async () => {
+    const cwd = project(CASES[0]!.rule, "src/a.ts", lines(8));
+    await writeBaselineFor(cwd);
+    for (const message of [MESSAGE, "Reworded"]) {
+      writeFileSync(
+        join(cwd, ".chaperone.json"),
+        JSON.stringify({ version: "1.0.0", rules: { custom: [{ id: "counted", severity: "error", files: "src/**/*.ts", ...CASES[0]!.rule, message }] } })
+      );
+      const summary = await check({ cwd, format: "text" });
+      assert.strictEqual(summary.success, true);
+      assert.deepStrictEqual(summary.baseline?.unsized ?? [], []);
+    }
+  });
+
+  describe("a baseline written by 0.14.2 or older, which did not record the count", () => {
+    // Written by chaperone-cli 0.14.2 for this config and src/legacy.ts: 8 lines, 2 exports
+    const CONFIG = {
+      version: "1.0.0",
+      rules: {
+        custom: [
+          { type: "file-contract", id: "short-files", severity: "error", files: "src/**/*.ts", assertions: { maxLines: 5 }, message: "Split this file" },
+          { type: "file-contract", id: "one-export", severity: "error", files: "src/**/*.ts", assertions: { maxExports: 1 }, message: "One export per file" },
+        ],
+      },
+    };
+    const LEGACY_SOURCE = "export const a = 1;\nexport const b = 2;\n// 3\n// 4\n// 5\n// 6\n// 7\n// 8\n";
+    const BASELINE_0_14_2 = {
+      version: 1,
+      entries: [
+        { rule: "file-contract/one-export", file: "src/legacy.ts", fingerprint: "f5c1b41cae87f5ff", message: "One export per file" },
+        { rule: "file-contract/short-files", file: "src/legacy.ts", fingerprint: "77de199bac06d020", message: "Split this file" },
+      ],
+    };
+    const legacyProject = (source = LEGACY_SOURCE) =>
+      makeProject({
+        ".chaperone.json": JSON.stringify(CONFIG),
+        ".chaperone-baseline.json": JSON.stringify(BASELINE_0_14_2),
+        "src/legacy.ts": source,
+      });
+
+    test("an unchanged file still passes, and its entries are reported as unsized", async () => {
+      const summary = await check({ cwd: legacyProject(), format: "text" });
+      assert.strictEqual(summary.success, true);
+      assert.strictEqual(summary.baseline?.baselined.length, 2);
+      assert.deepStrictEqual(summary.baseline?.stale, []);
+      assert.deepStrictEqual(summary.baseline?.unsized, BASELINE_0_14_2.entries);
+    });
+
+    test("a fixed file makes them stale, as before", async () => {
+      const summary = await check({ cwd: legacyProject("export const a = 1;\n"), format: "text" });
+      assert.strictEqual(summary.success, true);
+      assert.deepStrictEqual(summary.baseline?.unsized, []);
+      assert.deepStrictEqual(summary.baseline?.stale, BASELINE_0_14_2.entries);
+    });
+
+    test("chaperone baseline records the count; from then on growth fails", async () => {
+      const cwd = legacyProject();
+      const summary = await check({ cwd, format: "text", useBaseline: false });
+      const update = updateBaseline(
+        readBaselineFile(cwd),
+        fingerprintResults(summary.results, (file) => readFileSync(join(cwd, file), "utf-8"))
+      );
+      assert.strictEqual(update.changed, true);
+      assert.deepStrictEqual(update.removed, []);
+      assert.deepStrictEqual(update.refused, []);
+      assert.deepStrictEqual(
+        update.sized.map((entry) => entry.message).sort(),
+        [
+          "One export per file (File has 2 exports, maximum allowed is 1)",
+          "Split this file (File exceeds maximum of 5 lines (has 8))",
+        ]
+      );
+      assert.deepStrictEqual(update.baseline.entries.map((entry) => entry.message), update.sized.map((entry) => entry.message));
+      writeBaselineFile(cwd, update.baseline);
+
+      const unchanged = await check({ cwd, format: "text" });
+      assert.strictEqual(unchanged.success, true);
+      assert.deepStrictEqual(unchanged.baseline?.unsized, []);
+
+      writeFileSync(join(cwd, "src/legacy.ts"), `${LEGACY_SOURCE}export const c = 3;\n`);
+      const worse = await check({ cwd, format: "text" });
+      assert.strictEqual(worse.success, false);
+      assert.deepStrictEqual(worse.results.map((r) => r.message).sort(), ["One export per file", "Split this file"]);
+    });
   });
 });

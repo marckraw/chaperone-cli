@@ -289,6 +289,15 @@ function formatBaselineSection(summary: CheckSummary, colors: Palette): string[]
       lines.push(`      ${describeEntry(entry)}`);
     }
   }
+  const unsized = report.unsized ?? [];
+  if (unsized.length > 0) {
+    lines.push(
+      `  ${colors.yellow}!${colors.reset} ${unsized.length} entr${unsized.length === 1 ? "y was" : "ies were"} written by Chaperone 0.14.2 or older without ${unsized.length === 1 ? "its" : "their"} count, so ${unsized.length === 1 ? "it covers" : "they cover"} any count; run ${colors.cyan}chaperone baseline${colors.reset} to record it:`
+    );
+    for (const entry of unsized) {
+      lines.push(`      ${describeEntry(entry)}`);
+    }
+  }
   if (report.unverified.length > 0) {
     lines.push(
       `  ${colors.yellow}○${colors.reset} ${report.unverified.length} entr${report.unverified.length === 1 ? "y was" : "ies were"} not verified: ${report.unverified.length === 1 ? "its" : "their"} tool or file was not checked in this run`
