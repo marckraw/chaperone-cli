@@ -1000,6 +1000,10 @@ npm run smoke:pack   # Pack, install the tarball into a fresh folder, run its ch
 
 When running this checkout in another repository, set `CHAPERONE_IGNORE_PIN=1` to use the checkout directly.
 
+## Bugs and ideas
+
+Open an [issue](https://github.com/marckraw/chaperone-cli/issues). For a bug, the smallest `.chaperone.json` and files that show it help the most.
+
 ## License
 
 MIT

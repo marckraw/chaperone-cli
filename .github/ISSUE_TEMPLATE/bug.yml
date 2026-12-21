@@ -1,0 +1,25 @@
+name: Bug
+description: Chaperone reports something wrong, misses something, or fails to run
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what should happen instead
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: The smallest `.chaperone.json` and files that show it, the command, and its exit code. This is a public repository, so leave out private code and names.
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: Version
+      description: What `./node_modules/.bin/chaperone --version` and `node --version` print, and your operating system.
+      render: text
+    validations:
+      required: true
