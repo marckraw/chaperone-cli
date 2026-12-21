@@ -4,6 +4,7 @@ import type { CheckResult, FileContractRule, FileContractAssertions } from "../t
 import type { RuleResult, RuleRunnerOptions } from "./types.ts";
 import type { ImportEntry } from "./utils/import-extractor.ts";
 import { transformCase } from "./utils/captures.ts";
+import { countedMessage } from "./utils/findings.ts";
 import { getRuleContext } from "./utils/rule-context.ts";
 
 function compileRegex(pattern: string): RegExp | null {
@@ -218,7 +219,7 @@ export function checkAssertions(
       results.push({
         file,
         rule: `file-contract/${ruleId}`,
-        message: message || `File exceeds maximum of ${assertions.maxLines} lines (has ${lineCount})`,
+        ...countedMessage(message, `File exceeds maximum of ${assertions.maxLines} lines (has ${lineCount})`),
         severity,
         source: "custom",
         context: {
@@ -235,7 +236,7 @@ export function checkAssertions(
       results.push({
         file,
         rule: `file-contract/${ruleId}`,
-        message: message || `File has fewer than minimum ${assertions.minLines} lines (has ${lineCount})`,
+        ...countedMessage(message, `File has fewer than minimum ${assertions.minLines} lines (has ${lineCount})`),
         severity,
         source: "custom",
         context: {
@@ -286,7 +287,7 @@ export function checkAssertions(
       results.push({
         file,
         rule: `file-contract/${ruleId}`,
-        message: message || `File has ${exportCount} exports, maximum allowed is ${assertions.maxExports}`,
+        ...countedMessage(message, `File has ${exportCount} exports, maximum allowed is ${assertions.maxExports}`),
         severity,
         source: "custom",
         context: {

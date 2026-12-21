@@ -205,6 +205,17 @@ describe("baseline", () => {
     });
   }
 
+  test("every format lists the entries that do not record their count", () => {
+    const unsized = { rule: "file-contract/short", file: "src/legacy.ts", fingerprint: "abc", message: "Split this file" };
+    const withUnsized = summary({ baseline: { ...withBaseline.baseline!, stale: [], unsized: [unsized] } });
+    assert.deepStrictEqual(JSON.parse(formatJson(withUnsized)).baseline.unsized, [unsized]);
+    assert.deepStrictEqual(JSON.parse(formatJson(withBaseline)).baseline.unsized, []);
+    for (const output of [formatText(withUnsized), formatAI(withUnsized)]) {
+      assert.ok(output.includes("1 entry was written by Chaperone 0.14.2 or older without its count, so it covers any count"));
+      assert.ok(output.includes("file-contract/short  src/legacy.ts  Split this file"));
+    }
+  });
+
   test("text heads the listed violations as new", () => {
     assert.ok(formatText(withBaseline).includes("New violations (not in .chaperone-baseline.json):"));
   });

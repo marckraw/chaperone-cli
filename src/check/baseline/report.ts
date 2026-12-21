@@ -49,6 +49,14 @@ export function formatBaselineUpdate(update: BaselineUpdate, file: string, conte
     lines.push("");
   }
 
+  if (update.sized.length > 0) {
+    lines.push(
+      `Recorded the count of ${plural(update.sized.length, "entry", "entries")} written by Chaperone 0.14.2 or older, which covered ${update.sized.length === 1 ? "its violation" : "their violations"} at any count:`
+    );
+    lines.push(...listEntries(update.sized, "~"));
+    lines.push("");
+  }
+
   if (update.added.length > 0) {
     lines.push(`Added ${plural(update.added.length, "entry", "entries")} (--allow-growth):`);
     lines.push(...listEntries(update.added, "+"));

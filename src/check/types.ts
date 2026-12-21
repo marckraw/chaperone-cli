@@ -24,6 +24,12 @@ export interface CheckResult {
    * result list). Replaces the computed baseline fingerprint.
    */
   fingerprint?: string;
+  /**
+   * The rule's own message, when `message` is the config's custom one and leaves out a count the
+   * rule's own message has ("has 312 lines"). The baseline fingerprint is computed from it instead
+   * of `message`, so a count that changes is a new violation whatever the message says.
+   */
+  defaultMessage?: string;
   // Additional context for debugging/fixing
   context?: {
     matchedText?: string; // For regex: the text that matched
@@ -129,6 +135,11 @@ export interface BaselineReport {
   stale: BaselineEntry[];
   /** Entries that did not occur, but whose tool or file was not checked this run */
   unverified: BaselineEntry[];
+  /**
+   * Entries written by Chaperone 0.14.2 or older for a count rule with a custom message: they do not
+   * record the count, so they cover the violation at any size. `chaperone baseline` records it.
+   */
+  unsized?: BaselineEntry[];
 }
 
 /**
