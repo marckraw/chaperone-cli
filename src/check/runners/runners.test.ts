@@ -139,6 +139,17 @@ describe("prettier runner", () => {
     ]);
   });
 
+  test("reads coloured output, as Prettier prints it in CI, like plain output", () => {
+    const cwd = makeProject({ "src/broken.ts": "const = ;\n", "src/ugly.ts": "const   a =1\n" });
+    const plain = fixture("prettier-syntax-error.stderr.txt");
+    const coloured = plain
+      .replaceAll("[warn]", "[\x1b[33mwarn\x1b[39m]")
+      .replaceAll("[error]", "[\x1b[31merror\x1b[39m]");
+    assert.notStrictEqual(coloured, plain);
+    assert.strictEqual(parsePrettierOutput(plain, cwd).length, 2);
+    assert.deepStrictEqual(parsePrettierOutput(coloured, cwd), parsePrettierOutput(plain, cwd));
+  });
+
   test("fails closed when Prettier exits 2 without naming a file", () => {
     const cwd = makeProject();
     const run = interpretPrettierRun(
