@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
+import { stripAnsi } from "../../utils/ansi.ts";
 import { execCommand, findBinary, type ExecResult } from "../../utils/process.ts";
 import { findConfigFile, packageJsonHasKey, PRETTIER_CONFIG_FILES } from "../../utils/tool-configs.ts";
 import type { CheckResult } from "../types.ts";
@@ -20,12 +21,15 @@ const SUMMARY_LINE =
  *
  * Prettier 3 prints `[warn] path` for each unformatted file and `[error] path: message`
  * for files it cannot parse, on stderr. Older versions printed bare paths.
+ *
+ * Colour is removed first: with `CI` or `FORCE_COLOR` set, Prettier colours the tags even
+ * when its output isn't a terminal.
  */
 export function parsePrettierOutput(output: string, cwd: string): CheckResult[] {
   const results: CheckResult[] = [];
   const seen = new Set<string>();
 
-  for (const rawLine of output.split(/\r?\n/)) {
+  for (const rawLine of stripAnsi(output).split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
 
