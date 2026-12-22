@@ -2,8 +2,9 @@
  * The lab: Chaperone, straight from src/, on real apps. It says whether a change makes Chaperone
  * better at its job, which the tests can't:
  *
- *   npm run lab                 # every app
- *   npm run lab -- usedby       # only the ones named
+ *   npm run lab                          # every app
+ *   npm run lab -- usedby                # only the ones named
+ *   npm run lab -- --record "only-in"    # and keep the results, with what they were for
  *
  * An app is a folder in lab/apps/ (or in lab/private/, which git ignores) with a lab.json: the
  * repository, the commit, and the cases. A case is one edit, checked on its own and then undone.
@@ -11,7 +12,8 @@
  * are in chaperone.json beside it, or in the app itself (`"ownConfig": true`).
  *
  * The lab keeps its own copies of the apps, and what every run measured, in
- * ~/.cache/chaperone-lab. It never touches your clones, and it runs none of the apps' code: it
+ * ~/.cache/chaperone-lab. With --record a result also goes in lab/history/runs.jsonl, which is
+ * committed (a private app's in lab/private/history/). It never touches your clones, and it runs none of the apps' code: it
  * installs nothing, and leaves `command` rules out.
  */
 
@@ -19,6 +21,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { z } from "zod";
 import { isMain } from "../tools/is-main.ts";
 import { convertConfigFile } from "./convert-config.ts";
@@ -43,7 +46,7 @@ const CaseSchema = z.union([
   z.strictObject({ harmless: z.literal(true), ...caseFields }),
 ]);
 
-const AppSchema = z.strictObject({
+export const AppSchema = z.strictObject({
   repo: z.string().min(1),
   commit: z.string().regex(/^[0-9a-f]{40}$/, "must be a full commit id"),
   ownConfig: z.boolean().default(false),
@@ -60,7 +63,7 @@ const ReportSchema = z.object({
   results: z.array(z.object({ rule: z.string().transform(ruleId), file: z.string() })),
 });
 
-const RunSchema = z.object({
+export const RunSchema = z.object({
   app: z.string(),
   at: z.string(),
   chaperone: z.string(),
@@ -71,6 +74,8 @@ const RunSchema = z.object({
   findings: z.number(),
   mistakes: z.array(z.object({ name: z.string(), rule: z.string(), caught: z.boolean() })),
   harmless: z.array(z.object({ name: z.string(), flaggedBy: z.array(z.string()) })),
+  /** What the run was for, when it was recorded. */
+  note: z.string().optional(),
 });
 
 export type Edit = z.infer<typeof EditSchema>;
@@ -159,18 +164,18 @@ export function describeRun(run: LabRun, before: LabRun | undefined): string {
   return lines.join("\n");
 }
 
-const root = resolve(import.meta.dirname, "..");
-const cache = join(homedir(), ".cache", "chaperone-lab");
+export const root = resolve(import.meta.dirname, "..");
+export const cache = join(homedir(), ".cache", "chaperone-lab");
 const history = join(cache, "runs.jsonl");
 
-function git(cwd: string, ...args: string[]): string {
+export function git(cwd: string, ...args: string[]): string {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
   if (result.status !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.trim()}`);
   return result.stdout.trim();
 }
 
 /** The lab's own copy of the app, at the commit, without what an interrupted run left in it. */
-function checkOut(name: string, repo: string, commit: string): string {
+export function checkOut(name: string, repo: string, commit: string): string {
   const folder = join(cache, "apps", name);
   if (!existsSync(join(folder, ".git"))) {
     mkdirSync(folder, { recursive: true });
@@ -254,8 +259,28 @@ function runApp(name: string, folder: string, chaperone: string): LabRun {
   return run;
 }
 
+/** The committed history for an app in lab/apps; one in lab/private keeps its own, out of git. */
+export function historyFolder(appFolder: string): string {
+  return join(dirname(dirname(appFolder)), dirname(appFolder).endsWith("private") ? "private/history" : "history");
+}
+
+/** Adds a line to a history file: what is there is never changed. */
+export function record(appFolder: string, file: "runs.jsonl" | "comparisons.jsonl", entry: object): void {
+  const folder = historyFolder(appFolder);
+  mkdirSync(folder, { recursive: true });
+  appendFileSync(join(folder, file), `${JSON.stringify(entry)}\n`);
+}
+
+/** The apps that were asked for, or all of them. */
+export function chosenApps(wanted: readonly string[]): [name: string, folder: string][] {
+  const apps = findApps();
+  const unknown = wanted.filter((name) => !apps.has(name));
+  if (unknown.length > 0) throw new Error(`no such app: ${unknown.join(", ")}. There is ${[...apps.keys()].join(", ")}.`);
+  return [...apps].filter(([name]) => wanted.length === 0 || wanted.includes(name));
+}
+
 /** Every app's folder by name: lab/apps, then lab/private. */
-function findApps(): Map<string, string> {
+export function findApps(): Map<string, string> {
   const apps = new Map<string, string>();
   for (const group of ["apps", "private"]) {
     const folder = join(root, "lab", group);
@@ -278,17 +303,17 @@ function lastRuns(): Map<string, LabRun> {
   return runs;
 }
 
-function main(wanted: readonly string[]): void {
-  const apps = findApps();
-  const unknown = wanted.filter((name) => !apps.has(name));
-  if (unknown.length > 0) throw new Error(`no such app: ${unknown.join(", ")}. There is ${[...apps.keys()].join(", ")}.`);
+function main(args: string[]): void {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { record: { type: "string" } } });
+  if (values.record?.trim() === "") throw new Error("--record needs a few words on what the run is for");
+  const apps = chosenApps(positionals);
   mkdirSync(cache, { recursive: true });
   const before = lastRuns();
   const chaperone = git(root, "describe", "--always", "--dirty", "--exclude", "*");
   for (const [name, folder] of apps) {
-    if (wanted.length > 0 && !wanted.includes(name)) continue;
     const run = runApp(name, folder, chaperone);
     appendFileSync(history, `${JSON.stringify(run)}\n`);
+    if (values.record !== undefined) record(folder, "runs.jsonl", { ...run, note: values.record });
     console.log(`${describeRun(run, before.get(name))}\n`);
   }
 }

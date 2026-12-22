@@ -30,6 +30,8 @@ npm run smoke:pack       # Pack, install the tarball into a fresh folder, run it
 
 # Real apps
 npm run lab              # Run Chaperone from source on real apps, and measure it (-- usedby for one)
+npm run lab:compare -- origin/master   # Do two versions find the same?
+npm run lab:history      # What the lab measured over time
 ```
 
 Use npm, and no other package manager or runtime: `npm install`, `npm run`, `npx`.
@@ -41,6 +43,14 @@ Use npm, and no other package manager or runtime: `npm install`, `npm run`, `npx
 - An app is a folder in `lab/apps/`: `lab.json` (the repository, the commit and the cases) and `chaperone.json` (its rules).
 - A case is one edit: a `mistake` names the rule that should catch it, a `harmless` one should be flagged by none. Don't remove a case because it fails: a miss or a false alarm is what the lab is for.
 - A private app goes in `lab/private/`, which git ignores. Leave its name and results out of issues, commits and pull requests.
+- **Keep the results.** For a change to how rules work, run both of these and commit what they add to `lab/history/`, so that the change can be judged later. `npm run lab:history` prints it all. Lines are only ever added: a bad result stays.
+
+  ```bash
+  npm run lab -- --record "#84: only-in"                          # what it catches, and how fast
+  npm run lab:compare -- origin/master --record "#84: only-in"    # does it find what the old one did?
+  ```
+
+- `lab:compare` runs two versions of Chaperone on the same rules with every exception taken out, plus the rules in `lab/compare.json`, so they fire everywhere. Explain each difference in the pull request. The rules in `lab/compare.json` stay in the types of 0.15: each version's converter rewrites them. Add one for an option that has none.
 - To try the source in any project by hand: `CHAPERONE_IGNORE_PIN=1 node <this folder>/src/cli.ts check`.
 
 ## Linting
