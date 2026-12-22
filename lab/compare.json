@@ -1,0 +1,28 @@
+{
+  "rules": {
+    "custom": [
+      { "id": "x-code", "type": "regex", "severity": "error", "files": "**/*.{ts,tsx}", "pattern": "\\bconst\\s+\\w+\\s*=\\s*await\\b", "message": "x" },
+      { "id": "x-code-line-start", "type": "regex", "severity": "error", "files": "**/*.{ts,tsx}", "pattern": "^export (?:default|function)", "message": "x" },
+      { "id": "x-code-required", "type": "regex", "severity": "error", "files": "**/*.ts", "pattern": "^import .*zod", "mustMatch": true, "message": "x" },
+      { "id": "x-imports", "type": "forbidden-import", "severity": "error", "files": "**/*.{ts,tsx}", "restrictions": [{ "source": "^(react|zod)(/|$)" }, { "source": "^node:" }], "includeTypeImports": true },
+      { "id": "x-imports-patterns", "type": "forbidden-import", "severity": "error", "files": "**/*.{ts,tsx}", "checkPatterns": [{ "pattern": "\\bprocess\\.\\w+" }] },
+      { "id": "x-needs-test", "type": "file-pairing", "severity": "error", "files": "**/*.ts", "pair": { "from": "\\.ts$", "to": ".test.ts" } },
+      { "id": "x-needs-test-anchored", "type": "file-pairing", "severity": "error", "files": "**/*.tsx", "pair": { "from": "^(.*)\\.tsx$", "to": "$1.stories.tsx" }, "mustExist": true, "requireTransformMatch": true },
+      { "id": "x-needs-index", "type": "file-pairing", "severity": "error", "files": "**/*.ts", "pair": { "from": "^(.+)/[^/]+$", "to": "$1/index.ts" }, "requireTransformMatch": false },
+      { "id": "x-needs-pascal", "type": "file-pairing", "severity": "error", "files": "src/**/*.ts", "pair": { "from": "([^/]+)\\.ts$", "to": "$1.ts", "transform": "pascal" } },
+      { "id": "x-gone", "type": "retired-path", "severity": "error", "paths": [{ "pattern": "**/*.test.ts", "reason": "x", "migratedTo": "y" }, { "pattern": "src/**/*.ts", "reason": "x" }] },
+      { "id": "x-has", "type": "file-contract", "severity": "error", "files": "**/*.ts", "requiredPatterns": ["\\bexport\\s+const\\b", "^import"] },
+      { "id": "x-has-any", "type": "file-contract", "severity": "error", "files": "**/*.ts", "requiredAnyPatterns": ["\\bclass\\s", "\\binterface\\s"] },
+      { "id": "x-has-name", "type": "file-contract", "severity": "error", "files": "**/*.ts", "captureFromPath": { "pattern": "([^/]+)\\.ts$", "group": 1 }, "templatedRequiredPatterns": ["\\b{{capture}}\\b"] },
+      { "id": "x-has-not", "type": "file-contract", "severity": "error", "files": "**/*.ts", "forbiddenPatterns": ["\\bthrow new\\b"], "assertions": { "mustNotImport": ["node:fs"] } },
+      { "id": "x-exports", "type": "file-contract", "severity": "error", "files": "**/*.ts", "assertions": { "mustExportDefault": true, "mustExportNamed": true, "mustBeModule": true } },
+      { "id": "x-short", "type": "file-contract", "severity": "error", "files": "**/*.{ts,tsx}", "assertions": { "maxLines": 60 } },
+      { "id": "x-layers", "type": "import-boundary", "severity": "error", "layers": { "src": { "files": "src/**", "allowImportsFrom": [] }, "deep": { "files": "src/*/**", "allowImportsFrom": [] }, "apps": { "files": "apps/*/src/*/**", "allowImportsFrom": [] } } },
+      { "id": "x-modules", "type": "public-api", "severity": "error", "modules": "**/src/*", "files": "**/*.{ts,tsx}" },
+      { "id": "x-copies", "type": "duplicate-code", "severity": "error", "files": "**/*.{ts,tsx}", "minTokens": 40, "minLines": 3 },
+      { "id": "x-literals", "type": "repeated-literal", "severity": "error", "files": "**/*.{ts,tsx}", "maxOccurrences": 2 },
+      { "id": "x-unique-names", "type": "unique-capture", "severity": "error", "files": "**/*.ts", "capture": { "pattern": "([^/]+)\\.ts$" } },
+      { "id": "x-package", "type": "package-fields", "severity": "error", "requiredFields": ["scripts.nope", "name"], "forbiddenFields": ["private", "scripts.test"], "fieldPatterns": { "name": "^nope" } }
+    ]
+  }
+}

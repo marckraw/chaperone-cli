@@ -43,6 +43,8 @@
     "check": "npm run typecheck && npm run chaperone",
     "smoke:pack": "node scripts/pack-smoke.ts",
     "lab": "node scripts/lab.ts",
+    "lab:compare": "node scripts/lab-compare.ts",
+    "lab:history": "node scripts/lab-history.ts",
     "changeset": "changeset",
     "version-packages": "changeset version && npm install --package-lock-only"
   },
