@@ -288,6 +288,19 @@ See [MIGRATION.md](./MIGRATION.md) for before/after examples.
 
 ## Custom Rule Types
 
+Six types cover most rules. Start with what you want to say:
+
+| You want to say | Type |
+|---|---|
+| This code, or this import, only belongs here | [`only-in`](#only-in) |
+| These parts may use those parts | [`layers`](#layers) |
+| This file needs that one, must have this in it, or can't be here | [`files`](#files) |
+| This must not be there twice | [`no-repeats`](#no-repeats) |
+| `package.json` must say this | [`package-json`](#package-json) |
+| Run my own check | [`command`](#command) |
+
+The others are for one special case each: [`component-location`](#component-location), [`react-component-count`](#react-component-count), [`symbol-reference`](#symbol-reference), [`directive-export-pattern`](#directive-export-pattern), [`reserved-names`](#reserved-names), [`registered-in-map`](#registered-in-map) and [`comment-integrity`](#comment-integrity).
+
 Custom rules live in `rules.custom`. Every rule has these common fields:
 
 | Field | Type | Required | Description |
