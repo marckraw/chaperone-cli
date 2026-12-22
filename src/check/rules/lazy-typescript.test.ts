@@ -17,7 +17,7 @@ test("loading the rule engine and running unrelated rules leaves TypeScript unlo
     const loaded = () => Object.keys(cache).some(path => /typescript[\\\\/]lib[\\\\/]typescript\\.js$/.test(path));
     const before = loaded();
     const options = { cwd: ${JSON.stringify(cwd)}, include: [], exclude: ["node_modules"] };
-    const unrelated = await runAllRules({rules:{custom:[{type:"regex",id:"todo",severity:"error",files:"src/**/*.ts",pattern:"TODO",message:"No TODO"}]}}, options);
+    const unrelated = await runAllRules({rules:{custom:[{type:"regex",id:"todo",severity:"error",files:"src/**/*.ts",pattern:"TODO", in: "file",message:"No TODO"}]}}, options);
     const afterUnrelated = loaded();
     const native = await runAllRules({rules:{custom:[${JSON.stringify(RESERVED_NAMES)}]}}, options);
     console.log(JSON.stringify({before, afterUnrelated, afterNative:loaded(), unrelated:unrelated.results.length, native:native.results.length}));

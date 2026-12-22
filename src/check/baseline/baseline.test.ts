@@ -256,7 +256,7 @@ describe("check() with a baseline", () => {
     id: "no-todo",
     severity: "error",
     files: "src/**/*.ts",
-    pattern: "TODO.*",
+    pattern: "TODO.*", in: "file",
     message: "No TODOs",
   };
 

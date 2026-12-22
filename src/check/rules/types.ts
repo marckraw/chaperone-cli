@@ -1,3 +1,4 @@
+import type { Comment } from "../../utils/js-lexer.ts";
 import type { CheckResult, CustomRule } from "../types.ts";
 import type { FileIndex } from "../../utils/file-index.ts";
 import type { ImportEntry } from "./utils/import-extractor.ts";
@@ -16,6 +17,8 @@ export interface RuleContext {
   readonly index: FileIndex;
   /** Every module reference in a file (cached; unfiltered) */
   imports(file: string): ImportEntry[];
+  /** Every comment in a JavaScript or TypeScript file (cached); none for other files */
+  comments(file: string): readonly Comment[];
   /**
    * Resolve a specifier imported by `fromFile` to an indexed file: relative paths,
    * directory index files, .js → .ts, and tsconfig `paths`/`baseUrl` aliases.

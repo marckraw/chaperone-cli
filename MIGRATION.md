@@ -164,6 +164,17 @@ In a terminal, `npx --no -- chaperone` is fine once the project is installed. `-
 
 Binaries look for updates among the GitHub releases, and the newest release there is 0.12.1, the last binary. So a 0.12.0 or older binary keeps printing `Update available: … → 0.12.1`, followed by `This repository pins …: chaperone pin 0.12.1`, `The machine default is …: chaperone default 0.12.1`, or a link to the release. Released binaries can't be changed, so the notice never mentions npm. Ignore it: don't upgrade to 0.12.1 on the way, move straight to `chaperone-cli`. `CHAPERONE_NO_UPDATE_CHECK=1` turns the notice off from 0.8 on, and it is already off when `CI` is set. Once a repository runs `chaperone-cli`, the notice comes from npm and says `npm i -D chaperone-cli@latest`.
 
+# Coming from 0.15: what 0.16 changed
+
+**`regex` rules and `checkPatterns` in `forbidden-import` skip comments** in JavaScript and TypeScript files. Before, `// don't call fetch() here` broke a rule against `fetch(`.
+
+- **Fails silently: a rule about comments finds nothing any more**, such as one against `TODO`, `@ts-ignore` or `eslint-disable`. Add `"in": "file"` to it. `chaperone check` warns when the pattern starts with one of these, but not when it comes later in the pattern, so look through your patterns once.
+- **Fails loudly: `"mustMatch": true` for text in a comment**, such as a license header, now reports every file. Add `"in": "file"`.
+- **You can delete the hand-written "not in a comment" part** of a pattern, usually a lookbehind such as `(?<!^[ \t]*(?:\*|\/\/|\/\*)[^\n]*)`. Leaving it in does no harm, but it's slow and it misses a comment after code.
+- **If there is a baseline, run `chaperone baseline`** to remove the entries for matches in comments.
+
+`file-contract` patterns still see comments.
+
 # Coming from 0.14: what 0.15 changed
 
 Chaperone is being rebuilt in small releases, and more breaking changes will follow. A repository that works on 0.14 can stay there, and move once at the end. Each release adds its notes here, newest first.

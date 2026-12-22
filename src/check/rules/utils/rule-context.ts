@@ -1,6 +1,8 @@
 import { createFileIndex } from "../../../utils/file-index.ts";
+import type { Comment } from "../../../utils/js-lexer.ts";
 import { createModuleResolver } from "../../../utils/module-resolver.ts";
 import type { RuleContext, RuleRunnerOptions } from "../types.ts";
+import { commentsOf } from "./code-matches.ts";
 import { extractImports, type ImportEntry } from "./import-extractor.ts";
 
 export interface RuleContextOptions {
@@ -12,7 +14,7 @@ export interface RuleContextOptions {
 
 /**
  * Create the shared per-run rule context: a single pruned walk of `cwd`, a content
- * cache, an import cache and a module resolver.
+ * cache, an import cache, a comment cache and a module resolver.
  */
 export function createRuleContext(
   cwd: string,
@@ -26,6 +28,7 @@ export function createRuleContext(
     useTsconfigPaths: options.useTsconfigPaths ?? true,
   });
   const importCache = new Map<string, ImportEntry[]>();
+  const commentCache = new Map<string, readonly Comment[]>();
 
   return {
     cwd,
@@ -37,6 +40,13 @@ export function createRuleContext(
       const entries = content === null ? [] : extractImports(content, { filePath: file });
       importCache.set(file, entries);
       return entries;
+    },
+    comments(file: string): readonly Comment[] {
+      const cached = commentCache.get(file);
+      if (cached) return cached;
+      const comments = commentsOf(index.read(file) ?? "", file);
+      commentCache.set(file, comments);
+      return comments;
     },
     resolveImport: (specifier, fromFile) => resolver.resolve(specifier, fromFile),
     inScope: (files) => {

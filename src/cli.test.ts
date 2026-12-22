@@ -62,11 +62,11 @@ const NO_TODO = {
   id: "no-todo",
   severity: "error",
   files: "src/**/*.ts",
-  pattern: "TODO",
+  pattern: "TODO", in: "file",
   message: "No TODOs",
 };
 
-const NO_FIXME_WARNING = { ...NO_TODO, id: "no-fixme", severity: "warning", pattern: "FIXME", message: "No FIXMEs" };
+const NO_FIXME_WARNING = { ...NO_TODO, id: "no-fixme", severity: "warning", pattern: "FIXME", in: "file", message: "No FIXMEs" };
 
 describe("chaperone check exit codes", () => {
   test("exits 0 when everything passes", () => {

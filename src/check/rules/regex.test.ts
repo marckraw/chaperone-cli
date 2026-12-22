@@ -18,7 +18,7 @@ function rule(overrides: Partial<RegexRule>): RegexRule {
     id: "test",
     severity: "error",
     files: "src/**/*.ts",
-    pattern: "TODO",
+    pattern: "TODO", in: "file",
     message: "No TODOs",
     ...overrides,
   };
@@ -78,7 +78,7 @@ describe("runRegexRule", () => {
   test("a pattern that matches the empty string terminates and reports only real matches", async () => {
     const cwd = makeProject({ "src/a.ts": "const a = 1; // TODO fix\nconst b = 2;\n" });
 
-    const result = await runRegexRule(rule({ pattern: "TODO|" }), { cwd, ...OPTIONS });
+    const result = await runRegexRule(rule({ pattern: "TODO|", in: "file" }), { cwd, ...OPTIONS });
 
     assert.strictEqual(result.results.length, 1);
     assert.strictEqual(result.results[0]!.context?.matchedText, "TODO");
@@ -86,7 +86,7 @@ describe("runRegexRule", () => {
 
   test("zero-length matches do not satisfy mustMatch", async () => {
     const cwd = makeProject({ "src/a.ts": "const a = 1;\n" });
-    const result = await runRegexRule(rule({ pattern: "TODO|", mustMatch: true }), { cwd, ...OPTIONS });
+    const result = await runRegexRule(rule({ pattern: "TODO|", in: "file", mustMatch: true }), { cwd, ...OPTIONS });
     assert.strictEqual(result.results.length, 1);
     assertMatchObject(result.results[0]!.context, { actualValue: "no match" });
   });
@@ -136,7 +136,7 @@ describe("regex rule validation", () => {
   });
 
   test("warns when a pattern can match the empty string", () => {
-    const [warning] = validateRule({ ...base, pattern: "TODO|" }, "c", []).diagnostics;
+    const [warning] = validateRule({ ...base, pattern: "TODO|", in: "file" }, "c", []).diagnostics;
     assert.strictEqual(warning!.level, "warning");
     assert.ok(warning!.message.includes("can match an empty string"));
   });
@@ -155,5 +155,72 @@ describe("runRegexRule: zero-length matches", () => {
 
     const required = await runRegexRule(rule({ pattern: "(?=console\\.log)", mustMatch: true }), { cwd, ...OPTIONS });
     assert.deepStrictEqual(required.results, []);
+  });
+});
+
+describe("comments", () => {
+  const CALL = { pattern: "\\bfetch\\s*\\(", message: "No fetch", in: undefined };
+
+  async function linesOf(file: string, content: string, overrides: Partial<RegexRule> = {}): Promise<(number | undefined)[]> {
+    const cwd = makeProject({ [file]: content });
+    const result = await runRegexRule(rule({ files: "src/**/*", ...CALL, ...overrides }), { cwd, ...OPTIONS });
+    return result.results.map((one) => one.line);
+  }
+
+  test("skips line, block, doc and JSX comments, and a comment after code", async () => {
+    const content = [
+      "// fetch(1)",
+      "/* fetch(2) */",
+      "/**",
+      " * fetch(4)",
+      " */",
+      "const a = 1; // fetch(6)",
+      "export const App = () => <div>{/* fetch(7) */}</div>;",
+      "fetch(8);",
+    ].join("\n");
+    assert.deepEqual(await linesOf("src/a.tsx", content), [8]);
+  });
+
+  test("still finds code after a comment, and next to // in a string", async () => {
+    const content = ["/* fetch(1) */ fetch(1);", "const url = 'https://x.test'; fetch(url);", "`// ${fetch(3)}`;"].join("\n");
+    assert.deepEqual(await linesOf("src/a.ts", content), [1, 2, 3]);
+  });
+
+  test("a match that starts in a line comment does not hide the code below", async () => {
+    const content = ["// invoke this with care", "invoke(token);"].join("\n");
+    assert.deepEqual(await linesOf("src/a.ts", content, { pattern: "\\binvoke\\b[^;]*token" }), [2]);
+  });
+
+  test("reports a match that runs out of a block comment into code", async () => {
+    assert.deepEqual(await linesOf("src/a.ts", "/* why */ fetch(1);", { pattern: "^.*fetch\\(" }), [1]);
+  });
+
+  test("a lookbehind can still ask for a comment", async () => {
+    const content = ["// raw: a form needs it", "raw();", "raw();"].join("\n");
+    assert.deepEqual(await linesOf("src/a.ts", content, { pattern: "(?<!// raw: [^\\n]*\\n)\\braw\\(" }), [3]);
+  });
+
+  test('"in": "file" looks in comments too', async () => {
+    assert.deepEqual(await linesOf("src/a.ts", "// fetch(1)\nfetch(2);", { in: "file" }), [1, 2]);
+  });
+
+  test("a commented-out line does not satisfy mustMatch", async () => {
+    assert.equal((await linesOf("src/a.ts", "// fetch(1)", { mustMatch: true })).length, 1);
+    assert.equal((await linesOf("src/a.ts", "// fetch(1)\nfetch(2);", { mustMatch: true })).length, 0);
+    assert.equal((await linesOf("src/a.ts", "// fetch(1)", { mustMatch: true, in: "file" })).length, 0);
+  });
+
+  test("files in other languages are matched whole", async () => {
+    assert.deepEqual(await linesOf("src/a.css", "/* fetch(1) */"), [1]);
+  });
+
+  test("warns about a pattern that only a comment can match, unless in is set", () => {
+    const warnings = (pattern: string, scope?: "code" | "file") =>
+      validateRule(rule({ pattern, in: scope }), "c", []).diagnostics.filter((one) => one.message.includes("looks for a comment"));
+    for (const pattern of ["TODO", "\\b(?:TODO|FIXME)\\b", "//\\s*eslint", "\\/\\/ x", "/\\*", "@ts-ignore", "^\\s*biome-ignore"]) {
+      assert.equal(warnings(pattern).length, 1, pattern);
+      assert.equal(warnings(pattern, "file").length, 0, pattern);
+    }
+    for (const pattern of ["\\bfetch\\(", "TODOS_TABLE", "https://", "(?<!//[^\\n]*)fetch"]) assert.equal(warnings(pattern).length, 0, pattern);
   });
 });

@@ -25,7 +25,7 @@ describe("check runs the rules, and no other tool", () => {
     return cwd;
   }
 
-  const NO_TODO = { id: "no-todo", type: "regex", severity: "error", files: "src/**/*.ts", pattern: "TODO", message: "No TODOs" };
+  const NO_TODO = { id: "no-todo", type: "regex", severity: "error", files: "src/**/*.ts", pattern: "TODO", in: "file", message: "No TODOs" };
 
   test("TypeScript, ESLint and Prettier are set up and would all fail: none starts, and the rules pass", async () => {
     const cwd = projectWithTools({ ".chaperone.json": JSON.stringify({ version: "1.0.0", rules: { custom: [NO_TODO] } }) });
