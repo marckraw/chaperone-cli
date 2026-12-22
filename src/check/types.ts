@@ -301,7 +301,7 @@ export interface SymbolReferenceRule extends BaseRule, AIGeneratedMetadata {
 /** One part of the project, in a layers rule */
 export interface Layer {
   files?: string; // Glob for the layer's files (default: everything in its modules)
-  mayUse?: string[]; // Names of the layers it may import from (default: any)
+  mayUse?: string[]; // Names of the layers it may import from (default: any). Its own name lets its modules use each other
   modules?: string; // Glob for folders that others import only through their entry (e.g., "src/features/*")
   entry?: string; // A module's entry file (default: "index.ts")
 }
