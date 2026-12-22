@@ -24,7 +24,7 @@ export async function checkExamples(rule: CustomRule, run: RunRule, options: Rul
   const check = async (kind: "bad" | "good", example: RuleExample, position: number): Promise<void> => {
     const name = `${kind === "bad" ? "Bad" : "Good"} example ${position + 1} (${example.file})`;
     const inExample = context.withFiles({ ...example.with, [example.file]: example.code });
-    const { results, filesChecked } = await run(rule, { cwd: options.cwd, include: options.include, exclude: [], context: inExample });
+    const { results, filesChecked } = await run(rule.exampleRule ?? rule, { cwd: options.cwd, include: options.include, exclude: [], context: inExample });
 
     const broken = results.find(isRuleError);
     if (broken) {

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
+import { z } from "zod";
 import { check, isRuleError, runAllRules } from "../check/index.ts";
 import { canHaveExamples, validateConfigShape, validateRule } from "../check/config-schema.ts";
+import { fillPreset, sampleSettings } from "../check/preset-settings.ts";
+import type { CustomRule } from "../check/types.ts";
 import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
 import { getBuiltInPreset, listBuiltInPresets } from "./index.ts";
 
@@ -20,20 +23,34 @@ async function violations(preset: string, files: Record<string, string>): Promis
     .sort();
 }
 
+/** The preset with the settings its examples are written for, and its rules */
+function sample(name: string): { preset: unknown; rules: CustomRule[] } {
+  const raw = getBuiltInPreset(name)!;
+  const { preset, errors, presetErrors } = fillPreset({ ...raw }, sampleSettings(raw.settings), name);
+  assert.deepEqual([...errors, ...presetErrors], []);
+  const { rules } = z.object({ rules: z.object({ custom: z.array(z.unknown()) }) }).parse(preset);
+  return {
+    preset,
+    rules: rules.custom.map((entry, index) => {
+      const { rule, diagnostics } = validateRule(entry, `chaperone/${name}`, ["rules", "custom", index]);
+      assert.deepStrictEqual(diagnostics, []);
+      return rule!;
+    }),
+  };
+}
+
 describe("built-in presets", () => {
   for (const name of listBuiltInPresets()) {
     test(`${name} passes validation`, () => {
-      const preset = getBuiltInPreset(name)!;
+      const { preset, rules } = sample(name);
       assert.deepStrictEqual(validateConfigShape(preset, `chaperone/${name}`), []);
-      (preset.rules?.custom ?? []).forEach((rule, index) => {
-        assert.deepStrictEqual(validateRule(rule, `chaperone/${name}`, ["rules", "custom", index]).diagnostics, []);
-      });
+      assert.ok(rules.length > 0);
     });
   }
 
   for (const name of listBuiltInPresets()) {
     test(`${name}: every rule has a bad and a good example, and they hold`, async () => {
-      const custom = getBuiltInPreset(name)?.rules?.custom ?? [];
+      const custom = sample(name).rules;
       for (const rule of custom) {
         if (!canHaveExamples(rule.type)) continue;
         assert.ok(rule.examples?.bad.length, `${rule.id} has no bad example`);

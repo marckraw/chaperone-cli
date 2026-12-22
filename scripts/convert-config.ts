@@ -22,8 +22,11 @@ type Rule = z.infer<typeof RuleShape>;
 // Checked, but not copied: zod's copy has the keys in another order, and the diff should show only what changed
 const RuleSchema = z.custom<Rule>((value) => RuleShape.safeParse(value).success, "each rule needs an id");
 
+/** A preset in `extends`: its name or path, alone or with settings */
+const PresetSchema = z.union([z.string(), z.looseObject({ preset: z.string() })]);
+
 const ConfigShape = z.looseObject({
-  extends: z.union([z.string(), strings]).optional(),
+  extends: z.union([PresetSchema, z.array(PresetSchema)]).optional(),
   rules: z.looseObject({ custom: z.array(RuleSchema).optional() }).optional(),
 });
 const ConfigSchema = z.custom<z.infer<typeof ConfigShape>>((value) => ConfigShape.safeParse(value).success, "not a Chaperone config");
@@ -419,7 +422,8 @@ export function convertConfigFile(path: string, done: Set<string> = new Set()): 
     notes.push(...converted.flatMap((one) => one.notes));
     writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
   }
-  for (const preset of [config.extends ?? []].flat()) {
+  for (const entry of [config.extends ?? []].flat()) {
+    const preset = typeof entry === "string" ? entry : entry.preset;
     if (/^\.{0,2}\//.test(preset)) notes.push(...convertConfigFile(resolve(dirname(path), preset), done));
   }
   return notes;

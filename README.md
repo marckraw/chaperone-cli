@@ -939,6 +939,51 @@ Presets are shareable rule bundles used through `extends`:
 - `"chaperone/<name>"` — a built-in preset; `"./path.json"` / `"../path.json"` — a local JSON file (same shape as `.chaperone.json`, optionally with `name` and `description`).
 - Presets apply in order, then your own config. Rules with the same `id` replace earlier ones **entirely** (copy every field you want to keep); `{ "id": "...", "disabled": true }` switches an inherited rule off. `exclude` lists accumulate.
 
+### Presets with settings
+
+Some rules are the same in many projects, and only the file names differ. Such a preset takes settings, and you fill in your own names:
+
+```json
+{
+  "extends": [
+    "chaperone/package-essentials",
+    { "preset": "chaperone/react-layered", "settings": { "root": "apps/web/src" } }
+  ]
+}
+```
+
+A missing or misspelled setting is a configuration error that says which one. A preset can be used once per project, with one set of settings.
+
+Your own preset files can take settings too. Declare them, and write `{{name}}` where the value goes:
+
+```json
+{
+  "name": "prints",
+  "settings": {
+    "printsIn": { "description": "The files that may print", "example": ["src/cli.ts"] },
+    "code": { "description": "The folder with the code", "default": "src" }
+  },
+  "rules": {
+    "custom": [
+      {
+        "id": "terminal",
+        "type": "only-in",
+        "severity": "error",
+        "files": "{{code}}/**/*.ts",
+        "code": "\\bconsole\\.",
+        "allowedIn": ["{{printsIn}}"],
+        "message": "Return the text. Only {{printsIn}} may print."
+      }
+    ]
+  }
+}
+```
+
+- A setting has a `description` and a `default`. Leave `default` out when each project has to choose, and give an `example` instead.
+- A list (`["{{printsIn}}"]`) puts all its items there. Inside a longer text a list only works in a `message`.
+- The rules' own [`examples`](#examples) are tried with the `example` (or `default`) values, so they hold in every project.
+- A preset can pass a setting on: `"extends": [{ "preset": "./base.json", "settings": { "root": "{{code}}" } }]`.
+
 ### Built-in presets
 
 | Preset | What it enforces |
@@ -947,8 +992,8 @@ Presets are shareable rule bundles used through `extends`:
 | `chaperone/presentational-components` | `*.presentational.tsx` files use no effects (`useEffect`, `useLayoutEffect`, `useInsertionEffect`, `fetch`, `XMLHttpRequest`) and no stateful hooks (`useState`, `useReducer`, `useContext`, `useImperativeHandle`). |
 | `chaperone/single-react-component-per-file` | At most one top-level React component per `*.tsx`/`*.jsx` file; test, spec, stories and story files are excluded. |
 | `chaperone/package-essentials` | `package.json` has `dev`, `build`, `test` and `lint` scripts. |
-| `chaperone/layered-architecture` | Feature-Sliced layers (`shared` → `entities` → `features` → `widgets` → `app`) under `src/`, public APIs for `src/features/*` and `src/entities/*`, no feature that uses another feature, and no files in `src/components`, `src/hooks` or `src/lib`. |
-| `chaperone/react-layered` | The same layers plus presentational purity, pure-file purity, `.pure.test.ts` pairing (warning), feature public APIs, and no feature that uses another feature. |
+| `chaperone/layered-architecture` | Feature-Sliced layers (`shared` → `entities` → `features` → `widgets` → `app`) under `src/`, public APIs for `src/features/*` and `src/entities/*`, no feature that uses another feature, and no files in `src/components`, `src/hooks` or `src/lib`. Setting: `root`, the folder that holds the layers (default `src`). |
+| `chaperone/react-layered` | The same layers plus presentational purity, pure-file purity, `.pure.test.ts` pairing (warning), feature public APIs, and no feature that uses another feature. Setting: `root` (default `src`). |
 | `chaperone/react-native-expo` | Files containing JSX use `.tsx`, no `console.log` (warning) and no inline style objects (warning) under `src/`; includes `src/**` and `app/**`, excludes `.expo` and the root `android` and `ios` projects. |
 | `chaperone/react-server-components` | Files starting with `"use client"` export only components (`PascalCase`) and hooks (`useX`). |
 
