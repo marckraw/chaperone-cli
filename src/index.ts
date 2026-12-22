@@ -16,6 +16,7 @@ export type {
   ESLintDetection,
   PrettierDetection,
   PackageManagerDetection,
+  ToolDetection,
 } from "./init/index.ts";
 
 // Check command exports

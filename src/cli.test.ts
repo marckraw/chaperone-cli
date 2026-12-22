@@ -236,6 +236,23 @@ describe("chaperone check visibility", () => {
 });
 
 describe("chaperone init", () => {
+  test("records the tools it found, and leaves out the newer ones it did not", () => {
+    const cwd = makeProject({ "biome.json": "{}", "src/a.ts": "export const a = 1;\n" });
+    const run = runCli(["init", "--yes"], cwd);
+    assert.strictEqual(run.exitCode, 0);
+    assert.ok(run.stdout.includes("✓ Biome (biome.json)"));
+    assert.ok(!run.stdout.includes("not found"));
+    const { project } = JSON.parse(readFileSync(join(cwd, ".chaperone.json"), "utf-8"));
+    assert.deepStrictEqual(project, {
+      typescript: { detected: false },
+      eslint: { detected: false },
+      prettier: { detected: false },
+      biome: { detected: true, configPath: "biome.json" },
+      packageManager: null,
+    });
+    assert.deepStrictEqual(JSON.parse(runCli(["check", "--format", "json"], cwd).stdout).diagnostics, []);
+  });
+
   test("writes a config that loads without warnings, and a check that says it has no rules yet", () => {
     const cwd = makeProject({ "tsconfig.json": "{}", "src/a.ts": "export const a = 1;\n" });
     assert.strictEqual(runCli(["init", "--yes"], cwd).exitCode, 0);

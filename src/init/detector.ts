@@ -7,8 +7,11 @@ import { createRequire } from "node:module";
 import type * as TypeScript from "typescript";
 import { fileExists, readJsonFile, findFirstExisting, joinPath } from "../utils/fs.ts";
 import {
+  BIOME_CONFIG_FILES,
   ESLINT_FLAT_CONFIG_FILES,
   ESLINT_LEGACY_CONFIG_FILES,
+  OXFMT_CONFIG_FILES,
+  OXLINT_CONFIG_FILES,
   PRETTIER_CONFIG_FILES,
   TYPESCRIPT_CONFIG_FILES,
 } from "../utils/tool-configs.ts";
@@ -20,6 +23,7 @@ import type {
   PrettierDetection,
   PackageManagerDetection,
   PackageManagerName,
+  ToolDetection,
 } from "./types.ts";
 
 const TYPESCRIPT_CONFIGS = [...TYPESCRIPT_CONFIG_FILES];
@@ -46,6 +50,8 @@ interface TSConfig {
 interface PackageJson {
   eslintConfig?: Record<string, unknown>;
   prettier?: Record<string, unknown>;
+  dependencies?: Record<string, unknown>;
+  devDependencies?: Record<string, unknown>;
 }
 
 /**
@@ -181,6 +187,37 @@ export function detectPrettier(cwd: string): PrettierDetection {
 }
 
 /**
+ * Detect a tool by its config file, or by one of its packages in package.json: Biome, oxlint and
+ * oxfmt also run without a config file, and typescript-eslint has none of its own.
+ */
+function detectTool(cwd: string, configFiles: readonly string[], packages: readonly string[]): ToolDetection {
+  const configPath = findFirstExisting(cwd, [...configFiles]);
+  if (configPath) return { detected: true, configPath };
+
+  const packageJson = readJsonFile<PackageJson>(joinPath(cwd, "package.json"));
+  const installed = { ...packageJson?.dependencies, ...packageJson?.devDependencies };
+  return packages.some((name) => Object.hasOwn(installed, name))
+    ? { detected: true, configPath: "package.json" }
+    : { detected: false };
+}
+
+export function detectTypeScriptESLint(cwd: string): ToolDetection {
+  return detectTool(cwd, [], ["typescript-eslint", "@typescript-eslint/eslint-plugin", "@typescript-eslint/parser"]);
+}
+
+export function detectBiome(cwd: string): ToolDetection {
+  return detectTool(cwd, BIOME_CONFIG_FILES, ["@biomejs/biome"]);
+}
+
+export function detectOxlint(cwd: string): ToolDetection {
+  return detectTool(cwd, OXLINT_CONFIG_FILES, ["oxlint"]);
+}
+
+export function detectOxfmt(cwd: string): ToolDetection {
+  return detectTool(cwd, OXFMT_CONFIG_FILES, ["oxfmt"]);
+}
+
+/**
  * Detect package manager from lockfile
  */
 export function detectPackageManager(cwd: string): PackageManagerDetection | null {
@@ -201,7 +238,11 @@ export function detectProjectTools(cwd: string): DetectionResult {
   return {
     typescript: detectTypeScript(cwd),
     eslint: detectESLint(cwd),
+    typescriptEslint: detectTypeScriptESLint(cwd),
     prettier: detectPrettier(cwd),
+    biome: detectBiome(cwd),
+    oxlint: detectOxlint(cwd),
+    oxfmt: detectOxfmt(cwd),
     packageManager: detectPackageManager(cwd),
   };
 }
