@@ -444,7 +444,7 @@ describe("chaperone baseline", () => {
   });
 
   describe("a rule that cannot check", () => {
-    const META = { type: "package-fields", id: "meta", severity: "error", requiredFields: ["description"] };
+    const META = { type: "package-json", id: "meta", severity: "error", fields: { description: true } };
 
     test("leaves the baseline alone: baseline exits 2, check keeps the entry as unverified", () => {
       const cwd = projectWithRules([META], { "package.json": '{ "name": "x" }\n' });
@@ -454,7 +454,7 @@ describe("chaperone baseline", () => {
       writeFileSync(join(cwd, "package.json"), "{ not json");
       const run = runCli(["baseline"], cwd);
       assert.strictEqual(run.exitCode, 2);
-      assert.ok(run.stderr.includes("package-fields/meta could not check (package.json): Failed to parse package.json"));
+      assert.ok(run.stderr.includes("package-json/meta could not check (package.json): Failed to parse package.json"));
       assert.strictEqual(readFileSync(join(cwd, BASELINE), "utf-8"), before);
 
       const check = runCli(["check", "--format", "json"], cwd);
@@ -462,7 +462,7 @@ describe("chaperone baseline", () => {
       const json = JSON.parse(check.stdout);
       assert.ok(json.results[0].message.includes("Failed to parse package.json"));
       assert.deepStrictEqual(json.baseline.stale, []);
-      assert.deepStrictEqual(json.baseline.unverified.map((entry: { rule: string }) => entry.rule), ["package-fields/meta"]);
+      assert.deepStrictEqual(json.baseline.unverified.map((entry: { rule: string }) => entry.rule), ["package-json/meta"]);
 
       // Fixed again, the legacy violation is still baselined
       writeFileSync(join(cwd, "package.json"), '{ "name": "x" }\n');

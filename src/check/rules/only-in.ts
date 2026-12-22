@@ -4,7 +4,7 @@
 
 import { isBuiltin } from "node:module";
 import { compileGlob } from "../../utils/glob.ts";
-import { createLineIndex, matchesEmptyString, regexMatches, truncate } from "../../utils/text.ts";
+import { createLineIndex, matchesEmptyString, regexMatches, slashedRegex, truncate } from "../../utils/text.ts";
 import type { CheckResult, OnlyInRule } from "../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "./types.ts";
 import { codeMatches, matchOffset } from "./utils/code-matches.ts";
@@ -19,11 +19,6 @@ export function resolveCodeFlags(flags: string | undefined): string {
   return `${[...new Set(requested)].join("")}g`;
 }
 
-/** The regex in an `import` written as one, between slashes; null for a module's name. */
-export function importRegexSource(pattern: string): string | null {
-  return pattern.length > 2 && pattern.startsWith("/") && pattern.endsWith("/") ? pattern.slice(1, -1) : null;
-}
-
 /** "child_process" and "node:child_process" are the same module. */
 function canonical(specifier: string): string {
   return !specifier.startsWith("node:") && isBuiltin(specifier) ? `node:${specifier}` : specifier;
@@ -34,7 +29,7 @@ function canonical(specifier: string): string {
  * covers "lodash/fp"), with `*` for any text. Between slashes it's a regex on the import as written.
  */
 export function importMatcher(pattern: string): (specifier: string) => boolean {
-  const source = importRegexSource(pattern);
+  const source = slashedRegex(pattern);
   if (source !== null) {
     const regex = new RegExp(source);
     return (specifier) => regex.test(specifier);

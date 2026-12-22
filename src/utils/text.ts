@@ -117,3 +117,8 @@ function advanceIndex(content: string, index: number, unicode: boolean): number 
 export function truncate(text: string, maxLength = 200): string {
   return text.length <= maxLength ? text : `${text.slice(0, maxLength - 1)}…`;
 }
+
+/** The regex in a text that is one, between slashes: "/^a/". Null for any other text. */
+export function slashedRegex(text: string): string | null {
+  return text.length > 2 && text.startsWith("/") && text.endsWith("/") ? text.slice(1, -1) : null;
+}

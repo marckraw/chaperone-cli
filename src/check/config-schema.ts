@@ -13,14 +13,14 @@ import { z } from "zod";
 import { checkPinValue, isMisspelledPinKey, misspelledPinKeyMessage, PIN_FIELD } from "../launcher/pin.ts";
 import { checkGlobSyntax, exactPaths, fileNamePart } from "../utils/glob.ts";
 import { closestMatch, didYouMean } from "../utils/suggest.ts";
-import { importRegexSource } from "./rules/only-in.ts";
+import { slashedRegex } from "../utils/text.ts";
 import { CASE_TRANSFORMS, captureGroupsOf } from "./rules/utils/captures.ts";
 import type { ConfigDiagnostic, CustomRule } from "./types.ts";
 
 export const RULE_TYPES = [
   "only-in",
   "files",
-  "package-fields",
+  "package-json",
   "component-location",
   "react-component-count",
   "command",
@@ -67,6 +67,9 @@ export const REMOVED_RULE_TYPES: Readonly<Record<string, string>> = {
   "public-api":
     'was removed in chaperone 0.16.0. Use "layers": "modules" goes in a layer, as in ' +
     '"layers": { "features": { "modules": "src/features/*" } }, with "barrelFile" as its "entry". "files" stays on the rule.',
+  "package-fields":
+    'was removed in chaperone 0.16.0. Use "package-json" with one map, "fields": true for a field that must be there, ' +
+    'false for one that must not, a text for exactly that, and a regex between slashes: "packageManager": "/^pnpm@/".',
   "duplicate-code": 'was removed in chaperone 0.16.0. Use "no-repeats" with "of": "code". The options are the same.',
   "repeated-literal":
     'was removed in chaperone 0.16.0. Use "no-repeats" with "of": "strings". "maxOccurrences" becomes "max", ' +
@@ -307,12 +310,12 @@ export const RULE_SCHEMAS = {
     in: patternScope.optional(),
     flags: z.string().optional().describe('RegExp flags for "has" (default "m": ^ and $ match at line boundaries)'),
   }),
-  "package-fields": z.object({
+  "package-json": z.object({
     ...baseRuleShape,
-    type: z.literal("package-fields"),
-    requiredFields: stringList.optional(),
-    forbiddenFields: stringList.optional(),
-    fieldPatterns: z.record(z.string(), z.string()).optional(),
+    type: z.literal("package-json"),
+    fields: z
+      .record(z.string(), z.union([z.boolean(), nonEmpty]))
+      .describe("What each field must be: true (there), false (not there), a text (exactly this) or a regex between slashes"),
   }),
   "component-location": z.object({
     ...baseRuleShape,
@@ -738,7 +741,7 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
       const imports = pathsOf(rule, "import");
       for (const path of imports) {
         const pattern = valueAt(rule, path);
-        const source = typeof pattern === "string" ? importRegexSource(pattern) : null;
+        const source = typeof pattern === "string" ? slashedRegex(pattern) : null;
         const problem = source === null ? null : compileCheck(source);
         if (problem) sink.error(`invalid regex ${String(pattern)}: ${problem}`, path);
       }
@@ -787,17 +790,14 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
       }
       break;
     }
-    case "package-fields": {
-      const fieldPatterns = rule["fieldPatterns"];
-      if (isPlainObject(fieldPatterns)) {
-        for (const key of Object.keys(fieldPatterns)) regex(["fieldPatterns", key]);
-      }
-      const hasCheck =
-        (Array.isArray(rule["requiredFields"]) && rule["requiredFields"].length > 0) ||
-        (Array.isArray(rule["forbiddenFields"]) && rule["forbiddenFields"].length > 0) ||
-        (isPlainObject(fieldPatterns) && Object.keys(fieldPatterns).length > 0);
-      if (!hasCheck) {
-        sink.error("defines nothing to check: add requiredFields, forbiddenFields or fieldPatterns");
+    case "package-json": {
+      const { fields } = rule;
+      if (!isPlainObject(fields)) break;
+      if (Object.keys(fields).length === 0) sink.error('defines nothing to check: add a field to "fields", as in "scripts.test": true');
+      for (const [field, wanted] of Object.entries(fields)) {
+        const source = typeof wanted === "string" ? slashedRegex(wanted) : null;
+        const problem = source === null ? null : compileCheck(source);
+        if (problem) sink.error(`"${field}" in "fields" is not a valid regular expression: ${problem}`, ["fields", field]);
       }
       break;
     }

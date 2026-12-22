@@ -74,7 +74,7 @@ A repository moves once, in one pull request, and this section is all you need f
    With pnpm, install with `pnpm install --frozen-lockfile` and run the same path, or the package.json script.
 
 9. **Update what still describes the old setup.**
-   - **Rules** in `.chaperone.json` and its local presets that name the wrapper or the old command, such as a `package-fields` rule requiring `scripts.chaperone` to be `^node scripts/chaperone\\.mjs check$`. Rewrite them for the new setup rather than deleting them: `^\\./node_modules/\\.bin/chaperone check$`, and perhaps a required `devDependencies.chaperone-cli`. If the repository has canaries for those rules, update them too.
+   - **Rules** in `.chaperone.json` and its local presets that name the wrapper or the old command, such as a `package-json` rule (`package-fields` before 0.16) requiring `scripts.chaperone` to be `^node scripts/chaperone\\.mjs check$`. Rewrite them for the new setup rather than deleting them: `^\\./node_modules/\\.bin/chaperone check$`, and perhaps a required `devDependencies.chaperone-cli`. If the repository has canaries for those rules, update them too.
    - **Scripts that list or inspect the rules** must use `loadConfig` from `chaperone-cli`. It merges the built-in presets, the local presets and `.chaperone.json` the way `check` does, and leaves out disabled rules. Parsing `.chaperone.json` yourself misses every rule a preset brings, and the built-in presets exist only inside the package:
 
      ```js
@@ -254,6 +254,23 @@ A config that still has one fails with exit code 2 and says what to write. The s
 The findings are the same, but the rule's name in the report and the baseline is now `no-repeats/<id>`.
 
 **Gone, without a replacement:** a key from a file's folder (`"source": "path"`, the old default) or from another group than the first. `key` only sees the file's name. The script converts a path pattern that is about the name anyway, and names the ones to write by hand.
+
+## `package-json` replaces `package-fields`
+
+A config that still has it fails with exit code 2 and says what to write. The script above converts it. By hand, the three lists become one map, `fields`:
+
+| Before | After |
+|---|---|
+| `"requiredFields": ["scripts.build"]` | `"scripts.build": true` |
+| `"forbiddenFields": ["resolutions"]` | `"resolutions": false` |
+| `"fieldPatterns": { "packageManager": "^pnpm@" }` | `"packageManager": "/^pnpm@/"` |
+| `"fieldPatterns": { "main": "^dist/index\\.js$" }` | `"main": "dist/index.js"` |
+
+- **A field in both lists is written once**, with its value.
+- **Expect a new finding for a pattern on a value that isn't text**, such as `"private": "^false$"` on `"private": true`. It was never compared. Now it is, as JSON.
+- **A message says which field it is about**, in parentheses.
+
+The rule's name in the report and the baseline is now `package-json/<id>`.
 
 ## Presets
 

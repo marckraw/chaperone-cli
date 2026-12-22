@@ -75,10 +75,10 @@ describe("a rule's examples", () => {
 
   test("work for package.json", async () => {
     const rule = {
-      type: "package-fields",
+      type: "package-json",
       id: "scripts",
       severity: "error",
-      requiredFields: ["scripts.test"],
+      fields: { "scripts.test": true },
       examples: { bad: [{ file: "package.json", code: "{}" }], good: [{ file: "package.json", code: '{"scripts":{"test":"x"}}' }] },
     };
     assert.deepEqual(await messages([rule], { "package.json": '{"scripts":{"test":"y"}}' }), []);

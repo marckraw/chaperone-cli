@@ -49,7 +49,7 @@ export type {
   RegisteredInMapRule,
   FilesRule,
   OnlyInRule,
-  PackageFieldsRule,
+  PackageJsonRule,
   ComponentLocationRule,
   ReactComponentCountRule,
   CommandRule,

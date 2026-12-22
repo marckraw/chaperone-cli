@@ -84,7 +84,7 @@ describe("built-in presets", () => {
   test("package-essentials", async () => {
     assert.deepStrictEqual(await violations("package-essentials", {
         "package.json": JSON.stringify({ scripts: { dev: "x", build: "x", test: "x" } }),
-      }), ["package-fields/preset/required-scripts package.json"]);
+      }), ["package-json/preset/required-scripts package.json"]);
   });
 
   test("layered-architecture", async () => {

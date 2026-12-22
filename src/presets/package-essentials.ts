@@ -7,7 +7,7 @@ export const packageEssentialsPreset: ChaperonePreset = {
   rules: {
     custom: [
       {
-        type: "package-fields",
+        type: "package-json",
         id: "preset/required-scripts",
         examples: {
           bad: [
@@ -18,12 +18,7 @@ export const packageEssentialsPreset: ChaperonePreset = {
           ],
         },
         severity: "error",
-        requiredFields: [
-          "scripts.dev",
-          "scripts.build",
-          "scripts.test",
-          "scripts.lint",
-        ],
+        fields: { "scripts.dev": true, "scripts.build": true, "scripts.test": true, "scripts.lint": true },
         message: "package.json must have dev, build, test, and lint scripts",
       },
     ],

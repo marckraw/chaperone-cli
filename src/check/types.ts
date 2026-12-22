@@ -33,7 +33,7 @@ export interface CheckResult {
   context?: {
     matchedText?: string; // For regex: the text that matched
     surroundingLines?: string[]; // Lines around the error for context
-    field?: string; // For package-fields: which field
+    field?: string; // For package-json: which field
     expectedValue?: string; // What was expected
     actualValue?: string; // What was found
     componentType?: string; // For component-location: presentational/stateful
@@ -232,13 +232,12 @@ export interface OnlyInRule extends BaseRule, AIGeneratedMetadata {
 }
 
 /**
- * Package fields rule - validate package.json has required fields
+ * Package.json rule - what package.json must say
  */
-export interface PackageFieldsRule extends BaseRule, AIGeneratedMetadata {
-  type: "package-fields";
-  requiredFields?: string[]; // Fields that must exist (supports dot notation: "scripts.build")
-  forbiddenFields?: string[]; // Fields that must NOT exist
-  fieldPatterns?: Record<string, string>; // Field value must match regex pattern
+export interface PackageJsonRule extends BaseRule, AIGeneratedMetadata {
+  type: "package-json";
+  /** By path ("scripts.build"): true (it's there), false (it isn't), exactly this text, or a regex between slashes. */
+  fields: Record<string, string | boolean>;
   message?: string;
 }
 
@@ -423,7 +422,7 @@ export type CustomRule =
   | RegisteredInMapRule
   | FilesRule
   | OnlyInRule
-  | PackageFieldsRule
+  | PackageJsonRule
   | ComponentLocationRule
   | ReactComponentCountRule
   | CommandRule

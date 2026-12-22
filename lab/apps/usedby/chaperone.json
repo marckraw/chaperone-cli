@@ -91,21 +91,14 @@
       },
       {
         "id": "package-ships-dist",
-        "type": "package-fields",
+        "type": "package-json",
         "severity": "error",
-        "requiredFields": [
-          "bin.usedby",
-          "engines.node",
-          "scripts.prepack",
-          "dependencies.zod",
-          "dependencies.yaml"
-        ],
-        "fieldPatterns": {
-          "bin.usedby": "^dist/cli\\.js$",
-          "engines.node": "^>=24\\.14$",
-          "scripts.prepack": "^npm run build$",
-          "dependencies.zod": "^\\d",
-          "dependencies.yaml": "^\\d"
+        "fields": {
+          "bin.usedby": "dist/cli.js",
+          "engines.node": ">=24.14",
+          "scripts.prepack": "npm run build",
+          "dependencies.zod": "/^\\d/",
+          "dependencies.yaml": "/^\\d/"
         },
         "message": "usedby ships compiled dist/, runs on Node 24.14 and later, and pins the exact dependency versions it was tested with."
       }

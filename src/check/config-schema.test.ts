@@ -265,8 +265,8 @@ describe("validateRule: the wording of shape errors", () => {
     ],
     [
       "a record given an array",
-      { ...VALID_RULES["package-fields"], fieldPatterns: [] },
-      [["rules.custom[0].fieldPatterns", `"fieldPatterns" must be a object (got array)`]],
+      { ...VALID_RULES["package-json"], fields: [] },
+      [["rules.custom[0].fields", `"fields" must be a object (got array)`]],
     ],
     [
       "an array shorter than its exact length",

@@ -147,7 +147,7 @@ chaperone version              # The version that runs here
 | `--no-progress` | Disable the progress spinner |
 | `--debug` | Print rule execution details (to stderr) |
 | `--no-baseline` | Ignore `.chaperone-baseline.json` and report every violation (see [Baselines](#baselines)) |
-| `--since <git-ref>` | Custom rules only check files changed since the merge base of `<git-ref>` and `HEAD`, plus uncommitted and untracked files. Layer membership, module discovery and symbol targets still use every file, as do `unique-capture`, `repeated-literal` and `duplicate-code`, which count and compare every file but report only what involves a changed one; `registered-in-map` always checks all schemas, since a map edit can remove registrations for unchanged files; `package-fields` and `command` rules always run. The report says the run was limited. |
+| `--since <git-ref>` | Custom rules only check files changed since the merge base of `<git-ref>` and `HEAD`, plus uncommitted and untracked files. Layer membership, module discovery and symbol targets still use every file, as do `unique-capture`, `repeated-literal` and `duplicate-code`, which count and compare every file but report only what involves a changed one; `registered-in-map` always checks all schemas, since a map edit can remove registrations for unchanged files; `package-json` and `command` rules always run. The report says the run was limited. |
 
 Unknown options, missing option values and unknown `--format` values are usage errors (exit code 2).
 
@@ -275,6 +275,7 @@ A config that uses one of these fails with exit code 2:
 | `forbidden-import` (0.16) | [`only-in`](#only-in): `source` becomes `import`, a `checkPatterns` entry's `pattern` becomes `code`, and each `allowedIn` with its message is a rule of its own |
 | `import-boundary` (0.16) | [`layers`](#layers): rename `allowImportsFrom` to `mayUse` |
 | `public-api` (0.16) | [`layers`](#layers): `modules` goes in a layer, and `barrelFile` is its `entry` |
+| `package-fields` (0.16) | [`package-json`](#package-json): one map, `fields`, instead of three lists |
 | `duplicate-code` (0.16) | [`no-repeats`](#no-repeats) with `"of": "code"`: the options are the same |
 | `repeated-literal` (0.16) | [`no-repeats`](#no-repeats) with `"of": "strings"` |
 | `unique-capture` (0.16) | [`no-repeats`](#no-repeats) with `"of": "names"`: `capture` becomes `key` |
@@ -296,7 +297,7 @@ Custom rules live in `rules.custom`. Every rule has these common fields:
 | `severity` | `"error" \| "warning"` | Yes | Errors make `check` exit with 1; warnings are only reported. |
 | `exclude` | `string[]` | No | Extra exclude patterns for this rule (same semantics as the global `exclude`). |
 | `disabled` | `boolean` | No | `true` switches the rule off (also rules inherited from presets). A disabled entry only needs `id`. |
-| `message` | `string` | No* | Custom violation message (*required for `only-in`). For `comment-integrity` and `no-repeats`, the finding follows in parentheses. |
+| `message` | `string` | No* | Custom violation message (*required for `only-in`). For `comment-integrity`, `no-repeats` and `package-json`, the finding follows in parentheses. |
 | `examples` | `object` | No | Code the rule must flag and code it must let pass. See [Examples](#examples). |
 | `source`, `originalText` | `string` | No | Where a rule came from. Not read; `chaperone analyze` wrote them before 0.14. |
 
@@ -328,7 +329,7 @@ A rule that catches nothing looks just like code without mistakes. Examples tell
 - **They prove the rule.** Every `check` tries the rule on them. A `bad` example it misses, or a `good` one it flags, is an error in the rule, and the check fails. A baseline can't cover it.
 - **They teach.** A violation is shown with the rule's first `bad` and first `good` example, so put the clearest ones first.
 - `file` is where the code would be, so an example also proves the rule's globs. The config's own `exclude` doesn't apply.
-- An example is a small project of its own. When the rule needs more than one file, add the others in `with`, by path: `{ "file": "src/tax.pure.ts", "code": "…", "with": { "src/tax.pure.test.ts": "" } }`. For `package-fields`, `file` is `package.json`.
+- An example is a small project of its own. When the rule needs more than one file, add the others in `with`, by path: `{ "file": "src/tax.pure.ts", "code": "…", "with": { "src/tax.pure.test.ts": "" } }`. For `package-json`, `file` is `package.json`.
 - `bad` needs at least one example, and `good` is optional. The report says how many rules have none.
 - `command`, `reserved-names` and `registered-in-map` rules can't have examples: they run a program, or read installed packages or a whole TypeScript project.
 - A rule that reads `.json` files also reads the examples in `.chaperone.json`: exclude that file from it.
@@ -459,20 +460,34 @@ What a file needs next to it, what it must have in it, how long it may be, and w
 - A file that `from` doesn't match needs nothing. The report says so when it matches none.
 - `transform` writes captures in another case: `"pascal"`, `"camel"`, `"kebab"` or `"snake"`, for all of them or by number or name. Words are split at `-`, `_`, spaces and case changes, so `fan-stack`, `fan_stack` and `fanStack` all become `FanStack`. Digits stay in their word (`sb-2col-grid` becomes `Sb2colGrid`), and an acronym is one word (`HTMLParser` becomes `HtmlParser`).
 
-### `package-fields`
+### `package-json`
 
-`package.json` invariants. At least one of `requiredFields`, `forbiddenFields` or `fieldPatterns` is required. Dot notation reaches nested fields.
+What `package.json` must say, field by field.
 
 ```json
 {
-  "type": "package-fields",
-  "id": "require-scripts",
+  "type": "package-json",
+  "id": "scripts-and-tools",
   "severity": "error",
-  "requiredFields": ["scripts.build", "scripts.test"],
-  "forbiddenFields": ["private"],
-  "fieldPatterns": { "scripts.build": "^tsc " }
+  "fields": {
+    "scripts.build": true,
+    "scripts.test": "node --test",
+    "packageManager": "/^pnpm@/",
+    "resolutions": false
+  }
 }
 ```
+
+| Value | The field |
+|-------|-----------|
+| `true` | is there, whatever it says |
+| `false` | is not there |
+| a text | is exactly this |
+| a regex between slashes | matches it |
+
+- A dot goes one level down: `scripts.build`, `dependencies.zod`, `workspaces.0`. Names with a dot of their own work too: `dependencies.socket.io`.
+- A value that isn't text is compared as JSON: `"private": "true"`, `"files": "[\"dist\"]"`.
+- With a `message`, the field follows in parentheses, so a rule can hold many fields and still say which one is wrong.
 
 ### `component-location`
 
