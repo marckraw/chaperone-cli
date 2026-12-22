@@ -166,6 +166,8 @@ Binaries look for updates among the GitHub releases, and the newest release ther
 
 # Coming from 0.14: what 0.15 changed
 
+Chaperone is being rebuilt in small releases, and more breaking changes will follow. A repository that works on 0.14 can stay there, and move once at the end. Each release adds its notes here, newest first.
+
 **`chaperone check` no longer runs TypeScript, ESLint and Prettier.** It runs the rules in `.chaperone.json` and nothing else. If one of those tools ran only through Chaperone, upgrading silently drops that check, so look first.
 
 1. **Before you upgrade, see which tools Chaperone runs for you:**
