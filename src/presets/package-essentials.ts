@@ -9,6 +9,14 @@ export const packageEssentialsPreset: ChaperonePreset = {
       {
         type: "package-fields",
         id: "preset/required-scripts",
+        examples: {
+          bad: [
+            { file: "package.json", code: "{ \"scripts\": { \"dev\": \"vite\", \"build\": \"vite build\" } }\n" },
+          ],
+          good: [
+            { file: "package.json", code: "{ \"scripts\": { \"dev\": \"vite\", \"build\": \"vite build\", \"test\": \"vitest run\", \"lint\": \"oxlint\" } }\n" },
+          ],
+        },
         severity: "error",
         requiredFields: [
           "scripts.dev",

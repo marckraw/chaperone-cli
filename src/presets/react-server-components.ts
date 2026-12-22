@@ -9,6 +9,14 @@ export const reactServerComponentsPreset: ChaperonePreset = {
       {
         type: "directive-export-pattern",
         id: "preset/use-client-exports",
+        examples: {
+          bad: [
+            { file: "src/Cart.tsx", code: "\"use client\";\n\nexport function Cart() {\n  return <ul />;\n}\nexport const formatPrice = (price: number) => price.toFixed(2);\n" },
+          ],
+          good: [
+            { file: "src/Cart.tsx", code: "\"use client\";\n\nexport function Cart() {\n  return <ul />;\n}\nexport function useCart() {\n  return [];\n}\n" },
+          ],
+        },
         severity: "error",
         files: "src/**/*.{ts,tsx,js,jsx}",
         directive: "use client",

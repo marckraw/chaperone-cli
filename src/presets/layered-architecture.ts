@@ -10,6 +10,14 @@ export const layeredArchitecturePreset: ChaperonePreset = {
       {
         type: "import-boundary",
         id: "preset/layer-boundaries",
+        examples: {
+          bad: [
+            { file: "src/shared/format-price.ts", code: "import { cart } from \"../features/cart\";\n", with: { "src/features/cart/index.ts": "export const cart = [];\n" } },
+          ],
+          good: [
+            { file: "src/features/cart/index.ts", code: "import { formatPrice } from \"../../shared/format-price\";\n", with: { "src/shared/format-price.ts": "export const formatPrice = String;\n" } },
+          ],
+        },
         severity: "error",
         layers: {
           shared: {
@@ -39,6 +47,14 @@ export const layeredArchitecturePreset: ChaperonePreset = {
       {
         type: "public-api",
         id: "preset/feature-public-api",
+        examples: {
+          bad: [
+            { file: "src/app/page.tsx", code: "import { total } from \"../features/cart/model/total\";\n", with: { "src/features/cart/index.ts": "export { total } from \"./model/total\";\n", "src/features/cart/model/total.ts": "export const total = 0;\n" } },
+          ],
+          good: [
+            { file: "src/app/page.tsx", code: "import { total } from \"../features/cart\";\n", with: { "src/features/cart/index.ts": "export { total } from \"./model/total\";\n", "src/features/cart/model/total.ts": "export const total = 0;\n" } },
+          ],
+        },
         severity: "error",
         modules: "src/features/*",
         files: "src/**/*.{ts,tsx}",
@@ -50,6 +66,14 @@ export const layeredArchitecturePreset: ChaperonePreset = {
       {
         type: "public-api",
         id: "preset/entity-public-api",
+        examples: {
+          bad: [
+            { file: "src/app/page.tsx", code: "import { total } from \"../entities/order/model/total\";\n", with: { "src/entities/order/index.ts": "export { total } from \"./model/total\";\n", "src/entities/order/model/total.ts": "export const total = 0;\n" } },
+          ],
+          good: [
+            { file: "src/app/page.tsx", code: "import { total } from \"../entities/order\";\n", with: { "src/entities/order/index.ts": "export { total } from \"./model/total\";\n", "src/entities/order/model/total.ts": "export const total = 0;\n" } },
+          ],
+        },
         severity: "error",
         modules: "src/entities/*",
         files: "src/**/*.{ts,tsx}",
@@ -61,6 +85,14 @@ export const layeredArchitecturePreset: ChaperonePreset = {
       {
         type: "retired-path",
         id: "preset/no-legacy-dirs",
+        examples: {
+          bad: [
+            { file: "src/hooks/useCart.ts", code: "export const useCart = () => [];\n" },
+          ],
+          good: [
+            { file: "src/shared/hooks/useCart.ts", code: "export const useCart = () => [];\n" },
+          ],
+        },
         severity: "error",
         paths: [
           {

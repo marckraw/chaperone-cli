@@ -5,11 +5,14 @@ import {
   baselinedByRule,
   describeBaselined,
   describeDiagnostic,
+  describeExampleFiles,
+  describeMissingExamples,
   describeRetired,
   formatDuration,
   formatLocation,
   groupBySource,
   orderedSources,
+  shownExamples,
   splitStale,
   statusLine,
 } from "./shared.ts";
@@ -96,6 +99,11 @@ function formatResult(result: CheckResult, colors: Palette): string {
   return lines.join("\n");
 }
 
+function codeLines(code: string): string[] {
+  const trimmed = code.trimEnd();
+  return trimmed === "" ? [] : trimmed.split("\n");
+}
+
 /**
  * Format check results as human-readable text
  */
@@ -138,6 +146,8 @@ export function formatText(summary: CheckSummary, options: TextFormatOptions = {
       ...(noFiles > 0 ? [`${colors.yellow}${noFiles} matched no files${colors.reset}`] : []),
       ...(disabled.length > 0 ? [`${disabled.length} disabled`] : []),
     ];
+    const missing = describeMissingExamples(summary);
+    if (missing) counts.push(`${colors.dim}${missing}${colors.reset}`);
     lines.push(`${colors.bold}Custom rules:${colors.reset} ${counts.join(", ")}`);
     for (const rule of noticed) {
       for (const notice of rule.notices) {
@@ -226,8 +236,19 @@ export function formatText(summary: CheckSummary, options: TextFormatOptions = {
     lines.push(`${colors.bold}${getSourceLabel(source)}${colors.reset} (${countInfo})`);
     lines.push("");
 
+    // A rule's examples once, with its first violation
+    const explained = new Set<string>();
     for (const result of results) {
       lines.push(formatResult(result, colors));
+      if (!explained.has(result.rule)) {
+        const shown = shownExamples(summary, [result]);
+        if (shown.length > 0) explained.add(result.rule);
+        for (const { label, example } of shown) {
+          const color = label === "Right" ? colors.green : colors.red;
+          lines.push(`    ${color}${label}${colors.reset} ${colors.dim}(${describeExampleFiles(example)})${colors.reset}`);
+          for (const line of codeLines(example.code)) lines.push(`      ${line}`);
+        }
+      }
       lines.push("");
     }
   }

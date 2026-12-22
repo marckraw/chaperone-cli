@@ -30,6 +30,8 @@ export interface RuleContext {
    * run is limited with `--since`. Rules still report the full glob count as filesChecked.
    */
   inScope(files: readonly string[]): string[];
+  /** The same context for a project that holds only these files, by path (a rule's examples) */
+  withFiles(contents: Readonly<Record<string, string>>): RuleContext;
 }
 
 /**

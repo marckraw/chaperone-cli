@@ -6,8 +6,9 @@
  * file contents lazily so each file is read at most once per run.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { existsCaseExact } from "./fs.ts";
 import { compileExcludes, compileGlob, normalizeGlob, staticPrefix, walkFiles } from "./glob.ts";
 
 export interface FileIndex {
@@ -17,6 +18,11 @@ export interface FileIndex {
   readonly files: readonly string[];
   /** Whether the file is in the index */
   has(path: string): boolean;
+  /**
+   * Whether the file exists, also when the excludes keep it out of the index. `exactCase` finds
+   * only a path with this very case, on filesystems that ignore case too.
+   */
+  exists(path: string, options?: { exactCase?: boolean }): boolean;
   /** Whether the directory contains at least one indexed file */
   hasDirectory(path: string): boolean;
   /** Direct child directories of `directory` ("" for the root) that contain indexed files */
@@ -33,18 +39,22 @@ export interface FileIndexOptions {
   exclude?: readonly string[];
   /** Pre-computed file list (for tests); skips the walk */
   files?: readonly string[];
+  /** The whole project, by path: nothing is read from the disk */
+  contents?: Readonly<Record<string, string>>;
 }
 
 export function createFileIndex(root: string, options: FileIndexOptions = {}): FileIndex {
   const unreadable = new Set<string>();
-  const files = options.files
-    ? [...options.files].sort()
+  const contents = options.contents && new Map(Object.entries(options.contents).map(([path, text]) => [normalizeGlob(path), text]));
+  const listed = contents ? [...contents.keys()] : options.files;
+  const files = listed
+    ? [...listed].sort()
     : walkFiles(root, {
         exclude: options.exclude ?? [],
         onUnreadable: (path) => unreadable.add(path === "" ? "." : `${path}/`),
       });
   const fileSet = new Set(files);
-  const contentCache = new Map<string, string | null>();
+  const contentCache = new Map<string, string | null>(contents);
   const globCache = new Map<string, string[]>();
   let directories: Map<string, Set<string>> | null = null;
 
@@ -87,6 +97,11 @@ export function createFileIndex(root: string, options: FileIndexOptions = {}): F
     files,
     unreadable: () => [...unreadable].sort(),
     has: (path) => fileSet.has(normalizeGlob(path)),
+    exists: (path, { exactCase = false } = {}) => {
+      if (fileSet.has(normalizeGlob(path))) return true;
+      if (contents) return false;
+      return exactCase ? existsCaseExact(root, path) : existsSync(join(root, path));
+    },
     hasDirectory: (path) => getDirectories().has(normalizeGlob(path).replace(/\/$/, "")),
     childDirectories: (directory) => {
       const children = getDirectories().get(normalizeGlob(directory).replace(/\/$/, ""));
@@ -115,6 +130,7 @@ export function createFileIndex(root: string, options: FileIndexOptions = {}): F
       if (contentCache.has(normalized)) {
         return contentCache.get(normalized) ?? null;
       }
+      if (contents) return null;
       let content: string | null;
       try {
         content = readFileSync(join(root, normalized), "utf-8");

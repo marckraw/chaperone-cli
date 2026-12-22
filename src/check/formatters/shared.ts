@@ -3,7 +3,8 @@
  */
 
 import { isRetiredToolEntry, type BaselineEntry } from "../baseline/baseline.ts";
-import type { CheckResult, CheckSummary, ConfigDiagnostic, RuleSummary } from "../types.ts";
+import { isRuleError } from "../rule-error.ts";
+import type { CheckResult, CheckSummary, ConfigDiagnostic, RuleExample, RuleSummary } from "../types.ts";
 
 export const SOURCE_ORDER = ["custom", "ai-instructions"];
 
@@ -177,4 +178,31 @@ export function splitStale(summary: CheckSummary): { gone: BaselineEntry[]; reti
 export function describeRetired(retired: readonly BaselineEntry[]): string {
   const one = retired.length === 1;
   return `${retired.length} entr${one ? "y is" : "ies are"} from TypeScript, ESLint or Prettier, which Chaperone no longer runs`;
+}
+
+/** The examples to show next to a rule's violations: the first bad one and the first good one. */
+export function shownExamples(summary: CheckSummary, results: readonly CheckResult[]): Array<{ label: string; example: RuleExample }> {
+  // A rule that is wrong itself has no example to follow
+  const violation = results.find((result) => !isRuleError(result));
+  const examples = violation && summary.rules?.find((rule) => `${rule.type}/${rule.id}` === violation.rule)?.examples;
+  if (!examples) return [];
+  const bad = examples.bad[0];
+  const good = examples.good?.[0];
+  return [
+    ...(bad ? [{ label: "Wrong", example: bad }] : []),
+    ...(good ? [{ label: "Right", example: good }] : []),
+  ];
+}
+
+/** Where an example's code is: "src/a.pure.ts, with src/a.pure.test.ts beside it" */
+export function describeExampleFiles(example: RuleExample): string {
+  const others = Object.keys(example.with ?? {});
+  return others.length === 0 ? example.file : `${example.file}, together with ${others.join(" and ")}`;
+}
+
+/** How many of the rules that can have examples have none; null when every one has some. */
+export function describeMissingExamples(summary: CheckSummary): string | null {
+  const rules = (summary.rules ?? []).filter((rule) => rule.hasExamples !== undefined);
+  const without = rules.filter((rule) => !rule.hasExamples).length;
+  return without === 0 ? null : `${without} without examples`;
 }

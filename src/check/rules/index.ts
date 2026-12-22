@@ -1,6 +1,7 @@
 import type { ChaperoneConfig, CheckResult, CustomRule, RuleSummary } from "../types.ts";
-import { formatDiagnostic, validateRule } from "../config-schema.ts";
+import { canHaveExamples, formatDiagnostic, validateRule } from "../config-schema.ts";
 import type { RuleRunnerOptions, RuleResult } from "./types.ts";
+import { checkExamples } from "../rule-examples.ts";
 import { runFilePairingRule, isFilePairingRule } from "./file-pairing.ts";
 import { runFileContractRule, isFileContractRule } from "./file-contract.ts";
 import { runRegexRule, isRegexRule } from "./regex.ts";
@@ -207,6 +208,8 @@ export async function runAllRules(
     } else {
       try {
         result = await dispatchRule(rule, options, onDebug);
+        const broken = await checkExamples(rule, (one, inExample) => dispatchRule(one, inExample, undefined), options);
+        result = { ...result, results: [...broken, ...result.results] };
       } catch (error) {
         // A crashing rule fails the check loudly instead of vanishing or aborting the run.
         const detail = error instanceof Error ? error.message : String(error);
@@ -271,6 +274,8 @@ export function summarizeRules(rules: CustomRule[], byRule: Record<string, RuleR
       errors,
       warnings,
       notices,
+      hasExamples: canHaveExamples(rule.type) ? rule.examples !== undefined : undefined,
+      examples: errors + warnings > 0 ? rule.examples : undefined,
     };
   });
 }

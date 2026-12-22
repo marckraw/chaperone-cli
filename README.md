@@ -288,9 +288,41 @@ Custom rules live in `rules.custom`. Every rule has these common fields:
 | `exclude` | `string[]` | No | Extra exclude patterns for this rule (same semantics as the global `exclude`). |
 | `disabled` | `boolean` | No | `true` switches the rule off (also rules inherited from presets). A disabled entry only needs `id`. |
 | `message` | `string` | No* | Custom violation message (*required for `regex`). For `comment-integrity`, `unique-capture`, `repeated-literal` and `duplicate-code`, the finding follows in parentheses. |
+| `examples` | `object` | No | Code the rule must flag and code it must let pass. See [Examples](#examples). |
 | `source`, `originalText` | `string` | No | Where a rule came from. Not read; `chaperone analyze` wrote them before 0.14. |
 
 A rule whose file globs match no files at all is reported as **"matched no files, so it checked nothing"** in every output format, and the status line says `PASSED, but not everything was checked`. That usually means a typo in the glob.
+
+### Examples
+
+A rule that catches nothing looks just like code without mistakes. Examples tell them apart:
+
+```json
+{
+  "type": "regex",
+  "id": "no-console",
+  "severity": "error",
+  "files": "src/**/*.ts",
+  "exclude": ["src/cli.ts"],
+  "pattern": "\\bconsole\\.",
+  "message": "Return the text and let src/cli.ts print it",
+  "examples": {
+    "bad": [{ "file": "src/query.ts", "code": "console.log(name);" }],
+    "good": [
+      { "file": "src/query.ts", "code": "return name;" },
+      { "file": "src/cli.ts", "code": "console.log(name);" }
+    ]
+  }
+}
+```
+
+- **They prove the rule.** Every `check` tries the rule on them. A `bad` example it misses, or a `good` one it flags, is an error in the rule, and the check fails. A baseline can't cover it.
+- **They teach.** A violation is shown with the rule's first `bad` and first `good` example, so put the clearest ones first.
+- `file` is where the code would be, so an example also proves the rule's globs. The config's own `exclude` doesn't apply.
+- An example is a small project of its own. When the rule needs more than one file, add the others in `with`, by path: `{ "file": "src/tax.pure.ts", "code": "…", "with": { "src/tax.pure.test.ts": "" } }`. For `package-fields`, `file` is `package.json`.
+- `bad` needs at least one example, and `good` is optional. The report says how many rules have none.
+- `command`, `reserved-names` and `registered-in-map` rules can't have examples: they run a program, or read installed packages or a whole TypeScript project.
+- A rule that reads `.json` files also reads the examples in `.chaperone.json`: exclude that file from it.
 
 ### `regex`
 
@@ -931,7 +963,7 @@ With a [baseline](#baselines), every format separates the new violations (the re
 
 ## Writing rules with a coding agent
 
-Chaperone does not call AI APIs. To turn the instructions in `CLAUDE.md`, `AGENTS.md` or `.cursorrules` into rules, ask the coding agent you already use (Claude Code, Codex, ...) to read them and this README's [custom rule types](#custom-rule-types), add rules to `.chaperone.json`, and run `chaperone check` until it passes. `--format ai` is the report written for that loop.
+Chaperone does not call AI APIs. To turn the instructions in `CLAUDE.md`, `AGENTS.md` or `.cursorrules` into rules, ask the coding agent you already use (Claude Code, Codex, ...) to read them and this README's [custom rule types](#custom-rule-types), add rules to `.chaperone.json`, each with [examples](#examples), and run `chaperone check` until it passes. The examples show that a rule works, also when the code has no mistake for it to find. `--format ai` is the report written for that loop.
 
 `chaperone analyze`, which sent those files to the Anthropic API, was removed in 0.14.0; it now exits with code 2.
 

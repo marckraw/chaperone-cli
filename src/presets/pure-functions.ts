@@ -10,6 +10,14 @@ export const pureFunctionsPreset: ChaperonePreset = {
       {
         type: "file-pairing",
         id: "preset/pure-files-need-tests",
+        examples: {
+          bad: [
+            { file: "src/price.pure.ts", code: "export const addTax = (price: number) => price * 1.2;\n" },
+          ],
+          good: [
+            { file: "src/price.pure.ts", code: "export const addTax = (price: number) => price * 1.2;\n", with: { "src/price.pure.test.ts": "" } },
+          ],
+        },
         severity: "error",
         files: "**/*.pure.ts",
         pair: {
@@ -24,6 +32,14 @@ export const pureFunctionsPreset: ChaperonePreset = {
       {
         type: "file-pairing",
         id: "preset/pure-tests-need-source",
+        examples: {
+          bad: [
+            { file: "src/price.pure.test.ts", code: "" },
+          ],
+          good: [
+            { file: "src/price.pure.test.ts", code: "", with: { "src/price.pure.ts": "" } },
+          ],
+        },
         severity: "error",
         files: "**/*.pure.test.ts",
         pair: {
@@ -38,6 +54,14 @@ export const pureFunctionsPreset: ChaperonePreset = {
       {
         type: "file-contract",
         id: "preset/pure-no-side-effects",
+        examples: {
+          bad: [
+            { file: "src/price.pure.ts", code: "export const loadPrice = (id: string) => fetch(`/prices/${id}`);\n" },
+          ],
+          good: [
+            { file: "src/price.pure.ts", code: "export const addTax = (price: number, rate: number) => price * (1 + rate);\n" },
+          ],
+        },
         severity: "error",
         files: "**/*.pure.ts",
         forbiddenPatterns: [
@@ -57,6 +81,14 @@ export const pureFunctionsPreset: ChaperonePreset = {
       {
         type: "regex",
         id: "preset/pure-no-api-imports",
+        examples: {
+          bad: [
+            { file: "src/price.pure.ts", code: "import { getPrice } from \"./price.api\";\n" },
+          ],
+          good: [
+            { file: "src/price.pure.ts", code: "import { round } from \"./round.pure\";\n" },
+          ],
+        },
         severity: "error",
         pattern: "from\\s+['\"].*\\.api['\"]",
         files: "**/*.pure.ts",

@@ -4,12 +4,15 @@ import {
   baselinedByRule,
   describeBaselined,
   describeDiagnostic,
+  describeExampleFiles,
+  describeMissingExamples,
   describeRetired,
   describeSkipped,
   formatDuration,
   formatLocation,
   groupBySource,
   orderedSources,
+  shownExamples,
   splitStale,
   statusLine,
 } from "./shared.ts";
@@ -41,6 +44,13 @@ function getSourceHeading(source: string): string {
 function code(text: string): string {
   const fence = text.includes("`") ? "``" : "`";
   return `${fence}${text}${fence}`;
+}
+
+/** A code block whose fence is longer than any in the content */
+function codeBlock(text: string): string {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((run) => run[0].length));
+  const fence = "`".repeat(longest + 1);
+  return `${fence}\n${text.trimEnd()}\n${fence}`;
 }
 
 /**
@@ -106,6 +116,10 @@ export function formatAI(summary: CheckSummary, options: AIFormatOptions = {}): 
   if (summary.baseline) {
     lines.push(`**Baselined:** ${describeBaselined(summary)}, not counted and not listed`);
   }
+  const missing = describeMissingExamples(summary);
+  if (missing) {
+    lines.push(`**Rules:** ${summary.rules?.length ?? 0}, ${missing} (nothing proves that those catch anything)`);
+  }
   lines.push(`**Duration:** ${formatDuration(summary.duration)}`);
   lines.push("");
 
@@ -170,6 +184,12 @@ export function formatAI(summary: CheckSummary, options: AIFormatOptions = {}): 
         .join(", ");
       lines.push(`#### ${code(rule)} — ${counts}`);
       lines.push("");
+
+      for (const { label, example } of shownExamples(summary, ruleResults)) {
+        lines.push(`${label} (${describeExampleFiles(example)})${example.code.trim() === "" ? "" : ":"}`);
+        lines.push("");
+        if (example.code.trim() !== "") lines.push(codeBlock(example.code), "");
+      }
 
       const sorted = [...ruleResults].sort((a, b) => {
         if (a.severity !== b.severity) return a.severity === "error" ? -1 : 1;

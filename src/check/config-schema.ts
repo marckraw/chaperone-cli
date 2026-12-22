@@ -38,6 +38,14 @@ export const RULE_TYPES = [
   "registered-in-map",
 ] as const;
 
+/** These run a command, or read installed packages or a whole TypeScript program. */
+const TYPES_WITHOUT_EXAMPLES: ReadonlySet<string> = new Set(["command", "registered-in-map", "reserved-names"]);
+
+/** Whether a rule of this type can be tried on the files of an example alone. */
+export function canHaveExamples(type: string): boolean {
+  return !TYPES_WITHOUT_EXAMPLES.has(type);
+}
+
 export type RuleType = (typeof RULE_TYPES)[number];
 
 /**
@@ -136,6 +144,14 @@ const integer = z.custom<number>().check((ctx) => {
   }
 });
 
+const examplePath = nonEmpty.describe("Path from the project root");
+
+const exampleShape = z.object({
+  file: examplePath.describe("Where the code would be, as a path from the project root"),
+  code: z.string().describe("The file's whole content"),
+  with: z.record(examplePath, z.string()).optional().describe("Other files the example needs, by path"),
+});
+
 const baseRuleShape = {
   type: z.string(),
   id: nonEmpty.describe("Unique identifier for the rule"),
@@ -145,6 +161,13 @@ const baseRuleShape = {
   source: z.string().optional().describe("Where the rule came from (written by chaperone analyze before 0.14; not read)"),
   originalText: z.string().optional().describe("Instruction the rule came from (not read)"),
   message: z.string().optional().describe("Custom violation message"),
+  examples: z
+    .object({
+      bad: z.array(exampleShape).min(1).describe("Code the rule must flag"),
+      good: z.array(exampleShape).optional().describe("Code the rule must let pass"),
+    })
+    .optional()
+    .describe("Checked on every run, and shown with a violation"),
 };
 
 const caseTransform = z.enum(CASE_TRANSFORMS).describe("Case a capture is converted to: fan-stack → FanStack, fanStack, fan-stack, fan_stack");
@@ -643,6 +666,29 @@ function warnWhenOnlyInComments(entry: Record<string, unknown>, path: PathSegmen
   );
 }
 
+/** Examples for a type that can't have them, and paths outside the project. */
+function checkExampleSemantics(rule: Record<string, unknown>, type: RuleType, sink: RuleIssueSink): void {
+  const examples = rule["examples"];
+  if (!isPlainObject(examples)) return;
+  if (!canHaveExamples(type)) {
+    sink.error(`"${type}" rules can't have examples: they need more than the example's own files`, ["examples"]);
+    return;
+  }
+  for (const kind of ["bad", "good"]) {
+    const list: unknown = examples[kind];
+    if (!Array.isArray(list)) continue;
+    list.forEach((example: unknown, index) => {
+      if (!isPlainObject(example)) return;
+      const beside = isPlainObject(example["with"]) ? Object.keys(example["with"]) : [];
+      for (const path of [example["file"], ...beside]) {
+        if (typeof path === "string" && /^(?:[\\/]|[A-Za-z]:)|(?:^|[\\/])\.\.(?:[\\/]|$)/.test(path)) {
+          sink.error(`"${path}" must be a path inside the project`, ["examples", kind, index]);
+        }
+      }
+    });
+  }
+}
+
 /**
  * Checks the zod shapes cannot express: regex and glob syntax, cross-field requirements.
  */
@@ -998,10 +1044,12 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
     );
   }
 
-  checkRuleSemantics(raw, ruleType, {
+  const sink: RuleIssueSink = {
     error: (message, subPath) => add("error", message, subPath),
     warning: (message, subPath) => add("warning", message, subPath),
-  });
+  };
+  checkRuleSemantics(raw, ruleType, sink);
+  checkExampleSemantics(raw, ruleType, sink);
 
   if (diagnostics.some((diagnostic) => diagnostic.level === "error")) {
     return { diagnostics, rule: null };

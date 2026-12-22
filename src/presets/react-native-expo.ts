@@ -10,6 +10,14 @@ export const reactNativeExpoPreset: ChaperonePreset = {
       {
         type: "regex",
         id: "preset/require-tsx-for-jsx",
+        examples: {
+          bad: [
+            { file: "src/card.ts", code: "export const Card = () => <Text size=\"small\">Hi</Text>;\n" },
+          ],
+          good: [
+            { file: "src/card.tsx", code: "export const Card = () => <Text size=\"small\">Hi</Text>;\n" },
+          ],
+        },
         severity: "error",
         pattern:
           "(<[A-Z][a-zA-Z0-9]*\\s+[a-zA-Z]+=|<[A-Z][a-zA-Z0-9]*\\s*/>|<[A-Z][a-zA-Z0-9]*>[^<]*</[A-Z])",
@@ -24,6 +32,14 @@ export const reactNativeExpoPreset: ChaperonePreset = {
       {
         type: "regex",
         id: "preset/no-console-log",
+        examples: {
+          bad: [
+            { file: "src/cart.ts", code: "console.log(\"cart\", cart);\n" },
+          ],
+          good: [
+            { file: "src/cart.ts", code: "logger.debug(\"cart\", cart);\n" },
+          ],
+        },
         severity: "warning",
         pattern: "console\\.log\\s*\\(",
         files: "src/**/*.{ts,tsx}",
@@ -41,6 +57,14 @@ export const reactNativeExpoPreset: ChaperonePreset = {
       {
         type: "regex",
         id: "preset/no-inline-style-objects",
+        examples: {
+          bad: [
+            { file: "src/Card.tsx", code: "export const Card = () => <View style={{ padding: 8 }} />;\n" },
+          ],
+          good: [
+            { file: "src/Card.tsx", code: "export const Card = () => <View style={styles.card} />;\n" },
+          ],
+        },
         severity: "warning",
         pattern: "style=\\{\\{",
         files: "src/**/*.tsx",
