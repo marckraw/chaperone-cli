@@ -1050,6 +1050,7 @@ Your own preset files can take settings too. Declare them, and write `{{name}}` 
 | `chaperone/npm-package` | `package.json` ships the built files, builds them in `prepack`, and has `engines.node`. [Settings below](#command-line-tools-and-npm-packages). |
 | `chaperone/no-comments` | No comments in the code, except those that tools read. [Settings below](#no-comments). |
 | `chaperone/no-any` | No `any` in TypeScript. [Settings below](#no-any). |
+| `chaperone/no-type-workarounds` | No `as unknown as X`, no `as never` and no `@ts-ignore`. [Settings below](#no-way-around-the-types). |
 | `chaperone/layered-architecture` | Feature-Sliced layers (`shared` → `entities` → `features` → `widgets` → `app`) under `src/`, public APIs for `src/features/*` and `src/entities/*`, no feature that uses another feature, and no files in `src/components`, `src/hooks` or `src/lib`. Setting: `root`, the folder that holds the layers (default `src`). |
 | `chaperone/react-layered` | The same layers plus presentational purity, pure-file purity, `.pure.test.ts` pairing (warning), feature public APIs, and no feature that uses another feature. Setting: `root` (default `src`). |
 | `chaperone/react-native-expo` | Files containing JSX use `.tsx`, no `console.log` (warning) and no inline style objects (warning) under `src/`; includes `src/**` and `app/**`, excludes `.expo` and the root `android` and `ios` projects. |
@@ -1104,6 +1105,30 @@ An agent reads a type to learn what a value is. `any` says nothing, and switches
 - A project with many can start from a [baseline](#baselines), so that only new ones fail.
 - Keep `"strict": true` in `tsconfig.json`: it reports the `any` nobody wrote, such as a parameter without a type.
 - If your linter already has the rule (`no-explicit-any`, `noExplicitAny`), one of the two is enough.
+
+#### No way around the types
+
+An agent that may not write `any` can still silence the compiler, and leave a type that isn't true. `chaperone/no-type-workarounds` flags the ways to do that. Use it next to `chaperone/no-any`:
+
+```json
+{
+  "extends": [
+    "chaperone/no-any",
+    { "preset": "chaperone/no-type-workarounds", "settings": { "allowedIn": ["**/*.test.ts"] } }
+  ]
+}
+```
+
+| Rule | Flags | Write instead |
+|---|---|---|
+| `preset/no-double-cast` | `row as unknown as Order` | The right type where the value comes from, or `unknown` and a check: a type guard or a schema. |
+| `preset/no-cast-to-never` | `save(order as never)` | A value of the type `save` asks for. |
+| `preset/no-ts-ignore` | `// @ts-ignore`, `@ts-nocheck`, `@ts-expect-error` | The right type. For a package with wrong types, a `.d.ts` file. |
+
+- **Settings:** `files` (default: every TypeScript file) and `allowedIn` (default: none).
+- **Tests** often make half an object with a double cast. Put them in `allowedIn`, or start from a [baseline](#baselines).
+- **To switch one off:** `{ "id": "preset/no-ts-ignore", "disabled": true }` in `rules.custom`.
+- **A single cast passes:** `row as Order`. The compiler refuses that one when the two types have nothing in common.
 
 #### No comments
 

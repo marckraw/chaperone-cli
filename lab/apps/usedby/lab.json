@@ -153,6 +153,22 @@
       }
     },
     {
+      "mistake": "preset/no-double-cast",
+      "name": "parsed text cast twice",
+      "file": "src/query.ts",
+      "edit": {
+        "append": "export const rows = (JSON.parse('[]') as unknown) as string[];"
+      }
+    },
+    {
+      "mistake": "preset/no-ts-ignore",
+      "name": "an error that is expected",
+      "file": "src/query.ts",
+      "edit": {
+        "append": "// @ts-expect-error the types are old\nexport const count: number = '1';"
+      }
+    },
+    {
       "harmless": true,
       "name": "a comment that names what's forbidden",
       "file": "src/query.ts",
@@ -190,6 +206,14 @@
       "file": "src/query.ts",
       "edit": {
         "append": "// any value\nexport const read = (text: string): unknown => JSON.parse(text);"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "unknown, then a check",
+      "file": "src/query.ts",
+      "edit": {
+        "append": "export const isText = (value: unknown): value is string => typeof value === 'string';\nexport const kept = ([1, 'a'] as unknown[]).filter(isText);"
       }
     }
   ]

@@ -10,7 +10,8 @@
         ]
       }
     },
-    "chaperone/no-any"
+    "chaperone/no-any",
+    "chaperone/no-type-workarounds"
   ],
   "include": [
     "src/**/*"

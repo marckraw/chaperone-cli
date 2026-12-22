@@ -282,7 +282,7 @@ In both, `preset/feature-public-api` is gone: that rule checks it now. If you sw
 
 **`chaperone init` suggests presets, and `init --yes` adds every one that fits.** Before, it wrote a config without rules. Only a script that runs `init --yes` in new projects needs a look: what it writes can now find something.
 
-There are new presets that can take the place of rules you copied between projects: `chaperone/cli`, `chaperone/npm-package`, `chaperone/no-comments` and `chaperone/no-any`. Nothing changes until you add them.
+There are new presets that can take the place of rules you copied between projects: `chaperone/cli`, `chaperone/npm-package`, `chaperone/no-comments`, `chaperone/no-any` and `chaperone/no-type-workarounds`. Nothing changes until you add them.
 
 ## Comments are skipped
 
