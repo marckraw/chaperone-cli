@@ -183,6 +183,8 @@ Binaries look for updates among the GitHub releases, and the newest release ther
 
 Also gone: `runners` in the JSON report, `fixable` on its results, and `runAllTools`, `RunnerSummary` and the `fix` option in the library. A config without rules, or no config at all, now reports `PASSED, but not everything was checked: no rules ran, so nothing was checked`.
 
+**`chaperone init` also detects Biome, oxlint, oxfmt and typescript-eslint.** There's nothing to migrate: it writes them to `project` when it finds them, and it no longer prints a line for each tool it didn't find.
+
 # What changed in the checks before 0.13
 
 The move to npm changes no rule, but a repository also catches up on what changed in the checks since its version. Read the parts for every version after yours.
