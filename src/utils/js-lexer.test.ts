@@ -113,6 +113,15 @@ describe("comments", () => {
     ]);
   });
 
+  test("what follows { in JSX, or ${ in a template, starts an expression whatever came before it", () => {
+    const code = 'x = <Row open={false} icon={<b>Hi there</b>} />;\n/** After */\ny = 1;';
+    const comments: Comment[] = [];
+    assert.deepStrictEqual(summary(tokenize(code, { comments })).filter((one) => one.startsWith("name")), ["name:x", "name:false", "name:y"]);
+    assert.deepStrictEqual(comments.map(({ start, end }) => code.slice(start, end)), ["/** After */"]);
+    assert.ok(summary(tokenize("x = <Row a={b} c={/[}]/} />; z")).includes("regex:/[}]/"));
+    assert.ok(summary(tokenize("`${a}${/[}]/.source}`")).includes("regex:/[}]/"));
+  });
+
   test("reports comments inside JSX expressions", () => {
     const code = "const a = <div>{/* note */}<b x={1 /* one */} /></div>;";
     const comments: Comment[] = [];
