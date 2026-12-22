@@ -1,5 +1,16 @@
 {
   "version": "1.0.0",
+  "extends": [
+    {
+      "preset": "chaperone/no-comments",
+      "settings": {
+        "files": "src/renderer/src/components/ui/{input,button,dialog}.tsx",
+        "allowed": [
+          "^WHY:"
+        ]
+      }
+    }
+  ],
   "include": [
     "src/**/*"
   ],

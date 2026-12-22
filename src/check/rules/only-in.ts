@@ -1,5 +1,5 @@
 /**
- * only-in: code, or an import, that belongs in the files of `allowedIn` and nowhere else.
+ * only-in: code, an import, or comments that belong in the files of `allowedIn` and nowhere else.
  */
 
 import { isBuiltin } from "node:module";
@@ -7,7 +7,8 @@ import { compileGlob } from "../../utils/glob.ts";
 import { createLineIndex, matchesEmptyString, regexMatches, slashedRegex, truncate } from "../../utils/text.ts";
 import type { CheckResult, OnlyInRule } from "../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "./types.ts";
-import { codeMatches, matchOffset } from "./utils/code-matches.ts";
+import { codeMatches, hasReadableComments, matchOffset } from "./utils/code-matches.ts";
+import { commentTexts, isAllowedComment } from "./utils/comment-texts.ts";
 import { getRuleContext } from "./utils/rule-context.ts";
 
 /** Default flags: `m`, so `^` and `$` match at every line start and end. */
@@ -61,6 +62,7 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
     // patterns that match the empty string anywhere (such as "TODO|"), which are warned about.
     return { regex, includeEmpty: !matchesEmptyString(regex) };
   });
+  const allowedComments = (rule.allowedComments ?? []).map((source) => new RegExp(source));
   const base = { rule: `only-in/${rule.id}`, message: rule.message, severity: rule.severity, source: "custom" } as const;
 
   for (const file of context.inScope(files)) {
@@ -78,6 +80,15 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
     }
 
     const lines = createLineIndex(content);
+    if (rule.comments) {
+      for (const comment of commentTexts(content, context.comments(file))) {
+        if (isAllowedComment(comment, allowedComments)) continue;
+        const line = lines.lineAt(comment.start);
+        const matchedText = truncate(restOfLine(content, comment.start).trim(), 80);
+        found.push({ ...base, file, line, column: lines.columnAt(comment.start), context: { matchedText } });
+      }
+    }
+
     // Two patterns can find the same place: it's one mistake
     const seen = new Set<number>();
     for (const { regex, includeEmpty } of patterns) {
@@ -105,7 +116,12 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
     results.push(...(rule.reportOnce ? found.slice(0, 1) : found));
   }
 
-  return { ruleId: rule.id, results, filesChecked: files.length };
+  const unread = rule.comments ? files.filter((file) => !hasReadableComments(file)) : [];
+  const notices =
+    unread.length > 0
+      ? [`comments are found in JavaScript and TypeScript only: ${unread.length} other file(s) not checked for them, such as ${unread[0]}`]
+      : [];
+  return { ruleId: rule.id, results, filesChecked: files.length, notices };
 }
 
 function restOfLine(content: string, offset: number): string {

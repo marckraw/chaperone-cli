@@ -25,8 +25,11 @@ import { AppSchema, cache, checkOut, chosenApps, git, record, root, ruleId } fro
 const RuleSchema = z.looseObject({ id: z.string(), type: z.string().optional(), disabled: z.boolean().optional() });
 export type Rule = z.infer<typeof RuleSchema>;
 
+/** With settings, or a built-in one: left out, as an older version may not have it */
+const PresetSchema = z.union([z.string(), z.looseObject({ preset: z.string() })]);
+
 const ConfigSchema = z.looseObject({
-  extends: z.union([z.string(), z.array(z.string())]).optional(),
+  extends: z.union([PresetSchema, z.array(PresetSchema)]).optional(),
   rules: z.looseObject({ custom: z.array(RuleSchema).optional() }).optional(),
 });
 
@@ -148,7 +151,7 @@ async function versionAt(ref: string | undefined): Promise<Version> {
 
 function readRules(folder: string, path: string): Rule[] {
   const config = ConfigSchema.parse(JSON.parse(readFileSync(join(folder, path), "utf8")));
-  const local = [config.extends ?? []].flat().filter((one) => /^\.{0,2}\//.test(one));
+  const local = [config.extends ?? []].flat().filter((one) => typeof one === "string").filter((one) => /^\.{0,2}\//.test(one));
   return [...local.flatMap((one) => readRules(folder, one)), ...(config.rules?.custom ?? [])];
 }
 

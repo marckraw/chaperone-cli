@@ -62,6 +62,28 @@ describe("built-in presets", () => {
     });
   }
 
+  test("no-comments: comments for tools pass, a project can say which others do, and where", async () => {
+    const files = {
+      "src/tools.ts": [
+        "// eslint-disable-next-line no-eval", "/* eslint-disable */", "// oxlint-disable-next-line no-eval -- why", "// @ts-expect-error old",
+        "// prettier-ignore", "// biome-ignore lint/a: b", "/* c8 ignore next */", "/* v8 ignore start */", "/* istanbul ignore next */",
+        "/* @__PURE__ */", "/* #__PURE__ */", "//# sourceMappingURL=a.js.map", '/// <reference types="node" />', '/* webpackChunkName: "a" */',
+        "/* @vite-ignore */", "/** @vitest-environment jsdom */", "/** @jsxImportSource react */", "/** @type {import('a').B} */", "/*! MIT */",
+        "// chaperone-ignore-start",
+      ].join("\n\n"),
+      "src/a.ts": "// prettier output goes here\n\n// WHY: the API sends cents\n\n// @deprecated\n",
+      "src/vendor/b.ts": "// Theirs\n",
+    };
+    const found = async (settings: object) => {
+      const extend = [{ preset: "chaperone/no-comments", settings }];
+      const cwd = makeProject({ ".chaperone.json": JSON.stringify({ extends: extend }), ...files });
+      return (await check({ cwd, format: "json" })).results.map((one) => `${one.file}:${one.line}`);
+    };
+    assert.deepEqual(await found({}), ["src/a.ts:1", "src/a.ts:3", "src/a.ts:5", "src/vendor/b.ts:1"]);
+    assert.deepEqual(await found({ allowedIn: "src/vendor/**", allowed: "^WHY:" }), ["src/a.ts:1", "src/a.ts:5"]);
+    assert.equal((await found({ forTools: [], files: "src/tools.ts" })).length, 20);
+  });
+
   test("pure-functions", async () => {
     assert.deepStrictEqual(await violations("pure-functions", {
         "src/ok.pure.ts": "export const add = (a: number, b: number) => a + b;\n",

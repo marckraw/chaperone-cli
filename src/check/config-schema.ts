@@ -271,6 +271,10 @@ export const RULE_SCHEMAS = {
       .union([nonEmpty, stringList])
       .optional()
       .describe('Module, or several: a name ("lodash", "@tauri-apps/*"), or a regex between slashes ("/^lodash/")'),
+    comments: z.boolean().optional().describe("true: every comment (JavaScript and TypeScript)"),
+    allowedComments: stringList
+      .optional()
+      .describe('Regexes for comments that are fine anywhere, tested on their first line without the signs ("^@ts-expect-error")'),
     allowedIn: stringList.optional().describe("Globs for the files it belongs in (default: none)"),
     message: z.string().describe("Violation message"),
     in: patternScope.optional(),
@@ -749,7 +753,20 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
         const problem = source === null ? null : compileCheck(source);
         if (problem) sink.error(`invalid regex ${String(pattern)}: ${problem}`, path);
       }
-      if (patterns.length + imports.length === 0) sink.error('defines nothing to look for: add "code" or "import"');
+      for (const path of pathsOf(rule, "allowedComments")) {
+        const pattern = valueAt(rule, path);
+        const problem = typeof pattern === "string" ? compileCheck(pattern) : null;
+        if (problem) sink.error(`invalid regex ${String(pattern)}: ${problem}`, path);
+        else if (typeof pattern === "string" && new RegExp(pattern).test("")) {
+          sink.warning(`/${pattern}/ matches any comment, so none is reported`, path);
+        }
+      }
+      if (rule["allowedComments"] !== undefined && rule["comments"] !== true) {
+        sink.warning('"allowedComments" has no effect without "comments": true', ["allowedComments"]);
+      }
+      if (patterns.length + imports.length === 0 && rule["comments"] !== true) {
+        sink.error('defines nothing to look for: add "code", "import" or "comments"');
+      }
       break;
     }
     case "files": {

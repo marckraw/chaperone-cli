@@ -4,6 +4,7 @@
 
 - `runs.jsonl`: what Chaperone catches on each app, its false alarms and its speed.
 - `comparisons.jsonl`: two versions on the same rules, without their exceptions. "Only before" is a finding that was lost.
+- `comments.jsonl`: the comments Chaperone finds, next to those TypeScript's own parser finds. Both numbers should be 0.
 
 A commit that ends in `-dirty` is the one named, plus the results being written. Most are from a branch, and became one commit on `master` when it was merged.
 
@@ -18,4 +19,8 @@ One line for each step, checked on every app when it was recorded.
 | #89 `files` | none | yes | Text in a comment doesn't count as having it. With `"in": "file"` there is no difference |
 | #93 `no-repeats` | none | none | |
 | #94 `package-json` | none | none | |
+| #88 modules stay apart | none | none | Only in a layer with `modules` and `mayUse`, which no app's rules have yet |
+| #71 presets with settings | none | none | |
+| #98 JSX in attributes | none | none | One file is read right now, and no rule had anything to say there |
+| #97 no comments | none | none | |
 | 0.15.0 to all of these | text in comments only | all of the above | #61: rules about code skip comments. With `"in": "file"` nothing is lost |

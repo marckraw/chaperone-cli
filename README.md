@@ -349,7 +349,7 @@ A rule that catches nothing looks just like code without mistakes. Examples tell
 
 ### `only-in`
 
-This code, or this import, belongs in these files and nowhere else.
+This code, this import, or comments, belong in these files and nowhere else.
 
 ```json
 {
@@ -379,8 +379,10 @@ For an import, name the module. To forbid something everywhere, leave out `allow
 | Field | Required | Description |
 |-------|----------|-------------|
 | `files` | Yes | Glob for the files to look in. |
-| `code` | One of the two | A JavaScript regular expression, or a list of them. |
-| `import` | One of the two | A module, or a list of them. See below. |
+| `code` | One of the three | A JavaScript regular expression, or a list of them. |
+| `import` | One of the three | A module, or a list of them. See below. |
+| `comments` | One of the three | `true`: every comment. See below. |
+| `allowedComments` | No | Regexes for comments that are fine anywhere. |
 | `message` | Yes | What to do instead. |
 | `allowedIn` | No | Globs for the files it belongs in. Default: none. |
 | `includeTypeImports` | No | `true` counts type-only imports too (`import type`, `export type { X } from`, `import { type X }` when every specifier is a type, `typeof import("x")`). Default `false`. |
@@ -398,7 +400,27 @@ Every place is reported, in the order of the file, with the matched text and the
 - Relative imports are compared as written, not resolved: use [`layers`](#layers) for which folder may import which.
 - Static imports, side-effect imports (`import "x"`), re-exports, dynamic `import("x")` and `require("x")` all count. Imports in comments and strings don't.
 
-**Comments are skipped**, so a comment may name what the rule forbids:
+**How `comments` matches:**
+
+```json
+{
+  "type": "only-in",
+  "id": "comments-only-in-the-public-api",
+  "severity": "error",
+  "files": "src/**/*.ts",
+  "comments": true,
+  "allowedIn": ["src/index.ts"],
+  "allowedComments": ["^SAFETY:", "^@ts-expect-error"],
+  "message": "Let the code say it"
+}
+```
+
+- Lines of `//` under each other are one comment, and so is a whole `/* ... */`. `//` in a text, a URL or a regex isn't a comment.
+- `allowedComments` is tested on the comment's first line, without `//`, `/*` or `*`.
+- JavaScript and TypeScript only. A notice says when `files` matches others.
+- The preset [`chaperone/no-comments`](#no-comments) is this rule, with the comments that tools read already allowed.
+
+**`code` skips comments**, so a comment may name what the rule forbids:
 
 ```ts
 // Don't call fetch() here.           not reported
@@ -992,10 +1014,40 @@ Your own preset files can take settings too. Declare them, and write `{{name}}` 
 | `chaperone/presentational-components` | `*.presentational.tsx` files use no effects (`useEffect`, `useLayoutEffect`, `useInsertionEffect`, `fetch`, `XMLHttpRequest`) and no stateful hooks (`useState`, `useReducer`, `useContext`, `useImperativeHandle`). |
 | `chaperone/single-react-component-per-file` | At most one top-level React component per `*.tsx`/`*.jsx` file; test, spec, stories and story files are excluded. |
 | `chaperone/package-essentials` | `package.json` has `dev`, `build`, `test` and `lint` scripts. |
+| `chaperone/no-comments` | No comments in the code, except those that tools read. [Settings below](#no-comments). |
 | `chaperone/layered-architecture` | Feature-Sliced layers (`shared` → `entities` → `features` → `widgets` → `app`) under `src/`, public APIs for `src/features/*` and `src/entities/*`, no feature that uses another feature, and no files in `src/components`, `src/hooks` or `src/lib`. Setting: `root`, the folder that holds the layers (default `src`). |
 | `chaperone/react-layered` | The same layers plus presentational purity, pure-file purity, `.pure.test.ts` pairing (warning), feature public APIs, and no feature that uses another feature. Setting: `root` (default `src`). |
 | `chaperone/react-native-expo` | Files containing JSX use `.tsx`, no `console.log` (warning) and no inline style objects (warning) under `src/`; includes `src/**` and `app/**`, excludes `.expo` and the root `android` and `ios` projects. |
 | `chaperone/react-server-components` | Files starting with `"use client"` export only components (`PascalCase`) and hooks (`useX`). |
+
+#### No comments
+
+Agents write many comments, and later agents believe them, also when the code has moved on. `chaperone/no-comments` flags every one:
+
+```json
+{
+  "extends": [
+    {
+      "preset": "chaperone/no-comments",
+      "settings": {
+        "allowedIn": ["src/generated/**", "src/index.ts"],
+        "allowed": ["^SAFETY:", "^WHY:"]
+      }
+    }
+  ]
+}
+```
+
+| Setting | Default | |
+|---------|---------|---|
+| `files` | every JavaScript and TypeScript file | The files to look in. |
+| `allowedIn` | none | Files where any comment is fine. |
+| `allowed` | none | Comments that are fine anywhere, as regexes on their first line. A marker such as `WHY:` lets one comment through, and shows that someone meant it. |
+| `forTools` | see below | Comments that tools read. `[]` forbids those too. |
+
+Comments that change what a tool does pass by default: `@ts-expect-error`, `eslint-disable`, `prettier-ignore`, coverage and bundler hints, `/// <reference>`, `@type {...}` in JavaScript, licenses (`/*! ... */`).
+
+Does the project have many comments already? `chaperone baseline` records them, so only new ones fail.
 
 ## Other tools
 

@@ -1,11 +1,12 @@
 /**
- * What the lab measured over time, as two tables: `npm run lab:history`. It reads what
- * `npm run lab -- --record` and `npm run lab:compare -- --record` kept.
+ * What the lab measured over time, as three tables: `npm run lab:history`. It reads what
+ * `npm run lab`, `lab:compare` and `lab:comments` kept with `--record`.
  */
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMain } from "../tools/is-main.ts";
+import { CommentsSchema, type CommentsRun } from "./lab-comments.ts";
 import { ComparisonSchema, type Comparison } from "./lab-compare.ts";
 import { root, RunSchema, type LabRun } from "./lab.ts";
 
@@ -43,6 +44,11 @@ export function comparisonsTable(comparisons: readonly Comparison[]): string {
   return table(["App", "When (UTC)", "Rules", "Findings", "Same files", "Chaperone", "What for"], rows);
 }
 
+export function commentsTable(runs: readonly CommentsRun[]): string {
+  const rows = runs.map((run) => [run.app, day(run.at), String(run.comments), String(run.missed), String(run.extra), run.chaperone, run.note ?? ""]);
+  return table(["App", "When (UTC)", "Comments", "Missed", "Extra", "Chaperone", "What for"], rows);
+}
+
 function read<T>(file: string, schema: { parse(value: unknown): T }): T[] {
   return ["history", "private/history"]
     .map((folder) => join(root, "lab", folder, file))
@@ -54,5 +60,6 @@ function read<T>(file: string, schema: { parse(value: unknown): T }): T[] {
 if (isMain(import.meta.url)) {
   const byApp = (a: { app: string; at: string }, b: { app: string; at: string }) => a.app.localeCompare(b.app) || a.at.localeCompare(b.at);
   console.log(`Runs\n\n${runsTable(read("runs.jsonl", RunSchema).sort(byApp))}\n`);
-  console.log(`Old and new on the same rules, without their exceptions\n\n${comparisonsTable(read("comparisons.jsonl", ComparisonSchema).sort(byApp))}`);
+  console.log(`Old and new on the same rules, without their exceptions\n\n${comparisonsTable(read("comparisons.jsonl", ComparisonSchema).sort(byApp))}\n`);
+  console.log(`Comments, by TypeScript's parser and by Chaperone\n\n${commentsTable(read("comments.jsonl", CommentsSchema).sort(byApp))}`);
 }
