@@ -8,7 +8,7 @@ export const reactNativeExpoPreset: ChaperonePreset = {
     custom: [
       // ── File extension discipline ────────────────────────────────
       {
-        type: "regex",
+        type: "only-in",
         id: "preset/require-tsx-for-jsx",
         examples: {
           bad: [
@@ -19,18 +19,17 @@ export const reactNativeExpoPreset: ChaperonePreset = {
           ],
         },
         severity: "error",
-        pattern:
+        code:
           "(<[A-Z][a-zA-Z0-9]*\\s+[a-zA-Z]+=|<[A-Z][a-zA-Z0-9]*\\s*/>|<[A-Z][a-zA-Z0-9]*>[^<]*</[A-Z])",
         files: "**/*.ts",
         exclude: ["**/*.d.ts"],
         message: "Files containing JSX must use .tsx extension.",
-        mustMatch: false,
         reportOnce: true,
       },
 
       // ── No console.log in production code ────────────────────────
       {
-        type: "regex",
+        type: "only-in",
         id: "preset/no-console-log",
         examples: {
           bad: [
@@ -41,7 +40,7 @@ export const reactNativeExpoPreset: ChaperonePreset = {
           ],
         },
         severity: "warning",
-        pattern: "console\\.log\\s*\\(",
+        code: "console\\.log\\s*\\(",
         files: "src/**/*.{ts,tsx}",
         exclude: [
           "**/*.test.{ts,tsx}",
@@ -50,12 +49,11 @@ export const reactNativeExpoPreset: ChaperonePreset = {
         ],
         message:
           "Remove console.log before committing. Use a proper logger or remove the statement.",
-        mustMatch: false,
       },
 
       // ── No inline styles in components (prefer StyleSheet/NativeWind) ─
       {
-        type: "regex",
+        type: "only-in",
         id: "preset/no-inline-style-objects",
         examples: {
           bad: [
@@ -66,12 +64,11 @@ export const reactNativeExpoPreset: ChaperonePreset = {
           ],
         },
         severity: "warning",
-        pattern: "style=\\{\\{",
+        code: "style=\\{\\{",
         files: "src/**/*.tsx",
         exclude: ["**/*.test.tsx", "**/__tests__/**"],
         message:
           "Avoid inline style objects. Use StyleSheet.create or NativeWind classes instead.",
-        mustMatch: false,
       },
     ],
   },

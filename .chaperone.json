@@ -6,15 +6,17 @@
         "id": "require-package-metadata",
         "severity": "warning",
         "type": "package-fields",
-        "requiredFields": [
-          "name",
-          "version",
-          "description"
-        ],
+        "requiredFields": ["name", "version", "description"],
         "message": "Package.json should have name, version, and description fields"
       },
       {
         "id": "no-bun-commands",
+        "type": "only-in",
+        "severity": "error",
+        "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
+        "exclude": ["CHANGELOG.md", ".chaperone.json"],
+        "code": "\\bbunx\\s|\\bbun\\s+(install|run|test|add|link|x)\\b",
+        "message": "Use npm commands (npm install, npm run, npm test, npx). Chaperone runs on Node and ships on npm.",
         "examples": {
           "bad": [
             {"file": "README.md", "code": "Run `bun install` first.\n"}
@@ -23,18 +25,17 @@
             {"file": "README.md", "code": "Run `npm install` first.\n"}
           ]
         },
-        "severity": "error",
         "source": "CLAUDE.md",
-        "originalText": "Use npm, and no other package manager or runtime",
-        "type": "regex",
-        "pattern": "\\bbunx\\s|\\bbun\\s+(install|run|test|add|link|x)\\b",
-        "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
-        "exclude": ["CHANGELOG.md", ".chaperone.json"],
-        "message": "Use npm commands (npm install, npm run, npm test, npx). Chaperone runs on Node and ships on npm.",
-        "mustMatch": false
+        "originalText": "Use npm, and no other package manager or runtime"
       },
       {
         "id": "no-yarn-commands",
+        "type": "only-in",
+        "severity": "error",
+        "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
+        "exclude": ["**/*.md", ".chaperone.json"],
+        "code": "\\byarn\\s+(install|run|start|test|build|add)",
+        "message": "Use npm commands instead of yarn. This project uses npm.",
         "examples": {
           "bad": [
             {"file": "scripts/setup.sh", "code": "yarn install\n"}
@@ -43,18 +44,17 @@
             {"file": "scripts/setup.sh", "code": "npm install\n"}
           ]
         },
-        "severity": "error",
         "source": "CLAUDE.md",
-        "originalText": "Use npm, and no other package manager or runtime",
-        "type": "regex",
-        "pattern": "\\byarn\\s+(install|run|start|test|build|add)",
-        "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
-        "exclude": ["**/*.md", ".chaperone.json"],
-        "message": "Use npm commands instead of yarn. This project uses npm.",
-        "mustMatch": false
+        "originalText": "Use npm, and no other package manager or runtime"
       },
       {
         "id": "no-pnpm-commands",
+        "type": "only-in",
+        "severity": "error",
+        "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
+        "exclude": ["**/*.md", ".chaperone.json"],
+        "code": "\\bpnpm\\s+(install|run|start|test|build|add)",
+        "message": "Use npm commands instead of pnpm. This project uses npm.",
         "examples": {
           "bad": [
             {"file": "scripts/setup.sh", "code": "pnpm install\n"}
@@ -63,15 +63,8 @@
             {"file": "scripts/setup.sh", "code": "npm install\n"}
           ]
         },
-        "severity": "error",
         "source": "CLAUDE.md",
-        "originalText": "Use npm, and no other package manager or runtime",
-        "type": "regex",
-        "pattern": "\\bpnpm\\s+(install|run|start|test|build|add)",
-        "files": "**/*.{md,json,js,ts,sh,yml,yaml}",
-        "exclude": ["**/*.md", ".chaperone.json"],
-        "message": "Use npm commands instead of pnpm. This project uses npm.",
-        "mustMatch": false
+        "originalText": "Use npm, and no other package manager or runtime"
       },
       {
         "id": "no-tsx-extension",
@@ -87,7 +80,9 @@
         "source": "CLAUDE.md",
         "originalText": "Use `.ts` extension for all TypeScript files (no `.tsx` needed - this is a CLI tool)",
         "type": "retired-path",
-        "paths": [{ "pattern": "src/**/*.tsx", "reason": "This is a CLI tool: TypeScript files end in .ts" }],
+        "paths": [
+          {"pattern": "src/**/*.tsx", "reason": "This is a CLI tool: TypeScript files end in .ts"}
+        ],
         "message": "Use .ts extension for all TypeScript files. No .tsx needed - this is a CLI tool."
       },
       {
@@ -96,17 +91,10 @@
         "source": "CLAUDE.md",
         "originalText": "Chaperone runs on Node",
         "type": "package-fields",
-        "requiredFields": [
-          "scripts.dev",
-          "scripts.build"
-        ],
-        "fieldPatterns": {
-          "scripts.dev": "^node\\s+",
-          "scripts.build": "^node\\s+"
-        },
+        "requiredFields": ["scripts.dev", "scripts.build"],
+        "fieldPatterns": {"scripts.dev": "^node\\s+", "scripts.build": "^node\\s+"},
         "message": "package.json scripts run on Node: dev and build start with node"
       },
-
       {
         "id": "package-ships-dist",
         "severity": "error",
@@ -123,7 +111,6 @@
         },
         "message": "The package runs from dist/ (compiled by npm run build before npm pack), on Node 24 or later"
       },
-
       {
         "id": "oxlint",
         "type": "command",
@@ -134,9 +121,14 @@
         "timeoutMs": 120000,
         "message": "oxlint"
       },
-
       {
         "id": "no-bun-apis-in-source",
+        "type": "only-in",
+        "severity": "error",
+        "files": "{src,tools}/**/*.ts",
+        "exclude": ["tools/oxlint/anti-slop/**"],
+        "code": "\\bBun\\.\\w+\\s*\\(|\\bnew\\s+Bun\\.|\\btypeof\\s+Bun\\.|\\bBun\\.\\w+\\.\\w|from\\s+[\"']bun[\"']",
+        "message": "Chaperone runs on Node (MAR-6001): use node: modules (child_process, fs, http), node:test and src/utils (which, glob), not Bun's APIs.",
         "examples": {
           "bad": [
             {"file": "src/read.ts", "code": "const text = await Bun.file(path).text();\n"}
@@ -144,24 +136,24 @@
           "good": [
             {"file": "src/read.ts", "code": "import { readFile } from \"node:fs/promises\";\n\nconst text = await readFile(path, \"utf8\");\n"}
           ]
-        },
-        "severity": "error",
-        "type": "regex",
-        "pattern": "\\bBun\\.\\w+\\s*\\(|\\bnew\\s+Bun\\.|\\btypeof\\s+Bun\\.|\\bBun\\.\\w+\\.\\w|from\\s+[\"']bun[\"']",
-        "files": "{src,tools}/**/*.ts",
-        "exclude": ["tools/oxlint/anti-slop/**"],
-        "message": "Chaperone runs on Node (MAR-6001): use node: modules (child_process, fs, http), node:test and src/utils (which, glob), not Bun's APIs.",
-        "mustMatch": false
+        }
       },
-
       {
         "id": "module-boundaries",
         "examples": {
           "bad": [
-            {"file": "src/utils/text.ts", "code": "import type { CheckResult } from \"../check/types.ts\";\n", "with": {"src/check/types.ts": "export interface CheckResult {}\n"}}
+            {
+              "file": "src/utils/text.ts",
+              "code": "import type { CheckResult } from \"../check/types.ts\";\n",
+              "with": {"src/check/types.ts": "export interface CheckResult {}\n"}
+            }
           ],
           "good": [
-            {"file": "src/presets/types.ts", "code": "import type { CustomRule } from \"../check/types.ts\";\n", "with": {"src/check/types.ts": "export interface CustomRule {}\n"}}
+            {
+              "file": "src/presets/types.ts",
+              "code": "import type { CustomRule } from \"../check/types.ts\";\n",
+              "with": {"src/check/types.ts": "export interface CustomRule {}\n"}
+            }
           ]
         },
         "type": "import-boundary",
@@ -198,7 +190,6 @@
           }
         }
       },
-
       {
         "id": "rule-runner-contract",
         "examples": {
@@ -218,19 +209,17 @@
           "src/check/rules/ai-instructions.ts",
           "**/*.test.ts"
         ],
-        "assertions": {
-          "mustBeModule": true,
-          "mustExportNamed": true
-        },
-        "requiredPatterns": [
-          "export async function run\\w+Rule",
-          "export function is\\w+Rule"
-        ],
+        "assertions": {"mustBeModule": true, "mustExportNamed": true},
+        "requiredPatterns": ["export async function run\\w+Rule", "export function is\\w+Rule"],
         "message": "Rule files must export a runXxxRule async function and an isXxxRule type guard"
       },
-
       {
         "id": "utils-isolation",
+        "type": "only-in",
+        "severity": "error",
+        "files": "src/utils/**/*.ts",
+        "import": ["../check", "../init", "../presets"],
+        "message": "Utils must not import from application modules (check, init, presets)",
         "examples": {
           "bad": [
             {"file": "src/utils/text.ts", "code": "import { check } from \"../check/index.ts\";\n"}
@@ -238,50 +227,49 @@
           "good": [
             {"file": "src/utils/text.ts", "code": "import { glob } from \"./glob.ts\";\n"}
           ]
-        },
-        "type": "forbidden-import",
-        "severity": "error",
-        "files": "src/utils/**/*.ts",
-        "restrictions": [
-          {
-            "source": "\\.\\./(check|init|presets)/",
-            "allowedIn": [],
-            "message": "Utils must not import from application modules (check, init, presets)"
-          }
-        ]
+        }
       },
-
       {
         "id": "launcher-stays-light",
+        "type": "only-in",
+        "severity": "error",
+        "files": "src/launcher/**/*.ts",
+        "exclude": ["**/*.test.ts"],
+        "import": "zod",
+        "message": "The launcher runs before every command, also when it hands over to a pinned version: it must not load zod",
         "examples": {
           "bad": [
-            {"file": "src/launcher/pin.ts", "code": "import { z } from \"zod\";\n"},
+            {"file": "src/launcher/pin.ts", "code": "import { z } from \"zod\";\n"}
+          ],
+          "good": [
+            {"file": "src/launcher/pin.ts", "code": "import { parseArgs } from \"../utils/args.ts\";\n"}
+          ]
+        }
+      },
+      {
+        "id": "launcher-loads-no-commands",
+        "type": "only-in",
+        "severity": "error",
+        "files": "src/launcher/**/*.ts",
+        "exclude": ["**/*.test.ts"],
+        "import": "/^\\.\\./(check|init|presets|main)(\\.ts$|/|$)/",
+        "message": "The launcher must not load the commands: they run only when this binary, not a pinned version, runs the command",
+        "examples": {
+          "bad": [
             {"file": "src/launcher/pin.ts", "code": "import { main } from \"../main.ts\";\n"}
           ],
           "good": [
             {"file": "src/launcher/pin.ts", "code": "import { parseArgs } from \"../utils/args.ts\";\n"}
           ]
-        },
-        "type": "forbidden-import",
-        "severity": "error",
-        "files": "src/launcher/**/*.ts",
-        "exclude": ["**/*.test.ts"],
-        "restrictions": [
-          {
-            "source": "^zod",
-            "allowedIn": [],
-            "message": "The launcher runs before every command, also when it hands over to a pinned version: it must not load zod"
-          },
-          {
-            "source": "^\\.\\./(check|init|presets|main)(\\.ts$|/|$)",
-            "allowedIn": [],
-            "message": "The launcher must not load the commands: they run only when this binary, not a pinned version, runs the command"
-          }
-        ]
+        }
       },
-
       {
         "id": "launcher-loads-lazily",
+        "type": "only-in",
+        "severity": "error",
+        "files": "src/{cli.ts,launcher/index.ts,launcher/context.ts}",
+        "code": "^\\s*import\\s(?!type\\b)[^;]*from\\s+[\"']\\./(main|check|init|presets|index|install|commands|config-text)(\\.ts)?[\"'/]",
+        "message": "Loaded lazily (await import(...)) on purpose: a static import here makes every hand-over to a pinned version load it (the commands with zod, or node:crypto and node:util)",
         "examples": {
           "bad": [
             {"file": "src/cli.ts", "code": "import { main } from \"./main.ts\";\n"}
@@ -289,16 +277,16 @@
           "good": [
             {"file": "src/cli.ts", "code": "import type { Main } from \"./main.ts\";\nconst { main } = await import(\"./main.ts\");\n"}
           ]
-        },
-        "type": "regex",
-        "severity": "error",
-        "files": "src/{cli.ts,launcher/index.ts,launcher/context.ts}",
-        "pattern": "^\\s*import\\s(?!type\\b)[^;]*from\\s+[\"']\\./(main|check|init|presets|index|install|commands|config-text)(\\.ts)?[\"'/]",
-        "message": "Loaded lazily (await import(...)) on purpose: a static import here makes every hand-over to a pinned version load it (the commands with zod, or node:crypto and node:util)"
+        }
       },
-
       {
         "id": "rules-no-cross-module",
+        "type": "only-in",
+        "severity": "error",
+        "files": "src/check/rules/*.ts",
+        "exclude": ["src/check/rules/index.ts"],
+        "import": "../formatters",
+        "message": "Rule implementations must not import from formatters",
         "examples": {
           "bad": [
             {"file": "src/check/rules/regex.ts", "code": "import { formatText } from \"../formatters/text.ts\";\n"}
@@ -306,20 +294,8 @@
           "good": [
             {"file": "src/check/rules/regex.ts", "code": "import { truncate } from \"../../utils/text.ts\";\n"}
           ]
-        },
-        "type": "forbidden-import",
-        "severity": "error",
-        "files": "src/check/rules/*.ts",
-        "exclude": ["src/check/rules/index.ts"],
-        "restrictions": [
-          {
-            "source": "\\.\\./formatters/",
-            "allowedIn": [],
-            "message": "Rule implementations must not import from formatters"
-          }
-        ]
+        }
       },
-
       {
         "id": "no-deprecated-paths",
         "examples": {
@@ -333,16 +309,8 @@
         "type": "retired-path",
         "severity": "error",
         "paths": [
-          {
-            "pattern": "src/helpers/**/*",
-            "reason": "Use src/utils/ for utility functions",
-            "migratedTo": "src/utils/"
-          },
-          {
-            "pattern": "src/lib/**/*",
-            "reason": "Use src/utils/ for shared libraries",
-            "migratedTo": "src/utils/"
-          },
+          {"pattern": "src/helpers/**/*", "reason": "Use src/utils/ for utility functions", "migratedTo": "src/utils/"},
+          {"pattern": "src/lib/**/*", "reason": "Use src/utils/ for shared libraries", "migratedTo": "src/utils/"},
           {
             "pattern": "src/types/**/*",
             "reason": "Types belong in their module's types.ts file",

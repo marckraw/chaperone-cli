@@ -8,7 +8,7 @@ export const presentationalComponentsPreset: ChaperonePreset = {
     custom: [
       // ── No side effects in .presentational.tsx ───────────────────
       {
-        type: "file-contract",
+        type: "only-in",
         id: "preset/presentational-no-side-effects",
         examples: {
           bad: [
@@ -20,7 +20,7 @@ export const presentationalComponentsPreset: ChaperonePreset = {
         },
         severity: "error",
         files: "**/*.presentational.tsx",
-        forbiddenPatterns: [
+        code: [
           "\\buseEffect\\s*\\(",
           "\\buseLayoutEffect\\s*\\(",
           "\\buseInsertionEffect\\s*\\(",
@@ -32,7 +32,7 @@ export const presentationalComponentsPreset: ChaperonePreset = {
 
       // ── No stateful hooks in .presentational.tsx ─────────────────
       {
-        type: "file-contract",
+        type: "only-in",
         id: "preset/presentational-no-stateful-hooks",
         examples: {
           bad: [
@@ -44,7 +44,7 @@ export const presentationalComponentsPreset: ChaperonePreset = {
         },
         severity: "error",
         files: "**/*.presentational.tsx",
-        forbiddenPatterns: [
+        code: [
           "\\buseState\\s*\\(",
           "\\buseReducer\\s*\\(",
           "\\buseContext\\s*\\(",

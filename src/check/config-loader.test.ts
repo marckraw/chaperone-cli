@@ -48,9 +48,9 @@ describe("loadConfigWithDiagnostics", () => {
       ".chaperone.json": json({
         rules: {
           custom: [
-            { ...VALID_RULES.regex, id: "a", severity: "eror" },
-            { ...VALID_RULES.regex, id: "b", type: "relationship" },
-            { ...VALID_RULES.regex, id: "c", files: undefined },
+            { ...VALID_RULES["only-in"], id: "a", severity: "eror" },
+            { ...VALID_RULES["only-in"], id: "b", type: "relationship" },
+            { ...VALID_RULES["only-in"], id: "c", files: undefined },
           ],
         },
       }),
@@ -64,7 +64,7 @@ describe("loadConfigWithDiagnostics", () => {
   test("removes disabled rules even without extends", () => {
     const cwd = makeProject({
       ".chaperone.json": json({
-        rules: { custom: [VALID_RULES.regex, { ...VALID_RULES["package-fields"], disabled: true }] },
+        rules: { custom: [VALID_RULES["only-in"], { ...VALID_RULES["package-fields"], disabled: true }] },
       }),
     });
     const loaded = loadConfigWithDiagnostics(cwd);
@@ -101,7 +101,7 @@ describe("loadConfigWithDiagnostics", () => {
       ".chaperone.json": json({
         extends: ["chaperone/pure-functions"],
         rules: {
-          custom: [{ ...VALID_RULES.regex, id: "preset/pure-no-api-imports", severity: "warning" }],
+          custom: [{ ...VALID_RULES["only-in"], id: "preset/pure-no-api-imports", severity: "warning" }],
         },
       }),
     });
@@ -137,8 +137,8 @@ describe("loadConfigWithDiagnostics", () => {
   test("resolves nested extends relative to the preset that declares them", () => {
     const cwd = makeProject({
       ".chaperone.json": json({ extends: ["./presets/a.json"] }),
-      "presets/a.json": json({ extends: ["./b.json"], rules: { custom: [{ ...VALID_RULES.regex, id: "from-a" }] } }),
-      "presets/b.json": json({ rules: { custom: [{ ...VALID_RULES.regex, id: "from-b" }] } }),
+      "presets/a.json": json({ extends: ["./b.json"], rules: { custom: [{ ...VALID_RULES["only-in"], id: "from-a" }] } }),
+      "presets/b.json": json({ rules: { custom: [{ ...VALID_RULES["only-in"], id: "from-b" }] } }),
     });
     assert.deepStrictEqual(ruleIds(cwd), ["from-b", "from-a"]);
   });
@@ -191,12 +191,12 @@ describe("loadConfigWithDiagnostics", () => {
 
 describe("loadConfigWithDiagnostics: shared presets", () => {
   test("a preset reached through two extends paths is applied once, keeping overrides", () => {
-    const shared = { rules: { custom: [{ ...VALID_RULES.regex, id: "shared-rule", severity: "warning" }] } };
+    const shared = { rules: { custom: [{ ...VALID_RULES["only-in"], id: "shared-rule", severity: "warning" }] } };
     const cwd = makeProject({
       ".chaperone.json": JSON.stringify({ extends: ["./b.json", "./c.json"] }),
       "b.json": JSON.stringify({
         extends: ["./d.json"],
-        rules: { custom: [{ ...VALID_RULES.regex, id: "shared-rule", severity: "error" }] },
+        rules: { custom: [{ ...VALID_RULES["only-in"], id: "shared-rule", severity: "error" }] },
       }),
       "c.json": JSON.stringify({ extends: ["./d.json"] }),
       "d.json": JSON.stringify(shared),

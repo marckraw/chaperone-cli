@@ -2,7 +2,7 @@
 
 Chaperone ships as the npm package `chaperone-cli`, for Node 24 or later. The command is still `chaperone`. Versions up to 0.12 were binaries, installed with `install.sh`, a download step in CI or a wrapper script, and pinned with `chaperoneVersion` in `.chaperone.json`. Those releases stay on GitHub, so an old pin keeps working until its repository moves. Newer versions are on npm only.
 
-A repository moves once, in one pull request, and this section is all you need for it. The rest of the file is reference: [what 0.15 changed](#coming-from-014-what-015-changed) for every repository that installs 0.15 or later, [what changed in the checks](#what-changed-in-the-checks-before-013) for repositories older than 0.12, [moving checks into Chaperone](#moving-checks-into-chaperone), and the [history of the binaries](#history-the-binaries-010-to-012). **Don't follow the history's steps** (`chaperone pin`, `chaperone default`, `install.sh`, `CHAPERONE_VERSION=pinned`, the wrapper parity check): they explain how a repository got where it is, not how it moves to npm.
+A repository moves once, in one pull request, and this section is all you need for it. The rest of the file is reference: what [0.16](#coming-from-015-what-016-changed) and [0.15](#coming-from-014-what-015-changed) changed, for every repository that installs that version or a later one, [what changed in the checks](#what-changed-in-the-checks-before-013) for repositories older than 0.12, [moving checks into Chaperone](#moving-checks-into-chaperone), and the [history of the binaries](#history-the-binaries-010-to-012). **Don't follow the history's steps** (`chaperone pin`, `chaperone default`, `install.sh`, `CHAPERONE_VERSION=pinned`, the wrapper parity check): they explain how a repository got where it is, not how it moves to npm.
 
 ## Steps
 
@@ -166,10 +166,44 @@ Binaries look for updates among the GitHub releases, and the newest release ther
 
 # Coming from 0.15: what 0.16 changed
 
-**`regex` rules and `checkPatterns` in `forbidden-import` skip comments** in JavaScript and TypeScript files. Before, `// don't call fetch() here` broke a rule against `fetch(`.
+## `only-in` replaces three ways to forbid code
+
+`regex`, `forbidden-import`, and `forbiddenPatterns` and `assertions.mustNotImport` in `file-contract` are gone. A config that still has one fails with exit code 2 and says what to write.
+
+A script in this repository converts a config and the local files it extends. Run it from a clone of chaperone-cli, on a clean git tree:
+
+```sh
+node scripts/convert-config.ts <path to .chaperone.json>
+```
+
+It prints what needs a look. By hand:
+
+| Before | After |
+|---|---|
+| `regex`: `pattern` | `only-in`: `code` |
+| `regex` with `mustMatch: true` (or `forbidden: false`) | `file-contract`: `requiredPatterns`. Write `(?m:…)` around a pattern with `^` or `$`, as they mean the file's start and end there |
+| `forbidden-import`: a restriction's `source` | `only-in`: `import`. A regex goes between slashes (`"/^@acme\\//"`), a module's name doesn't (`"zod"`) |
+| `forbidden-import`: a `checkPatterns` entry's `pattern` | `only-in`: `code`. If it has `^` or `$`, add `"flags": ""` to keep their meaning |
+| several entries with their own `message` or `allowedIn` | one rule each |
+| `file-contract`: `forbiddenPatterns` | `only-in`: `code`, a list, with `"flags": ""` if one has `^` or `$` |
+| `file-contract`: `assertions.mustNotImport` | `only-in`: `import`, a list, with `"includeTypeImports": true` |
+
+**Check these after converting:**
+
+- **More findings in a file that already had one.** Every place is reported, where `checkPatterns` and `forbiddenPatterns` stopped at the first. For one a file, set `"reportOnce": true`.
+- **The baseline doesn't match.** Its entries name the rule's type (`regex/no-todo`), which is now `only-in/no-todo`. Convert first and fix nothing else, look at what `chaperone check` reports, then rewrite the baseline with `chaperone baseline --allow-growth`. Scripts that read rule names from the report need the new name too.
+- **A module's name covers what is under it.** `"react-dom"` now also forbids `react-dom/client`, which `mustNotImport` let pass.
+
+**These fail silently:**
+
+- **`code` doesn't look in comments**, where all the old ones did. See [below](#comments-are-skipped).
+- **A preset's rule you replace by its id** keeps your old copy until you convert it. The rules of `pure-functions`, `presentational-components`, `react-layered` and `react-native-expo` that forbid code are `only-in` rules now, with the same ids.
+
+## Comments are skipped
+
+**Rules that look for code (`only-in`) skip comments** in JavaScript and TypeScript files. Before, `// don't call fetch() here` broke a rule against `fetch(`.
 
 - **Fails silently: a rule about comments finds nothing any more**, such as one against `TODO`, `@ts-ignore` or `eslint-disable`. Add `"in": "file"` to it. `chaperone check` warns when the pattern starts with one of these, but not when it comes later in the pattern, so look through your patterns once.
-- **Fails loudly: `"mustMatch": true` for text in a comment**, such as a license header, now reports every file. Add `"in": "file"`.
 - **You can delete the hand-written "not in a comment" part** of a pattern, usually a lookbehind such as `(?<!^[ \t]*(?:\*|\/\/|\/\*)[^\n]*)`. Leaving it in does no harm, but it's slow and it misses a comment after code.
 - **If there is a baseline, run `chaperone baseline`** to remove the entries for matches in comments.
 

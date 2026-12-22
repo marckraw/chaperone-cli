@@ -24,10 +24,10 @@ describe("validateRule", () => {
   }
 
   test("rejects an unknown rule type with a suggestion", () => {
-    const errors = errorsOf({ ...VALID_RULES.regex, type: "regexp" });
+    const errors = errorsOf({ ...VALID_RULES["only-in"], type: "only-inn" });
     assert.strictEqual(errors.length, 1);
-    assert.ok(errors[0]!.message.includes('unknown rule type "regexp"'));
-    assert.ok(errors[0]!.message.includes('did you mean "regex"'));
+    assert.ok(errors[0]!.message.includes('unknown rule type "only-inn"'));
+    assert.ok(errors[0]!.message.includes('did you mean "only-in"'));
     assert.strictEqual(errors[0]!.ruleId, "no-console");
   });
 
@@ -35,7 +35,7 @@ describe("validateRule", () => {
     test(`explains how to migrate the removed ${type} type`, () => {
       const errors = errorsOf({ type, id: "old", severity: "error" });
       assert.strictEqual(errors.length, 1);
-      assert.ok(errors[0]!.message.includes("removed in chaperone 0.5.0"));
+      assert.ok(errors[0]!.message.includes("removed in chaperone 0."));
     });
   }
 
@@ -51,15 +51,21 @@ describe("validateRule", () => {
     assert.ok(error!.message.includes("file-contract"));
   });
 
+  test("says where the forbidding parts of file-contract went", () => {
+    const contract = { type: "file-contract", id: "x", severity: "error", files: "a", requiredPatterns: ["b"] };
+    assert.match(errorsOf({ ...contract, forbiddenPatterns: ["c"] })[0]!.message, /"code" of an "only-in" rule/);
+    assert.match(errorsOf({ ...contract, assertions: { mustNotImport: ["c"] } })[0]!.message, /"import" of an "only-in" rule/);
+  });
+
   test("rejects an invalid severity and suggests the right one", () => {
-    const errors = errorsOf({ ...VALID_RULES.regex, severity: "eror" });
+    const errors = errorsOf({ ...VALID_RULES["only-in"], severity: "eror" });
     assert.strictEqual(errors.length, 1);
     assert.ok(errors[0]!.message.includes('"severity" must be one of "error", "warning"'));
     assert.ok(errors[0]!.message.includes('did you mean "error"'));
   });
 
   test("names a missing required field and the rule it belongs to", () => {
-    const { files: _files, ...withoutFiles } = VALID_RULES.regex;
+    const { files: _files, ...withoutFiles } = VALID_RULES["only-in"];
     const errors = errorsOf(withoutFiles);
     assert.strictEqual(errors.length, 1);
     assert.strictEqual(errors[0]!.message, 'missing required field "files"');
@@ -68,8 +74,8 @@ describe("validateRule", () => {
   });
 
   test("requires severity, id and type", () => {
-    assert.strictEqual(errorsOf({ ...VALID_RULES.regex, severity: undefined })[0]!.message, 'missing required field "severity"');
-    assert.strictEqual(errorsOf({ ...VALID_RULES.regex, id: undefined })[0]!.message, 'missing required field "id"');
+    assert.strictEqual(errorsOf({ ...VALID_RULES["only-in"], severity: undefined })[0]!.message, 'missing required field "severity"');
+    assert.strictEqual(errorsOf({ ...VALID_RULES["only-in"], id: undefined })[0]!.message, 'missing required field "id"');
     assert.strictEqual(errorsOf({ id: "x", severity: "error" })[0]!.message, 'missing required field "type"');
   });
 
@@ -79,12 +85,12 @@ describe("validateRule", () => {
   });
 
   test("warns about unknown fields with a suggestion but does not fail", () => {
-    const result = validateRule({ ...VALID_RULES.regex, mustmatch: true }, ".chaperone.json", PATH);
+    const result = validateRule({ ...VALID_RULES["only-in"], reportonce: true }, ".chaperone.json", PATH);
     assert.notStrictEqual(result.rule, null);
     assert.strictEqual(result.diagnostics.length, 1);
     assert.strictEqual(result.diagnostics[0]!.level, "warning");
-    assert.ok(result.diagnostics[0]!.message.includes('unknown field "mustmatch"'));
-    assert.ok(result.diagnostics[0]!.message.includes('did you mean "mustMatch"'));
+    assert.ok(result.diagnostics[0]!.message.includes('unknown field "reportonce"'));
+    assert.ok(result.diagnostics[0]!.message.includes('did you mean "reportOnce"'));
   });
 
   test("warns about unknown nested fields", () => {
@@ -95,32 +101,13 @@ describe("validateRule", () => {
     assert.ok(warnings[0]!.message.includes('unknown field "layers.shared.allowImports"'));
   });
 
-  test("accepts forbidden as a deprecated alias of mustMatch: false", () => {
-    const result = validateRule({ ...VALID_RULES.regex, forbidden: true }, ".chaperone.json", PATH);
-    assertMatchObject(result.rule, { mustMatch: false });
-    assert.ok(!("forbidden" in result.rule!));
-    assert.strictEqual(result.diagnostics.length, 1);
-    assert.strictEqual(result.diagnostics[0]!.level, "warning");
-    assert.ok(result.diagnostics[0]!.message.includes('"forbidden" is deprecated'));
-  });
-
-  test("forbidden: false means the pattern is required", () => {
-    const result = validateRule({ ...VALID_RULES.regex, forbidden: false }, ".chaperone.json", PATH);
-    assertMatchObject(result.rule, { mustMatch: true });
-  });
-
-  test("rejects forbidden contradicting mustMatch", () => {
-    const errors = errorsOf({ ...VALID_RULES.regex, forbidden: true, mustMatch: true });
-    assert.ok(errors[0]!.message.includes("contradicts"));
-  });
-
   test("rejects invalid regular expressions", () => {
-    const errors = errorsOf({ ...VALID_RULES.regex, pattern: "(unclosed" });
-    assert.ok(errors[0]!.message.includes('"pattern" is not a valid regular expression'));
+    const errors = errorsOf({ ...VALID_RULES["only-in"], code: "(unclosed" });
+    assert.ok(errors[0]!.message.includes('"code" is not a valid regular expression'));
   });
 
   test("rejects invalid globs", () => {
-    const errors = errorsOf({ ...VALID_RULES.regex, files: "src/**/*.{ts,tsx" });
+    const errors = errorsOf({ ...VALID_RULES["only-in"], files: "src/**/*.{ts,tsx" });
     assert.ok(errors[0]!.message.includes('"files" is not a valid glob'));
   });
 
@@ -134,7 +121,7 @@ describe("validateRule", () => {
 
   test("rejects rules that define nothing to check", () => {
     assert.ok(errorsOf({ type: "file-contract", id: "x", severity: "error", files: "a" })[0]!.message.includes("defines nothing to check"));
-    assert.ok(errorsOf({ type: "forbidden-import", id: "x", severity: "error", files: "a", restrictions: [] })[0]!.message.includes("defines nothing to check"));
+    assert.ok(errorsOf({ type: "only-in", id: "x", severity: "error", files: "a", message: "m" })[0]!.message.includes("defines nothing to look for"));
   });
 
   test("accepts the 0.12 options: exceptionsFile, capture transforms and command result lists", () => {
@@ -205,7 +192,7 @@ describe("validateRule: the wording of shape errors", () => {
   const cases: Array<[string, unknown, Array<[path: string, message: string]>]> = [
     [
       "an enum given a value that is not a string",
-      { ...VALID_RULES.regex, severity: 2 },
+      { ...VALID_RULES["only-in"], severity: 2 },
       [["rules.custom[0].severity", `"severity" must be a 'error' | 'warning' (got number)`]],
     ],
     [

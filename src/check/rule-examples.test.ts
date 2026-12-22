@@ -11,12 +11,12 @@ const BAD = { file: "src/query.ts", code: "console.log(name);\n" };
 const GOOD = { file: "src/query.ts", code: "return name;\n" };
 
 const noConsole = (examples?: RuleExamples, overrides: object = {}) => ({
-  type: "regex",
+  type: "only-in",
   id: "no-console",
   severity: "error",
   files: "src/**/*.ts",
   exclude: ["src/cli.ts"],
-  pattern: "\\bconsole\\.",
+  code: "\\bconsole\\.",
   message: "Return the text",
   ...(examples && { examples }),
   ...overrides,
@@ -37,11 +37,11 @@ describe("a rule's examples", () => {
   });
 
   test("fail the check when a bad one is missed, even if the rule is a warning", async () => {
-    const summary = await run([noConsole({ bad: [BAD, BAD] }, { pattern: "^print", severity: "warning" })]);
+    const summary = await run([noConsole({ bad: [BAD, BAD] }, { code: "^print", severity: "warning" })]);
     assert.equal(summary.success, false);
     assert.deepEqual(summary.results.map((result) => [result.rule, result.ruleError, result.message]), [
-      ["regex/no-console", true, "Bad example 1 (src/query.ts) is not flagged: the rule doesn't catch it. Fix the rule, or the example."],
-      ["regex/no-console", true, "Bad example 2 (src/query.ts) is not flagged: the rule doesn't catch it. Fix the rule, or the example."],
+      ["only-in/no-console", true, "Bad example 1 (src/query.ts) is not flagged: the rule doesn't catch it. Fix the rule, or the example."],
+      ["only-in/no-console", true, "Bad example 2 (src/query.ts) is not flagged: the rule doesn't catch it. Fix the rule, or the example."],
     ]);
   });
 
@@ -108,7 +108,7 @@ describe("examples in the config", () => {
 });
 
 describe("examples in the reports", () => {
-  const rules = [noConsole({ bad: [BAD], good: [GOOD] }), noConsole(undefined, { id: "other", pattern: "nothing" })];
+  const rules = [noConsole({ bad: [BAD], good: [GOOD] }), noConsole(undefined, { id: "other", code: "nothing" })];
   const files = { "src/a.ts": "console.log(1);\nconsole.log(2);\n" };
 
   test("text and ai show them once per rule, and count the rules without", async () => {
@@ -130,7 +130,7 @@ describe("examples in the reports", () => {
   });
 
   test("a rule that is wrong itself shows none", async () => {
-    const output = format(await run([noConsole({ bad: [BAD] }, { pattern: "^print" })]), "text");
+    const output = format(await run([noConsole({ bad: [BAD] }, { code: "^print" })]), "text");
     assert.doesNotMatch(output, /Wrong \(/);
   });
 

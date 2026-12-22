@@ -52,10 +52,10 @@ describe("built-in presets", () => {
         "src/untested.pure.ts": 'import { get } from "./user.api";\nconsole.log(get);\n',
         "src/orphan.pure.test.ts": "",
       }), [
-      "file-contract/preset/pure-no-side-effects src/untested.pure.ts",
       "file-pairing/preset/pure-files-need-tests src/untested.pure.ts",
       "file-pairing/preset/pure-tests-need-source src/orphan.pure.test.ts",
-      "regex/preset/pure-no-api-imports src/untested.pure.ts",
+      "only-in/preset/pure-no-api-imports src/untested.pure.ts",
+      "only-in/preset/pure-no-side-effects src/untested.pure.ts",
     ]);
   });
 
@@ -64,8 +64,8 @@ describe("built-in presets", () => {
         "src/Card.presentational.tsx": "export const Card = () => <div />;\n",
         "src/List.presentational.tsx": "useEffect(() => {});\nconst [a] = useState(0);\n",
       }), [
-      "file-contract/preset/presentational-no-side-effects src/List.presentational.tsx",
-      "file-contract/preset/presentational-no-stateful-hooks src/List.presentational.tsx",
+      "only-in/preset/presentational-no-side-effects src/List.presentational.tsx",
+      "only-in/preset/presentational-no-stateful-hooks src/List.presentational.tsx",
     ]);
   });
 
@@ -108,10 +108,10 @@ describe("built-in presets", () => {
         "src/shared/ui/Card.presentational.tsx": "useState(0);\n",
         "src/shared/lib/date.pure.ts": "setTimeout(() => {}, 1);\n",
       }), [
-      "file-contract/preset/presentational-purity src/shared/ui/Card.presentational.tsx",
-      "file-contract/preset/pure-file-purity src/shared/lib/date.pure.ts",
       "file-pairing/preset/pure-files-need-tests src/shared/lib/date.pure.ts",
       "import-boundary/preset/fsd-layers src/entities/user/model.ts",
+      "only-in/preset/presentational-purity src/shared/ui/Card.presentational.tsx",
+      "only-in/preset/pure-file-purity src/shared/lib/date.pure.ts",
     ]);
   });
 
@@ -122,9 +122,9 @@ describe("built-in presets", () => {
         "src/log.tsx": 'console.log("x");\nexport const A = () => <View style={{ flex: 1 }} />;\n',
         "src/log.test.tsx": 'console.log("x");\n',
       }), [
-      "regex/preset/no-console-log src/log.tsx",
-      "regex/preset/no-inline-style-objects src/log.tsx",
-      "regex/preset/require-tsx-for-jsx src/screen.ts",
+      "only-in/preset/no-console-log src/log.tsx",
+      "only-in/preset/no-inline-style-objects src/log.tsx",
+      "only-in/preset/require-tsx-for-jsx src/screen.ts",
     ]);
   });
 

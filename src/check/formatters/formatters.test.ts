@@ -9,7 +9,7 @@ function result(overrides: Partial<CheckResult> = {}): CheckResult {
     file: "src/a.ts",
     line: 3,
     column: 5,
-    rule: "regex/no-console",
+    rule: "only-in/no-console",
     message: "No console.log",
     severity: "error",
     source: "custom",
@@ -29,10 +29,10 @@ function summary(overrides: Partial<CheckSummary> = {}): CheckSummary {
     results,
     bySource: {},
     rules: [
-      { id: "no-console", type: "regex", status: "passed", filesChecked: 4, errors: 0, warnings: 0, notices: [] },
+      { id: "no-console", type: "only-in", status: "passed", filesChecked: 4, errors: 0, warnings: 0, notices: [] },
       {
         id: "vue-only",
-        type: "regex",
+        type: "only-in",
         status: "no-files",
         filesChecked: 0,
         errors: 0,
@@ -61,7 +61,7 @@ describe("status line", () => {
 
   test("a complete pass is plain PASSED", () => {
     const complete = summary({
-      rules: [{ id: "no-console", type: "regex", status: "passed", filesChecked: 4, errors: 0, warnings: 0, notices: [] }],
+      rules: [{ id: "no-console", type: "only-in", status: "passed", filesChecked: 4, errors: 0, warnings: 0, notices: [] }],
       disabledRules: [],
       diagnostics: [],
     });
@@ -99,17 +99,17 @@ describe("formatAI", () => {
     const many = Array.from({ length: 25 }, (_, index) => result({ file: `src/f${String(index).padStart(2, "0")}.ts` }));
     const output = formatAI(summary({ results: many }), { maxPerRule: 20 });
     assert.strictEqual(output.match(/— ERROR: No console\.log/g)!.length, 20);
-    assert.ok(output.includes("… and 5 more for `regex/no-console`"));
+    assert.ok(output.includes("… and 5 more for `only-in/no-console`"));
     assert.ok(output.includes("5 result(s) were omitted above"));
   });
 
   test("--quiet lists only errors", () => {
     const output = formatAI(
-      summary({ results: [result(), result({ rule: "regex/no-todo", severity: "warning", message: "No TODO" })] }),
+      summary({ results: [result(), result({ rule: "only-in/no-todo", severity: "warning", message: "No TODO" })] }),
       { quiet: true }
     );
-    assert.ok(output.includes("regex/no-console"));
-    assert.ok(!output.includes("regex/no-todo"));
+    assert.ok(output.includes("only-in/no-console"));
+    assert.ok(!output.includes("only-in/no-todo"));
   });
 });
 
@@ -178,7 +178,7 @@ describe("baseline", () => {
     baseline: {
       file: ".chaperone-baseline.json",
       baselined: [legacy],
-      stale: [{ rule: "regex/no-console", file: "src/fixed.ts", fingerprint: "abc", message: "No console.log" }],
+      stale: [{ rule: "only-in/no-console", file: "src/fixed.ts", fingerprint: "abc", message: "No console.log" }],
       unverified: [],
     },
   });
@@ -196,7 +196,7 @@ describe("baseline", () => {
       } else {
         // Legacy violations are counted per rule, never listed with the new ones
         assert.ok(!output.includes("src/legacy.ts"));
-        assert.match(output, /regex\/no-console`?: 1( baselined)?/);
+        assert.match(output, /only-in\/no-console`?: 1( baselined)?/);
       }
     });
   }
@@ -230,7 +230,7 @@ describe("baseline entries of the tools Chaperone no longer runs", () => {
     baseline: {
       file: ".chaperone-baseline.json",
       baselined: [],
-      stale: [entry("prettier/format"), entry("eslint/no-console"), entry("regex/no-todo")],
+      stale: [entry("prettier/format"), entry("eslint/no-console"), entry("only-in/no-todo")],
       unverified: [],
     },
   });
@@ -240,7 +240,7 @@ describe("baseline entries of the tools Chaperone no longer runs", () => {
       const output = format(withStale, outputFormat);
       assert.ok(output.includes("2 entries are from TypeScript, ESLint or Prettier, which Chaperone no longer runs"));
       assert.ok(output.includes("1 stale entry no longer occurs"));
-      assert.ok(output.includes("regex/no-todo  src/a.ts"));
+      assert.ok(output.includes("only-in/no-todo  src/a.ts"));
       assert.ok(!output.includes("prettier/format"));
     });
   }

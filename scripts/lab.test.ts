@@ -37,8 +37,8 @@ describe("applyEdit", () => {
 });
 
 test("ruleId drops the type, and only that", () => {
-  assert.equal(ruleId("regex/no-print"), "no-print");
-  assert.equal(ruleId("regex/preset/no-print"), "preset/no-print");
+  assert.equal(ruleId("only-in/no-print"), "no-print");
+  assert.equal(ruleId("only-in/preset/no-print"), "preset/no-print");
 });
 
 test("newlyReportedBy counts per rule and file, and ignores what was there before", () => {

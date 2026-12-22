@@ -16,12 +16,12 @@ export const VALID_RULES: Record<RuleType, Record<string, unknown>> = {
     files: "src/**/*.sb.ts",
     mapFile: "src/components/component-list.ts",
   },
-  regex: {
-    type: "regex",
+  "only-in": {
+    type: "only-in",
     id: "no-console",
     severity: "error",
     files: "src/**/*.ts",
-    pattern: "console\\.log\\(",
+    code: "console\\.log\\(",
     message: "No console.log",
   },
   "file-pairing": {
@@ -80,13 +80,6 @@ export const VALID_RULES: Record<RuleType, Record<string, unknown>> = {
     id: "retired",
     severity: "error",
     paths: [{ pattern: "src/legacy/**" }],
-  },
-  "forbidden-import": {
-    type: "forbidden-import",
-    id: "forbidden",
-    severity: "error",
-    files: "src/**/*.ts",
-    restrictions: [{ source: "^lodash$", allowedIn: [] }],
   },
   "import-boundary": {
     type: "import-boundary",

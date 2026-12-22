@@ -91,7 +91,7 @@ function reportConfigError(rule: FileContractRule, message: string): RuleResult 
 }
 
 /**
- * Module pattern from mustImport/mustNotImport ("react-dom", "@tauri-apps/*") as a
+ * Module pattern from mustImport ("react-dom", "@tauri-apps/*") as a
  * regex matching the whole specifier; `*` matches anything, everything else is literal.
  */
 function modulePattern(pattern: string): RegExp {
@@ -172,28 +172,7 @@ export function checkAssertions(
     }
   }
 
-  // mustNotImport (static, side-effect, re-export, dynamic and require references)
-  if (assertions.mustNotImport) {
-    for (const mod of assertions.mustNotImport) {
-      const regex = modulePattern(mod);
-      const offending = imports.find((entry) => regex.test(entry.source));
-      if (offending) {
-        results.push({
-          file,
-          line: offending.line,
-          rule: `file-contract/${ruleId}`,
-          message: message || `File must not import from: ${mod}`,
-          severity,
-          source: "custom",
-          context: {
-            matchedText: offending.source,
-          },
-        });
-      }
-    }
-  }
-
-  // mustImport
+  // mustImport (static, side-effect, re-export, dynamic and require references)
   if (assertions.mustImport) {
     for (const mod of assertions.mustImport) {
       const regex = modulePattern(mod);
@@ -327,7 +306,6 @@ export async function runFileContractRule(
 
   const staticRequiredPatterns = rule.requiredPatterns ?? [];
   const staticRequiredAnyPatterns = rule.requiredAnyPatterns ?? [];
-  const staticForbiddenPatterns = rule.forbiddenPatterns ?? [];
 
   for (const file of context.inScope(files)) {
     const content = index.read(file);
@@ -367,13 +345,7 @@ export async function runFileContractRule(
       ),
     ];
 
-    const forbiddenPatterns = [
-      ...staticForbiddenPatterns,
-      ...expandTemplatedPatterns(
-        rule.templatedForbiddenPatterns ?? [],
-        captureResult.value
-      ),
-    ];
+    const forbiddenPatterns = expandTemplatedPatterns(rule.templatedForbiddenPatterns ?? [], captureResult.value);
 
     for (const pattern of requiredPatterns) {
       const regex = compileRegex(pattern);
@@ -449,7 +421,7 @@ export async function runFileContractRule(
 
     // Check assertions (if defined)
     if (rule.assertions) {
-      const needsImports = Boolean(rule.assertions.mustImport || rule.assertions.mustNotImport);
+      const needsImports = rule.assertions.mustImport !== undefined;
       const assertionResults = checkAssertions(
         content,
         rule.assertions,

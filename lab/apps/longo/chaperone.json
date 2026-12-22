@@ -7,112 +7,89 @@
     "custom": [
       {
         "id": "shared-is-plain",
-        "type": "forbidden-import",
+        "type": "only-in",
         "severity": "error",
         "files": "src/shared/**/*.ts",
         "exclude": [
           "**/*.test.{ts,tsx}"
         ],
+        "import": "/^(?!\\./|zod$)/",
         "includeTypeImports": true,
-        "restrictions": [
-          {
-            "source": "^(?!\\./|zod$)",
-            "allowedIn": [],
-            "message": "src/shared holds the rules as plain functions, used by both sides and tested alone. Pass in what it needs; only zod and its own files are imported here."
-          }
-        ]
+        "message": "src/shared holds the rules as plain functions, used by both sides and tested alone. Pass in what it needs; only zod and its own files are imported here."
       },
       {
         "id": "window-asks-the-preload",
-        "type": "forbidden-import",
+        "type": "only-in",
         "severity": "error",
         "files": "src/renderer/**/*.{ts,tsx}",
-        "restrictions": [
-          {
-            "source": "^(electron|node:.*|node-pty|drizzle-orm.*)$|/(main|preload)/",
-            "allowedIn": [],
-            "message": "The window has no Electron and no Node. Ask the main process through window.api, which src/preload defines."
-          }
-        ]
+        "import": "/^(electron|node:.*|node-pty|drizzle-orm.*)$|/(main|preload)//",
+        "message": "The window has no Electron and no Node. Ask the main process through window.api, which src/preload defines."
       },
       {
         "id": "database-only-in-db",
-        "type": "forbidden-import",
+        "type": "only-in",
         "severity": "error",
         "files": "src/**/*.ts",
-        "restrictions": [
-          {
-            "source": "^(drizzle-orm|node:sqlite)(/|$)",
-            "allowedIn": [
-              "src/main/db/**"
-            ],
-            "message": "Read and write what's saved through a repo in src/main/db."
-          }
-        ]
+        "import": [
+          "drizzle-orm",
+          "node:sqlite"
+        ],
+        "allowedIn": [
+          "src/main/db/**"
+        ],
+        "message": "Read and write what's saved through a repo in src/main/db."
       },
       {
         "id": "shells-only-in-session-manager",
-        "type": "forbidden-import",
+        "type": "only-in",
         "severity": "error",
         "files": "src/**/*.ts",
-        "restrictions": [
-          {
-            "source": "^node-pty$",
-            "allowedIn": [
-              "src/main/sessions/session-manager.ts"
-            ],
-            "message": "The session manager owns every shell. Start and stop them through it."
-          }
-        ]
+        "import": "node-pty",
+        "allowedIn": [
+          "src/main/sessions/session-manager.ts"
+        ],
+        "message": "The session manager owns every shell. Start and stop them through it."
       },
       {
         "id": "links-open-in-one-place",
-        "type": "forbidden-import",
+        "type": "only-in",
         "severity": "error",
         "files": "src/**/*.{ts,tsx}",
-        "checkPatterns": [
-          {
-            "pattern": "\\bopenExternal\\s*\\(",
-            "allowedIn": [
-              "src/main/links/links.ts",
-              "src/main/index.ts"
-            ],
-            "message": "Open it through src/main/links/links.ts: only web and mail addresses may ever be opened."
-          }
-        ]
+        "code": "\\bopenExternal\\s*\\(",
+        "allowedIn": [
+          "src/main/links/links.ts",
+          "src/main/index.ts"
+        ],
+        "message": "Open it through src/main/links/links.ts: only web and mail addresses may ever be opened."
       },
       {
         "id": "log-through-the-logger",
-        "type": "forbidden-import",
+        "type": "only-in",
         "severity": "error",
         "files": "src/**/*.{ts,tsx}",
-        "checkPatterns": [
-          {
-            "pattern": "\\bprocess\\.(stdout|stderr)\\b",
-            "allowedIn": [
-              "src/main/logger.ts"
-            ],
-            "message": "Use log from src/main/logger.ts, so every line has a level."
-          }
-        ]
+        "code": "\\bprocess\\.(stdout|stderr)\\b",
+        "allowedIn": [
+          "src/main/logger.ts"
+        ],
+        "message": "Use log from src/main/logger.ts, so every line has a level."
       },
       {
         "id": "window-stays-locked",
-        "type": "regex",
+        "type": "only-in",
         "severity": "error",
         "files": "src/main/**/*.ts",
-        "pattern": "contextIsolation:\\s*false|sandbox:\\s*false|nodeIntegration:\\s*true",
+        "code": "contextIsolation:\\s*false|sandbox:\\s*false|nodeIntegration:\\s*true",
         "message": "The window shows what any program prints. Keep it isolated, sandboxed and without Node."
       },
       {
         "id": "colours-come-from-tokens",
-        "type": "regex",
+        "type": "only-in",
         "severity": "error",
         "files": "src/renderer/**/*.{ts,tsx}",
         "exclude": [
           "src/renderer/src/terminal/terminal-theme.ts"
         ],
-        "pattern": "#[0-9a-fA-F]{6}\\b",
+        "code": "#[0-9a-fA-F]{6}\\b",
         "message": "Add the colour to tokens.json, with a light and a dark value, and use its class."
       },
       {

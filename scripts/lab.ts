@@ -21,8 +21,9 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { isMain } from "../tools/is-main.ts";
+import { convertConfigFile } from "./convert-config.ts";
 
-/** The rule's own id: the report puts its type in front, as in `regex/no-print`. */
+/** The rule's own id: the report puts its type in front, as in `only-in/no-print`. */
 export function ruleId(reported: string): string {
   return reported.slice(reported.indexOf("/") + 1);
 }
@@ -197,6 +198,9 @@ function runApp(name: string, folder: string, chaperone: string): LabRun {
   const names = app.cases.map((one) => one.name);
   if (new Set(names).size !== names.length) throw new Error("two cases have the same name");
   const copy = checkOut(name, app.repo, app.commit);
+
+  // The app's own config is from the Chaperone it uses: give it today's rule types, in our copy.
+  if (app.ownConfig) convertConfigFile(join(copy, ".chaperone.json"));
 
   // Beside the app's own config, so that a preset it extends is still found.
   const source = app.ownConfig ? join(copy, ".chaperone.json") : join(folder, "chaperone.json");

@@ -427,7 +427,7 @@ const RETIRED_TOOLS: ReadonlySet<string> = new Set(["typescript", "eslint", "pre
 
 /**
  * Whether an entry is a TypeScript, ESLint or Prettier result, which Chaperone no longer runs. A
- * custom rule's results start with its type ("regex/no-todo"), never with a tool's name.
+ * custom rule's results start with its type ("only-in/no-todo"), never with a tool's name.
  */
 export function isRetiredToolEntry(entry: BaselineEntry): boolean {
   return RETIRED_TOOLS.has(entry.rule.split("/")[0] ?? "");

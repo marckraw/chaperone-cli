@@ -148,7 +148,7 @@ export function describeBaselined(summary: CheckSummary): string {
 }
 
 /**
- * Baselined results per rule, most first: "regex/no-todo: 3".
+ * Baselined results per rule, most first: "only-in/no-todo: 3".
  */
 export function baselinedByRule(summary: CheckSummary): Array<{ rule: string; count: number }> {
   const counts = new Map<string, number>();
