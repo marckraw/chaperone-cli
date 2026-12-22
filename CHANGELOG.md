@@ -1,5 +1,12 @@
 # chaperone-cli
 
+## 0.15.0
+
+### Minor Changes
+
+- 027e4a0: chaperone check runs the rules in .chaperone.json and nothing else: it no longer runs TypeScript, ESLint and Prettier. Before upgrading, make sure your own scripts and CI run them (see "Coming from 0.14" in MIGRATION.md). `check --fix` only fixed through ESLint and Prettier: it now exits with code 2 and says what to run. `rules.typescript`, `rules.eslint` and `rules.prettier` still load, with a warning unless they are disabled. `chaperone baseline` removes the entries those tools left. The JSON report no longer has `runners` and `fixable`, and the library no longer exports `runAllTools`. A check without rules now says that nothing was checked.
+- 1dc50e0: chaperone init also detects Biome, oxlint, oxfmt and typescript-eslint, by their config file or their package in package.json. It lists only the tools it found.
+
 ## 0.14.3
 
 ### Patch Changes
