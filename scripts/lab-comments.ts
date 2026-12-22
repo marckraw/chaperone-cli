@@ -43,7 +43,8 @@ export function commentStarts(file: string, content: string): Set<number> {
   const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true);
   const starts = new Set<number>();
   const visit = (node: ts.Node): void => {
-    const children = node.getChildren(source);
+    // A JSDoc comment is a child of what it's on, also of the end of the file
+    const children = node.getChildren(source).filter((child) => !ts.isJSDoc(child));
     if (children.length > 0) {
       children.forEach(visit);
       return;
