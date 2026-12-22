@@ -143,6 +143,8 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
   let nesting = 0;
   /** With jsxContents: the index of the token that closed the last top-level JSX element */
   let jsxEnd = -1;
+  /** How many tokens there were when the current `{` or `${` opened: its code starts an expression */
+  let opened = 0;
 
   if (code.charCodeAt(0) === 0xfeff) pos = 1;
   if (code.startsWith("#!", pos)) {
@@ -170,7 +172,7 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
   /** Whether the next token may start an expression (so `/` is a regex and `<` may be JSX) */
   const expressionAllowed = (): boolean => {
     const previous = tokens[tokens.length - 1];
-    if (!previous) return true;
+    if (!previous || tokens.length === opened) return true;
     // A JSX element is an operand, like the single `jsx` token it otherwise is
     if (tokens.length - 1 === jsxEnd) return false;
     switch (previous.type) {
@@ -516,6 +518,7 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
       return false;
     }
     let braceDepth = 0;
+    opened = tokens.length;
 
     while (pos < length) {
       skipTrivia();
