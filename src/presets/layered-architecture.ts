@@ -79,7 +79,7 @@ export const layeredArchitecturePreset: ChaperonePreset = {
 
       // ── Block legacy directories ─────────────────────────────────
       {
-        type: "retired-path",
+        type: "files",
         id: "preset/no-legacy-dirs",
         examples: {
           bad: [
@@ -90,23 +90,11 @@ export const layeredArchitecturePreset: ChaperonePreset = {
           ],
         },
         severity: "error",
-        paths: [
-          {
-            pattern: "src/components/**/*",
-            reason: "Use layered architecture",
-            migratedTo: "src/shared/ui/ or src/features/<feature>/ui/",
-          },
-          {
-            pattern: "src/hooks/**/*",
-            reason: "Use layered architecture",
-            migratedTo: "src/shared/hooks/ or src/features/<feature>/model/",
-          },
-          {
-            pattern: "src/lib/**/*",
-            reason: "Use layered architecture",
-            migratedTo: "src/shared/lib/",
-          },
-        ],
+        gone: {
+          "src/components/**/*": "Put it in src/shared/ui/ or src/features/<feature>/ui/",
+          "src/hooks/**/*": "Put it in src/shared/hooks/ or src/features/<feature>/model/",
+          "src/lib/**/*": "Put it in src/shared/lib/",
+        },
       },
     ],
   },

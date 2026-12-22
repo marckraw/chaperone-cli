@@ -8,7 +8,7 @@ export const pureFunctionsPreset: ChaperonePreset = {
     custom: [
       // ── Every .pure.ts must have a .pure.test.ts ─────────────────
       {
-        type: "file-pairing",
+        type: "files",
         id: "preset/pure-files-need-tests",
         examples: {
           bad: [
@@ -20,17 +20,13 @@ export const pureFunctionsPreset: ChaperonePreset = {
         },
         severity: "error",
         files: "**/*.pure.ts",
-        pair: {
-          from: "\\.pure\\.ts$",
-          to: ".pure.test.ts",
-        },
-        mustExist: true,
+        needs: "*.pure.test.ts",
         message: "Every .pure.ts file must have a corresponding .pure.test.ts sibling",
       },
 
       // ── Every .pure.test.ts must have a .pure.ts ────────────────
       {
-        type: "file-pairing",
+        type: "files",
         id: "preset/pure-tests-need-source",
         examples: {
           bad: [
@@ -42,11 +38,7 @@ export const pureFunctionsPreset: ChaperonePreset = {
         },
         severity: "error",
         files: "**/*.pure.test.ts",
-        pair: {
-          from: "\\.pure\\.test\\.ts$",
-          to: ".pure.ts",
-        },
-        mustExist: true,
+        needs: "*.pure.ts",
         message: "Every .pure.test.ts file must have a corresponding .pure.ts sibling",
       },
 

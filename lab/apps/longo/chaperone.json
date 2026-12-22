@@ -94,7 +94,7 @@
       },
       {
         "id": "shared-rules-have-tests",
-        "type": "file-pairing",
+        "type": "files",
         "severity": "error",
         "files": "src/shared/**/*.ts",
         "exclude": [
@@ -102,10 +102,7 @@
           "src/shared/{ipc,types,schemas,toolkit-api,toolkit-schemas}.ts",
           "src/shared/*.{screens,recordings}.ts"
         ],
-        "pair": {
-          "from": "\\.ts$",
-          "to": ".test.ts"
-        },
+        "needs": "*.test.ts",
         "message": "Rules in src/shared have unit tests: add the test file beside it."
       }
     ]

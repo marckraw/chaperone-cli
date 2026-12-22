@@ -113,6 +113,59 @@ export function staticPrefix(pattern: string): string {
   return literal.join("/");
 }
 
+/** Every pattern a pattern with `{a,b}` stands for, nested ones too: "x.{ts,tsx}" is "x.ts" and "x.tsx". */
+export function expandBraces(pattern: string): string[] {
+  let depth = 0;
+  let open = -1;
+  let commas: number[] = [];
+  for (let index = 0; index < pattern.length; index++) {
+    const character = pattern[index];
+    if (character === "\\") {
+      index++;
+    } else if (character === "{") {
+      if (depth++ === 0) {
+        open = index;
+        commas = [];
+      }
+    } else if (character === "," && depth === 1) {
+      commas.push(index);
+    } else if (character === "}" && depth > 0 && --depth === 0 && commas.length > 0) {
+      const edges = [open, ...commas, index];
+      return edges.slice(1).flatMap((end, position) => {
+        const option = pattern.slice((edges[position] ?? 0) + 1, end);
+        return expandBraces(pattern.slice(0, open) + option + pattern.slice(index + 1));
+      });
+    }
+  }
+  return [pattern];
+}
+
+/**
+ * The files a pattern names one by one, as in "package.json" or "tsconfig.{base,node}.json". None
+ * when it has any other glob syntax: then it's a search, and finding nothing is fine.
+ */
+export function exactPaths(pattern: string): string[] {
+  const paths = expandBraces(normalizeGlob(pattern));
+  return paths.some(hasGlobSyntax) ? [] : paths;
+}
+
+/**
+ * What `*` stands for in a file's name: "cart" in src/cart.pure.ts, for the pattern
+ * "src/**\/*.pure.ts". Null when the last part of the pattern doesn't have exactly one `*`.
+ */
+export function fileNamePart(pattern: string): ((path: string) => string) | null {
+  const parts = expandBraces(normalizeGlob(pattern)).map((one) => (one.split("/").at(-1) ?? "").split("*"));
+  if (parts.some((part) => part.length !== 2 || part.some(hasGlobSyntax))) return null;
+  return (path) => {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const names = parts
+      .filter(([before = "", after = ""]) => name.length >= before.length + after.length && name.startsWith(before) && name.endsWith(after))
+      .map(([before = "", after = ""]) => name.slice(before.length, name.length - after.length));
+    // With "*.{ts,test.ts}", the option that says most about the name
+    return names.reduce((shortest, one) => (one.length < shortest.length ? one : shortest), name);
+  };
+}
+
 /**
  * Report syntax problems in a glob pattern (unbalanced braces or brackets, empty pattern).
  * Returns null when the pattern looks valid.

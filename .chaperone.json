@@ -79,10 +79,8 @@
         "severity": "error",
         "source": "CLAUDE.md",
         "originalText": "Use `.ts` extension for all TypeScript files (no `.tsx` needed - this is a CLI tool)",
-        "type": "retired-path",
-        "paths": [
-          {"pattern": "src/**/*.tsx", "reason": "This is a CLI tool: TypeScript files end in .ts"}
-        ],
+        "type": "files",
+        "gone": {"src/**/*.tsx": ""},
         "message": "Use .ts extension for all TypeScript files. No .tsx needed - this is a CLI tool."
       },
       {
@@ -200,7 +198,7 @@
             {"file": "src/check/rules/no-print.ts", "code": "export async function runNoPrintRule() {}\nexport function isNoPrintRule() {}\n"}
           ]
         },
-        "type": "file-contract",
+        "type": "files",
         "severity": "error",
         "files": "src/check/rules/*.ts",
         "exclude": [
@@ -209,8 +207,7 @@
           "src/check/rules/ai-instructions.ts",
           "**/*.test.ts"
         ],
-        "assertions": {"mustBeModule": true, "mustExportNamed": true},
-        "requiredPatterns": ["export async function run\\w+Rule", "export function is\\w+Rule"],
+        "has": ["export async function run\\w+Rule", "export function is\\w+Rule"],
         "message": "Rule files must export a runXxxRule async function and an isXxxRule type guard"
       },
       {
@@ -306,17 +303,13 @@
             {"file": "src/utils/date.ts", "code": "export const now = Date.now;\n"}
           ]
         },
-        "type": "retired-path",
+        "type": "files",
         "severity": "error",
-        "paths": [
-          {"pattern": "src/helpers/**/*", "reason": "Use src/utils/ for utility functions", "migratedTo": "src/utils/"},
-          {"pattern": "src/lib/**/*", "reason": "Use src/utils/ for shared libraries", "migratedTo": "src/utils/"},
-          {
-            "pattern": "src/types/**/*",
-            "reason": "Types belong in their module's types.ts file",
-            "migratedTo": "src/<module>/types.ts"
-          }
-        ]
+        "gone": {
+          "src/helpers/**": "Put it in src/utils/",
+          "src/lib/**": "Put it in src/utils/",
+          "src/types/**": "Types belong in their module: src/<module>/types.ts"
+        }
       }
     ]
   },

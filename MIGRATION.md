@@ -181,7 +181,7 @@ It prints what needs a look. By hand:
 | Before | After |
 |---|---|
 | `regex`: `pattern` | `only-in`: `code` |
-| `regex` with `mustMatch: true` (or `forbidden: false`) | `file-contract`: `requiredPatterns`. Write `(?m:…)` around a pattern with `^` or `$`, as they mean the file's start and end there |
+| `regex` with `mustMatch: true` (or `forbidden: false`) | [`files`](#files-replaces-file-pairing-file-contract-and-retired-path): `has` |
 | `forbidden-import`: a restriction's `source` | `only-in`: `import`. A regex goes between slashes (`"/^@acme\\//"`), a module's name doesn't (`"zod"`) |
 | `forbidden-import`: a `checkPatterns` entry's `pattern` | `only-in`: `code`. If it has `^` or `$`, add `"flags": ""` to keep their meaning |
 | several entries with their own `message` or `allowedIn` | one rule each |
@@ -212,19 +212,46 @@ A config that still has one fails with exit code 2 and says what to write. The s
 
 The findings are the same, but the rule's name in the report and the baseline is now `layers/<id>`. Once converted, you can put `mayUse` and `modules` in one rule. **Then an import that breaks both is reported once**, for the layer.
 
+## `files` replaces `file-pairing`, `file-contract` and `retired-path`
+
+A config that still has one fails with exit code 2 and says what to write. The script above converts all three. By hand:
+
+| Before | After (`files`) |
+|---|---|
+| `file-pairing`: `"pair": { "from": "\\.ts$", "to": ".test.ts" }`, for `"files": "src/**/*.ts"` | `"needs": "*.test.ts"` |
+| `file-pairing`: any other `pair` | `needs`, with the same `from`, `to` and `transform` |
+| `retired-path`: a `paths` entry | `gone`: `{ "<pattern>": "<what to do instead>" }` |
+| `file-contract`: `requiredPatterns` | `has`. `^` and `$` mean a line's start and end now: add `"flags": ""` to keep the file's |
+| `file-contract`: `requiredAnyPatterns` | one pattern in `has`: `(?:a\|b)` |
+| `file-contract`: `captureFromPath` and `{{capture}}` | `{{name}}` in `has`: what `*` in `files` matched |
+| `file-contract`: `assertions.maxLines` | `maxLines` |
+| `mustExportDefault`, `mustExportNamed`, `mustBeModule` | a pattern in `has`, such as `\bexport\s+default\b` |
+
+**Gone, without a replacement:** `minLines`, `maxExports`, `mustHaveJSDoc`, `firstLine`, `mustImport`, `templatedForbiddenPatterns`, `mustExist: false`, and `captureFromPath` for anything but the file's own name. The script leaves such a rule as it is and names it. A pattern in `has` can often say it (`mustImport`: `from ["']zod["']`), and a `command` rule can run your own check.
+
+**Stricter than before, so expect new findings:**
+
+- **An exact file must exist.** A rule for `"files": "src/server.ts"` used to check nothing once that file was gone. Now it's a violation.
+- **Comments don't count for `has`** in JavaScript and TypeScript. A file that has the text in a comment only is reported. For a rule about a comment, such as a license header, add `"in": "file"`.
+- **Upper and lower case count for `needs`**, also on a Mac.
+
+**These fail silently:**
+
+- **A file that `needs.from` doesn't match is skipped.** `file-pairing` reported it, unless `requireTransformMatch` was `false`. The script names the rules this is about.
+
+The rule's name in the report and the baseline is now `files/<id>`.
+
 ## Presets
 
 The built-in presets use the new types, and their rules keep their ids. If you replace one of their rules by its id, your copy stays as you wrote it: convert it like your own rules.
 
 ## Comments are skipped
 
-**Rules that look for code (`only-in`) skip comments** in JavaScript and TypeScript files. Before, `// don't call fetch() here` broke a rule against `fetch(`.
+**Rules that look for code (`only-in`, and `has` in `files`) skip comments** in JavaScript and TypeScript files. Before, `// don't call fetch() here` broke a rule against `fetch(`.
 
 - **Fails silently: a rule about comments finds nothing any more**, such as one against `TODO`, `@ts-ignore` or `eslint-disable`. Add `"in": "file"` to it. `chaperone check` warns when the pattern starts with one of these, but not when it comes later in the pattern, so look through your patterns once.
 - **You can delete the hand-written "not in a comment" part** of a pattern, usually a lookbehind such as `(?<!^[ \t]*(?:\*|\/\/|\/\*)[^\n]*)`. Leaving it in does no harm, but it's slow and it misses a comment after code.
 - **If there is a baseline, run `chaperone baseline`** to remove the entries for matches in comments.
-
-`file-contract` patterns still see comments.
 
 **Rules can have `examples`, and the built-in presets do.** There's nothing to do, but add them to your rules when you move: `chaperone check` then tells you which ones catch nothing. On Chaperone's own repository that was 3 of 16. The report counts the rules without examples, which never fails the check.
 

@@ -46,8 +46,28 @@ const ForbiddenImportSchema = z.looseObject({
 
 const FileContractSchema = z.looseObject({
   message: z.string().optional(),
-  forbiddenPatterns: strings.optional(),
-  assertions: z.looseObject({ mustNotImport: strings.optional() }).optional(),
+  files: z.string(),
+  forbiddenPatterns: strings.default([]),
+  requiredPatterns: strings.default([]),
+  requiredAnyPatterns: strings.default([]),
+  templatedRequiredPatterns: strings.default([]),
+  templatedRequiredAnyPatterns: strings.default([]),
+  templatedForbiddenPatterns: strings.default([]),
+  captureFromPath: z
+    .object({ pattern: z.string(), group: z.union([z.number(), z.string()]).default(1), source: z.string().optional(), transform: z.string().optional() })
+    .optional(),
+  assertions: z.looseObject({ mustNotImport: strings.default([]), maxLines: z.number().optional() }).default({ mustNotImport: [] }),
+});
+
+const FilePairingSchema = z.looseObject({
+  files: z.string(),
+  pair: z.object({ from: z.string(), to: z.string(), transform: z.unknown().optional() }),
+  mustExist: z.boolean().default(true),
+  requireTransformMatch: z.boolean().default(true),
+});
+
+const RetiredPathSchema = z.looseObject({
+  paths: z.array(z.object({ pattern: z.string(), reason: z.string().optional(), migratedTo: z.string().optional() })),
 });
 
 const ImportBoundarySchema = z.looseObject({ layers: z.record(z.string(), z.looseObject({ allowImportsFrom: strings.optional() })) });
@@ -79,7 +99,7 @@ function importOf(source: string): string[] {
 
 const oneOrList = (values: string[]): string | string[] => (values.length === 1 && values[0] !== undefined ? values[0] : values);
 
-const FIRST = ["id", "type", "severity", "layers", "files", "exclude", "code", "import", "in", "flags", "allowedIn", "includeTypeImports", "message"];
+const FIRST = ["id", "type", "severity", "layers", "files", "exclude", "needs", "has", "maxLines", "gone", "code", "import", "in", "flags", "allowedIn", "includeTypeImports", "message"];
 
 /** In the order a rule reads best, without the keys that are undefined. */
 function defined(rule: Rule): Rule {
@@ -92,11 +112,8 @@ function convertRegex(rule: Rule): Converted {
   const required = mustMatch ?? (forbidden === undefined ? false : !forbidden);
   if (!required) return { rules: [defined({ ...rest, id: rule.id, type: "only-in", code: pattern, flags })], notes: [] };
 
-  // file-contract has no flags of its own
-  const modifiers = [...(flags ?? "m")].filter((flag) => "ims".includes(flag) && (flag !== "m" || hasAnchor(pattern))).join("");
-  const { in: _scope, reportOnce: _once, ...kept } = rest;
-  const requiredPatterns = [modifiers === "" ? pattern : `(?${modifiers}:${pattern})`];
-  return { rules: [defined({ ...kept, id: rule.id, type: "file-contract", requiredPatterns })], notes: [] };
+  const { reportOnce: _once, ...kept } = rest;
+  return { rules: [defined({ ...kept, id: rule.id, type: "files", has: pattern, flags })], notes: [] };
 }
 
 function convertForbiddenImport(rule: Rule): Converted {
@@ -147,31 +164,120 @@ function convertForbiddenImport(rule: Rule): Converted {
   return { rules, notes };
 }
 
-function convertFileContract(rule: Rule): Converted {
-  const { forbiddenPatterns = [], assertions, ...rest } = FileContractSchema.parse(rule);
-  const { mustNotImport = [], ...kept } = assertions ?? {};
-  if (forbiddenPatterns.length === 0 && mustNotImport.length === 0) return { rules: [rule], notes: [] };
+/** A regex that is only text and an end, such as `\\.pure\\.ts$`, as that text. */
+function literalEnd(regex: string): string | null {
+  const text = /^((?:\\[^\w\s]|[^\\^$.*+?()[\]{}|])+)\$$/.exec(regex)?.[1];
+  return text === undefined ? null : text.replace(/\\(.)/g, "$1");
+}
 
-  const left = Object.keys(kept).length > 0 || Object.keys(rest).some((key) => /^(?:required|templated)/.test(key));
-  const anchored = forbiddenPatterns.some(hasAnchor);
-  const forbids = defined({
-    id: left ? `${rule.id}-forbids` : rule.id,
-    type: "only-in",
-    severity: rest["severity"],
-    files: rest["files"],
-    exclude: rest["exclude"],
-    code: forbiddenPatterns.length > 0 ? oneOrList(forbiddenPatterns) : undefined,
-    flags: anchored ? "" : undefined,
-    import: mustNotImport.length > 0 ? oneOrList(mustNotImport) : undefined,
-    includeTypeImports: mustNotImport.length > 0 ? true : undefined,
-    message: rest.message ?? "This is not allowed here",
-    examples: left ? undefined : rest["examples"],
-  });
-  const notes = anchored ? [`${forbids.id}: ^ or $ means the start or end of the file here ("flags": ""); remove flags to mean the line`] : [];
-  if (!left) return { rules: [forbids], notes };
-  notes.push(`${rule.id}: what it forbids is now a rule of its own, ${forbids.id}`);
-  const contract = defined({ ...rest, id: rule.id, assertions: Object.keys(kept).length > 0 ? kept : undefined });
-  return { rules: [contract, forbids], notes };
+const lastPart = (glob: string): string => glob.slice(glob.lastIndexOf("/") + 1);
+
+/** Left as it is, so that Chaperone says so too, with what a person has to do. */
+function byHand(rule: Rule, what: string): Converted {
+  return { rules: [rule], notes: [`${rule.id}: not converted, write it by hand: ${what}`] };
+}
+
+/** What `needs` says for `pair`: the same name with another ending when that is all it does. */
+function needsOf(files: string, pair: { from: string; to: string; transform?: unknown }): string | null {
+  if (pair.transform !== undefined) return null;
+  const captured = pair.from.startsWith("^(.*)") && pair.to.startsWith("$1");
+  const end = literalEnd(captured ? pair.from.slice("^(.*)".length) : pair.from);
+  const to = captured ? pair.to.slice("$1".length) : pair.to;
+  return end !== null && lastPart(files) === `*${end}` && !/[$/*]/.test(to) ? `*${to}` : null;
+}
+
+function convertFilePairing(rule: Rule): Converted {
+  const { files, pair, mustExist, requireTransformMatch, ...rest } = FilePairingSchema.parse(rule);
+  if (!mustExist) return byHand(rule, 'nothing says "this companion must not exist" any more; "gone" may do');
+  const simple = needsOf(files, pair);
+  const notes =
+    simple === null && requireTransformMatch
+      ? [`${rule.id}: a file that needs.from doesn't match is skipped now; it was reported`]
+      : [];
+  return { rules: [defined({ ...rest, id: rule.id, type: "files", files, needs: simple ?? pair })], notes };
+}
+
+function convertRetiredPath(rule: Rule): Converted {
+  const { paths, ...rest } = RetiredPathSchema.parse(rule);
+  const gone = paths.map(({ pattern, reason, migratedTo }) => [pattern, [reason, migratedTo && `Put it in ${migratedTo}`].filter(Boolean).join(". ")]);
+  return { rules: [defined({ ...rest, id: rule.id, type: "files", gone: Object.fromEntries(gone) })], notes: [] };
+}
+
+/** What an assertion looked for, as a pattern. */
+const ASSERTED = new Map([
+  ["mustExportDefault", "\\bexport\\s+default\\b"],
+  ["mustExportNamed", "\\bexport\\s+(?:const|let|var|function|class|interface|type|enum|async\\s+function)\\b"],
+  ["mustBeModule", "\\b(?:import|export)\\s"],
+]);
+
+function convertFileContract(rule: Rule): Converted {
+  const {
+    files,
+    forbiddenPatterns,
+    requiredPatterns,
+    requiredAnyPatterns,
+    templatedRequiredPatterns,
+    templatedRequiredAnyPatterns,
+    templatedForbiddenPatterns,
+    captureFromPath: capture,
+    assertions: { mustNotImport, maxLines, ...asserted },
+    ...rest
+  } = FileContractSchema.parse(rule);
+
+  const wanted = Object.entries(asserted).filter(([, value]) => value !== false && value !== undefined).map(([name]) => name);
+  const gone = wanted.filter((name) => !ASSERTED.has(name));
+  if (templatedForbiddenPatterns.length > 0) gone.push("templatedForbiddenPatterns");
+  const templated = [...templatedRequiredPatterns, ...templatedRequiredAnyPatterns];
+  if (capture !== undefined && templated.length > 0) {
+    // {{name}} is what * stands for, so the capture has to be just that
+    const end = capture.pattern.startsWith("([^/]+)") ? literalEnd(capture.pattern.slice("([^/]+)".length)) : null;
+    const isName = end !== null && lastPart(files) === `*${end}` && capture.group === 1 && capture.transform === undefined;
+    if (!isName) gone.push("captureFromPath");
+  }
+  if (gone.length > 0) return byHand(rule, `${gone.join(", ")} has no replacement`);
+
+  const any = [...requiredAnyPatterns, ...templatedRequiredAnyPatterns];
+  const has = [
+    ...requiredPatterns,
+    ...templatedRequiredPatterns,
+    ...(any.length > 0 ? [`(?:${any.join("|")})`] : []),
+    ...wanted.map((name) => ASSERTED.get(name) ?? ""),
+  ].map((pattern) => pattern.replaceAll("{{capture}}", "{{name}}"));
+
+  // There, ^ and $ meant the file's start and end
+  const flagsFor = (patterns: string[]): string | undefined => (patterns.some(hasAnchor) ? "" : undefined);
+  const notes: string[] = [];
+  const noteFlags = (id: string, patterns: string[]): void => {
+    if (patterns.some(hasAnchor)) notes.push(`${id}: ^ or $ means the start or end of the file here ("flags": ""); remove flags to mean the line`);
+  };
+  const { examples, ...shared } = rest;
+  const rules: Rule[] = [];
+  const requires = has.length > 0 || maxLines !== undefined;
+  if (requires) {
+    noteFlags(rule.id, has);
+    const list = has.length > 0 ? oneOrList(has) : undefined;
+    rules.push(defined({ ...shared, id: rule.id, type: "files", files, has: list, flags: flagsFor(has), maxLines, examples }));
+  }
+  if (forbiddenPatterns.length > 0 || mustNotImport.length > 0) {
+    const id = requires ? `${rule.id}-forbids` : rule.id;
+    noteFlags(id, forbiddenPatterns);
+    if (requires) notes.push(`${rule.id}: what it forbids is now a rule of its own, ${id}`);
+    rules.push(
+      defined({
+        ...shared,
+        id,
+        type: "only-in",
+        files,
+        code: forbiddenPatterns.length > 0 ? oneOrList(forbiddenPatterns) : undefined,
+        flags: flagsFor(forbiddenPatterns),
+        import: mustNotImport.length > 0 ? oneOrList(mustNotImport) : undefined,
+        includeTypeImports: mustNotImport.length > 0 ? true : undefined,
+        message: rest.message ?? "This is not allowed here",
+        examples: requires ? undefined : examples,
+      })
+    );
+  }
+  return { rules, notes };
 }
 
 function convertImportBoundary(rule: Rule): Converted {
@@ -194,6 +300,8 @@ const RENAMED = new Map([
   ["forbidden-import", "only-in"],
   ["import-boundary", "layers"],
   ["public-api", "layers"],
+  ["file-pairing", "files"],
+  ["retired-path", "files"],
 ]);
 
 export function convertRule(rule: Rule): Converted {
@@ -209,6 +317,10 @@ export function convertRule(rule: Rule): Converted {
       return convertForbiddenImport(rule);
     case "file-contract":
       return convertFileContract(rule);
+    case "file-pairing":
+      return convertFilePairing(rule);
+    case "retired-path":
+      return convertRetiredPath(rule);
     case "import-boundary":
       return convertImportBoundary(rule);
     case "public-api":

@@ -189,53 +189,25 @@ export interface AIGeneratedMetadata {
 /** A case a path capture is converted to: `fan-stack` → `FanStack`, `fanStack`, `fan-stack`, `fan_stack` */
 export type CaseTransform = "pascal" | "camel" | "kebab" | "snake";
 
-export interface FilePairingRule extends BaseRule, AIGeneratedMetadata {
-  type: "file-pairing";
-  files: string; // Glob for source files
-  pair: {
-    from: string; // Regex pattern applied to relative file path
-    to: string; // Replacement string
-    /** Case transform for the captures `to` substitutes: every group, or by group number/name */
-    transform?: CaseTransform | Record<string, CaseTransform>;
-  };
-  mustExist?: boolean; // true = companion must exist, false = companion must NOT exist
-  requireTransformMatch?: boolean; // true = rule errors when pair.from doesn't match a file path
-  message?: string;
-}
-
 /**
- * File contract assertions - semantic content checks beyond regex
+ * Files rule - whether a file must be there or not, and what must be next to it and in it
  */
-export interface FileContractAssertions {
-  firstLine?: string; // First non-empty, non-comment line must match (string or regex)
-  mustExportDefault?: boolean;
-  mustExportNamed?: boolean;
-  mustImport?: string[]; // Module patterns that must be imported
+export interface FilesRule extends BaseRule, AIGeneratedMetadata {
+  type: "files";
+  files?: string; // Glob for the files to check. Files it names one by one must exist.
+  /**
+   * What must be next to each file: a path from its folder, where `*` is what `*` in `files`
+   * matched ("*.test.ts"), or several. Or a regex on the file's path, with its replacement.
+   */
+  needs?: string | string[] | { from: string; to: string; transform?: CaseTransform | Record<string, CaseTransform> };
+  /** Regex, or several, that each file must match. {{name}} is what `*` in `files` matched. */
+  has?: string | string[];
   maxLines?: number;
-  minLines?: number;
-  mustHaveJSDoc?: boolean; // Exported functions must have JSDoc
-  maxExports?: number;
-  mustBeModule?: boolean; // Must have at least one import or export
-}
-
-/**
- * File contract rule - enforce required/forbidden content patterns per file with optional filename capture templating
- */
-export interface FileContractRule extends BaseRule, AIGeneratedMetadata {
-  type: "file-contract";
-  files: string; // Glob for files to check
-  requiredPatterns?: string[]; // Patterns that must match each file
-  requiredAnyPatterns?: string[]; // At least one pattern must match each file
-  captureFromPath?: {
-    pattern: string; // Regex pattern applied to file path or basename
-    group?: number | string; // Capture group index or named group
-    source?: "path" | "basename"; // Defaults to path
-    transform?: CaseTransform; // Case the capture is converted to before {{capture}} substitution
-  };
-  templatedRequiredPatterns?: string[]; // Supports {{capture}} placeholder
-  templatedRequiredAnyPatterns?: string[]; // Supports {{capture}} placeholder
-  templatedForbiddenPatterns?: string[]; // Supports {{capture}} placeholder
-  assertions?: FileContractAssertions; // Semantic content checks
+  gone?: Record<string, string>; // Globs for places where nothing belongs any more, each with what to do instead
+  /** Where `has` looks. "code" (default): outside comments. "file": the whole file. */
+  in?: "code" | "file";
+  /** RegExp flags for `has` (default "m": ^ and $ match per line) */
+  flags?: string;
   message?: string;
 }
 
@@ -326,20 +298,6 @@ export interface SymbolReferenceRule extends BaseRule, AIGeneratedMetadata {
   ignoreSymbols?: string[]; // Symbols to ignore
   message?: string;
 }
-
-/**
- * Retired path rule - prevent files in deprecated directories
- */
-export interface RetiredPathRule extends BaseRule, AIGeneratedMetadata {
-  type: "retired-path";
-  paths: Array<{
-    pattern: string; // Glob for retired location
-    reason?: string; // Why retired
-    migratedTo?: string; // Where to put files instead
-  }>;
-  message?: string;
-}
-
 
 /** One part of the project, in a layers rule */
 export interface Layer {
@@ -462,15 +420,13 @@ export interface RegisteredInMapRule extends BaseRule, AIGeneratedMetadata {
 export type CustomRule =
   | ReservedNamesRule
   | RegisteredInMapRule
-  | FilePairingRule
-  | FileContractRule
+  | FilesRule
   | OnlyInRule
   | PackageFieldsRule
   | ComponentLocationRule
   | ReactComponentCountRule
   | CommandRule
   | SymbolReferenceRule
-  | RetiredPathRule
   | LayersRule
   | DirectiveExportPatternRule
   | CommentIntegrityRule

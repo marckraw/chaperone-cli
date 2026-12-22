@@ -59,11 +59,11 @@ describe("a rule's examples", () => {
 
   test("are a project of their own: what is on disk and the config's exclude don't count", async () => {
     const pairing = (examples: RuleExamples) => ({
-      type: "file-pairing",
+      type: "files",
       id: "tests",
       severity: "error",
       files: "src/**/*.pure.ts",
-      pair: { from: "\\.pure\\.ts$", to: ".pure.test.ts" },
+      needs: "*.pure.test.ts",
       examples,
     });
     const alone = { file: "src/tax.pure.ts", code: "" };

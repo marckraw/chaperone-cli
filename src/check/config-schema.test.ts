@@ -39,7 +39,7 @@ describe("validateRule", () => {
     });
   }
 
-  test("points relationship rules at file-pairing and file-contract", () => {
+  test("points relationship rules at files and only-in", () => {
     const [error] = errorsOf({
       type: "relationship",
       id: "pure-files-need-sibling-tests",
@@ -47,14 +47,15 @@ describe("validateRule", () => {
       when: { files: "src/**/*.pure.ts" },
       then: [],
     });
-    assert.ok(error!.message.includes("file-pairing"));
-    assert.ok(error!.message.includes("file-contract"));
+    assert.match(error!.message, /"files" with "needs"/);
+    assert.match(error!.message, /"only-in"/);
   });
 
-  test("says where the forbidding parts of file-contract went", () => {
-    const contract = { type: "file-contract", id: "x", severity: "error", files: "a", requiredPatterns: ["b"] };
-    assert.match(errorsOf({ ...contract, forbiddenPatterns: ["c"] })[0]!.message, /"code" of an "only-in" rule/);
-    assert.match(errorsOf({ ...contract, assertions: { mustNotImport: ["c"] } })[0]!.message, /"import" of an "only-in" rule/);
+  test("says what each part of the types that became files is now", () => {
+    const old = (type: string) => errorsOf({ type, id: "x", severity: "error" })[0]!.message;
+    assert.match(old("file-pairing"), /"pair" becomes "needs"/);
+    assert.match(old("retired-path"), /each path goes in "gone"/);
+    assert.match(old("file-contract"), /"requiredPatterns" becomes "has".*"only-in" rule/);
   });
 
   test("rejects an invalid severity and suggests the right one", () => {
@@ -80,8 +81,8 @@ describe("validateRule", () => {
   });
 
   test("reports nested missing fields", () => {
-    const errors = errorsOf({ ...VALID_RULES["file-pairing"], pair: { to: ".test.ts" } });
-    assert.ok(errors.map((error) => error.message).includes('missing required field "pair.from"'));
+    const errors = errorsOf({ ...VALID_RULES["duplicate-code"], allow: [{ files: ["a.ts", "b.ts"] }] });
+    assert.ok(errors.map((error) => error.message).includes('missing required field "allow[0].reason"'));
   });
 
   test("warns about unknown fields with a suggestion but does not fail", () => {
@@ -120,32 +121,56 @@ describe("validateRule", () => {
   });
 
   test("rejects rules that define nothing to check", () => {
-    assert.ok(errorsOf({ type: "file-contract", id: "x", severity: "error", files: "a" })[0]!.message.includes("defines nothing to check"));
+    assert.ok(errorsOf({ type: "files", id: "x", severity: "error", files: "*" })[0]!.message.includes("defines nothing to check"));
     assert.ok(errorsOf({ type: "only-in", id: "x", severity: "error", files: "a", message: "m" })[0]!.message.includes("defines nothing to look for"));
   });
 
   test("accepts the 0.12 options: exceptionsFile, capture transforms and command result lists", () => {
     const valid = [
       { ...VALID_RULES["registered-in-map"], exceptionsFile: "src/components/component-map.exceptions.json" },
-      { ...VALID_RULES["file-contract"], captureFromPath: { pattern: "([^/]+)\\.ts$", transform: "pascal" } },
-      { ...VALID_RULES["file-pairing"], pair: { from: "(a)(?<b>b)", to: "$1$<b>", transform: { "1": "pascal", b: "kebab" } } },
-      { ...VALID_RULES["file-pairing"], pair: { from: "(a)", to: "$1", transform: "snake" } },
+      { ...VALID_RULES.files, needs: { from: "(a)(?<b>b)", to: "$1$<b>", transform: { "1": "pascal", b: "kebab" } } },
+      { ...VALID_RULES.files, needs: { from: "(a)", to: "$1", transform: "snake" } },
       { ...VALID_RULES.command, output: "results" },
     ];
     for (const rule of valid) assert.deepStrictEqual(validateRule(rule, ".chaperone.json", PATH).diagnostics, []);
   });
 
-  test("rejects an unknown case transform with a suggestion", () => {
-    const errors = errorsOf({ ...VALID_RULES["file-contract"], captureFromPath: { pattern: "(a)", transform: "Pascal" } });
-    assert.ok(errors[0]!.message.includes('must be one of "pascal", "camel", "kebab", "snake"'));
-    assert.ok(errors[0]!.message.includes('did you mean "pascal"'));
+  test("rejects a needs.transform naming a group needs.from does not have", () => {
+    const errors = errorsOf({ ...VALID_RULES.files, needs: { from: "(a)(?<b>b)", to: "$1", transform: { "3": "pascal", c: "kebab" } } });
+    assert.deepStrictEqual(errors.map((error) => error.message), [
+      '"needs.transform" names group "3", which "needs.from" does not have',
+      '"needs.transform" names group "c", which "needs.from" does not have',
+    ]);
   });
 
-  test("rejects a pair.transform naming a group pair.from does not have", () => {
-    const errors = errorsOf({ ...VALID_RULES["file-pairing"], pair: { from: "(a)(?<b>b)", to: "$1", transform: { "3": "pascal", c: "kebab" } } });
-    assert.strictEqual(errors.length, 2);
-    assert.ok(errors[0]!.message.includes('"pair.transform" names group "3", which "pair.from" does not have'));
-    assert.ok(errors[1]!.message.includes('"pair.transform" names group "c", which "pair.from" does not have'));
+  describe("files", () => {
+    const messages = (rule: object) => errorsOf({ type: "files", id: "x", severity: "error", ...rule }).map((error) => error.message);
+
+    test("one exact file is enough: it must exist", () => {
+      assert.deepStrictEqual(messages({ files: "LICENSE" }), []);
+      assert.deepStrictEqual(messages({ files: "tsconfig.{base,node}.json" }), []);
+      assert.match(messages({ files: "src/**" })[0]!, /defines nothing to check/);
+      assert.match(messages({})[0]!, /defines nothing to check/);
+      assert.match(messages({ gone: {} })[0]!, /defines nothing to check/);
+    });
+
+    test("needs, has and maxLines need files; gone doesn't", () => {
+      assert.deepStrictEqual(messages({ gone: { "src/old/**": "" } }), []);
+      assert.match(messages({ has: "a", maxLines: 3 })[0]!, /"has", "maxLines" needs "files"/);
+    });
+
+    test("* in needs and {{name}} in has need one * in the file's name", () => {
+      assert.deepStrictEqual(messages({ files: "src/*.pure.{ts,tsx}", needs: ["*.test.ts", "index.ts"], has: "{{name}}" }), []);
+      assert.match(messages({ files: "src/**/index.ts", needs: ["index.test.ts", "*.md"] })[0]!, /"\*\.md" has a \*, but "src\/\*\*\/index\.ts"/);
+      assert.match(messages({ files: "src/*-*.ts", has: "{{name}}" })[0]!, /has \{\{name\}\}, but/);
+    });
+
+    test("checks its globs, regexes and flags", () => {
+      assert.match(messages({ gone: { "src/{a": "" } })[0]!, /in "gone" is not a valid glob/);
+      assert.match(messages({ files: "a", has: ["ok", "("] })[0]!, /"has\[1\]" is not a valid regular expression/);
+      assert.match(messages({ files: "a", has: "a", flags: "q" })[0]!, /unsupported flag/);
+      assert.match(messages({ files: "a", needs: { from: "(", to: "" } })[0]!, /"needs\.from" is not a valid regular expression/);
+    });
   });
 
   test("rejects stdoutPattern and stderrPattern with output: results", () => {
@@ -229,19 +254,14 @@ describe("validateRule: the wording of shape errors", () => {
       [["rules.custom[0].expectedExitCode", `"expectedExitCode" must be a number (got string)`]],
     ],
     [
-      "a fraction in a union of an integer and a string",
-      { ...VALID_RULES["file-contract"], captureFromPath: { pattern: "(x)", group: 1.5 } },
-      [["rules.custom[0].captureFromPath.group", `"captureFromPath.group" must be a integer (got number)`]],
-    ],
-    [
-      "a negative number in a union of an integer and a string",
-      { ...VALID_RULES["file-contract"], captureFromPath: { pattern: "(x)", group: -1 } },
-      [["rules.custom[0].captureFromPath.group", `"captureFromPath.group" must be at least 0`]],
+      "a fraction where an integer belongs",
+      { ...VALID_RULES.files, maxLines: 1.5 },
+      [["rules.custom[0].maxLines", `"maxLines" must be a integer (got number)`]],
     ],
     [
       "a value no member of a union takes",
-      { ...VALID_RULES["file-contract"], captureFromPath: { pattern: "(x)", group: true } },
-      [["rules.custom[0].captureFromPath.group", `"captureFromPath.group" has an invalid value (got boolean)`]],
+      { ...VALID_RULES.files, needs: true },
+      [["rules.custom[0].needs", `"needs" has an invalid value (got boolean)`]],
     ],
     [
       "a record given an array",
@@ -298,16 +318,16 @@ describe("validateRule: the wording of shape errors", () => {
   }
 
   test("integers beyond the safe range are accepted", () => {
-    assert.deepStrictEqual(errorsOf({ ...VALID_RULES["file-contract"], assertions: { maxLines: 1e20 } }), []);
+    assert.deepStrictEqual(errorsOf({ ...VALID_RULES.files, maxLines: 1e20 }), []);
   });
 
   test("Infinity, which JSON.parse gives for 1e400, is a number but not an integer", () => {
     const raw: unknown = JSON.parse(
-      `{"type":"file-contract","id":"x","severity":"error","files":"**","assertions":{"maxLines":-1e400}}`
+      `{"type":"files","id":"x","severity":"error","files":"**","maxLines":-1e400}`
     );
     assert.deepStrictEqual(
       errorsOf(raw).map((error) => error.message),
-      [`"assertions.maxLines" must be a integer (got number)`, `"assertions.maxLines" must be at least 0`]
+      [`"maxLines" must be a integer (got number)`, `"maxLines" must be at least 0`]
     );
   });
 });
