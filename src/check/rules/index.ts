@@ -4,7 +4,7 @@ import type { RuleRunnerOptions, RuleResult } from "./types.ts";
 import { checkExamples } from "../rule-examples.ts";
 import { runFilesRule, isFilesRule } from "./files.ts";
 import { runOnlyInRule, isOnlyInRule } from "./only-in.ts";
-import { runPackageFieldsRule, isPackageFieldsRule } from "./package-fields.ts";
+import { runPackageJsonRule, isPackageJsonRule } from "./package-json.ts";
 import { runComponentLocationRule, isComponentLocationRule } from "./component-location.ts";
 import {
   runReactComponentCountRule,
@@ -27,7 +27,7 @@ export { runReservedNamesRule, isReservedNamesRule } from "./reserved-names.ts";
 export { runRegisteredInMapRule, isRegisteredInMapRule } from "./registered-in-map.ts";
 export { runFilesRule, isFilesRule } from "./files.ts";
 export { runOnlyInRule, isOnlyInRule } from "./only-in.ts";
-export { runPackageFieldsRule, isPackageFieldsRule } from "./package-fields.ts";
+export { runPackageJsonRule, isPackageJsonRule } from "./package-json.ts";
 export { runComponentLocationRule, isComponentLocationRule } from "./component-location.ts";
 export {
   runReactComponentCountRule,
@@ -79,9 +79,9 @@ async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebu
     debug(`looking for ${what} in "${rule.files}", allowed in [${(rule.allowedIn ?? []).join(", ")}]`);
     return runOnlyInRule(rule, options);
   }
-  if (isPackageFieldsRule(rule)) {
-    debug(`checking package.json fields [${(rule.requiredFields ?? []).join(", ")}]`);
-    return runPackageFieldsRule(rule, options);
+  if (isPackageJsonRule(rule)) {
+    debug(`checking package.json fields: ${Object.keys(rule.fields).join(", ")}`);
+    return runPackageJsonRule(rule, options);
   }
   if (isComponentLocationRule(rule)) {
     debug(`${rule.componentType} components ${rule.mustBeIn ? "must be in" : "must NOT be in"} "${rule.requiredLocation}"`);
@@ -202,7 +202,7 @@ function scopeDescription(rule: CustomRule): string {
       return `"sourceFiles" glob "${rule.sourceFiles}"`;
     case "layers":
       return "none of its layer globs";
-    case "package-fields":
+    case "package-json":
     case "command":
       return "its globs";
     default:

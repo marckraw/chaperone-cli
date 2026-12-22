@@ -80,6 +80,12 @@ const UniqueCaptureSchema = z.looseObject({
   capture: z.object({ pattern: z.string(), group: z.number().default(1), source: z.string().default("path") }),
 });
 
+const PackageFieldsSchema = z.looseObject({
+  requiredFields: strings.default([]),
+  forbiddenFields: strings.default([]),
+  fieldPatterns: z.record(z.string(), z.string()).default({}),
+});
+
 const RetiredPathSchema = z.looseObject({
   paths: z.array(z.object({ pattern: z.string(), reason: z.string().optional(), migratedTo: z.string().optional() })),
 });
@@ -113,7 +119,7 @@ function importOf(source: string): string[] {
 
 const oneOrList = (values: string[]): string | string[] => (values.length === 1 && values[0] !== undefined ? values[0] : values);
 
-const FIRST = ["id", "type", "severity", "layers", "files", "exclude", "needs", "has", "maxLines", "gone", "of", "key", "max", "matching", "within", "withinFiles", "minTokens", "minLines", "ignoreOrder", "code", "import", "in", "flags", "allowedIn", "includeTypeImports", "message"];
+const FIRST = ["id", "type", "severity", "layers", "files", "exclude", "fields", "needs", "has", "maxLines", "gone", "of", "key", "max", "matching", "within", "withinFiles", "minTokens", "minLines", "ignoreOrder", "code", "import", "in", "flags", "allowedIn", "includeTypeImports", "message"];
 
 /** In the order a rule reads best, without the keys that are undefined. */
 function defined(rule: Rule): Rule {
@@ -242,6 +248,20 @@ function convertUniqueCapture(rule: Rule): Converted {
   return { rules: [defined({ ...rest, id: rule.id, type: "no-repeats", files, of: "names", key: capture.pattern })], notes: [] };
 }
 
+/** A pattern that allows one text only becomes that text. */
+function fieldValue(pattern: string): string {
+  const text = pattern.startsWith("^") ? literalEnd(pattern.slice(1)) : null;
+  return text === null || /^\/.+\/$/.test(text) ? `/${pattern}/` : text;
+}
+
+function convertPackageFields(rule: Rule): Converted {
+  const { requiredFields, forbiddenFields, fieldPatterns, ...rest } = PackageFieldsSchema.parse(rule);
+  const fields = new Map<string, string | boolean>(requiredFields.map((field) => [field, true]));
+  for (const [field, pattern] of Object.entries(fieldPatterns)) fields.set(field, fieldValue(pattern));
+  for (const field of forbiddenFields) fields.set(field, false);
+  return { rules: [defined({ ...rest, id: rule.id, type: "package-json", fields: Object.fromEntries(fields) })], notes: [] };
+}
+
 function convertRetiredPath(rule: Rule): Converted {
   const { paths, ...rest } = RetiredPathSchema.parse(rule);
   const gone = paths.map(({ pattern, reason, migratedTo }) => [pattern, [reason, migratedTo && `Put it in ${migratedTo}`].filter(Boolean).join(". ")]);
@@ -347,6 +367,7 @@ const RENAMED = new Map([
   ["public-api", "layers"],
   ["file-pairing", "files"],
   ["retired-path", "files"],
+  ["package-fields", "package-json"],
   ["duplicate-code", "no-repeats"],
   ["repeated-literal", "no-repeats"],
   ["unique-capture", "no-repeats"],
@@ -369,6 +390,8 @@ export function convertRule(rule: Rule): Converted {
       return convertFilePairing(rule);
     case "retired-path":
       return convertRetiredPath(rule);
+    case "package-fields":
+      return convertPackageFields(rule);
     case "duplicate-code":
       return convertDuplicateCode(rule);
     case "repeated-literal":

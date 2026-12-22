@@ -5,8 +5,8 @@
       {
         "id": "require-package-metadata",
         "severity": "warning",
-        "type": "package-fields",
-        "requiredFields": ["name", "version", "description"],
+        "type": "package-json",
+        "fields": {"name": true, "version": true, "description": true},
         "message": "Package.json should have name, version, and description fields"
       },
       {
@@ -88,9 +88,8 @@
         "severity": "error",
         "source": "CLAUDE.md",
         "originalText": "Chaperone runs on Node",
-        "type": "package-fields",
-        "requiredFields": ["scripts.dev", "scripts.build"],
-        "fieldPatterns": {"scripts.dev": "^node\\s+", "scripts.build": "^node\\s+"},
+        "type": "package-json",
+        "fields": {"scripts.dev": "/^node\\s+/", "scripts.build": "/^node\\s+/"},
         "message": "package.json scripts run on Node: dev and build start with node"
       },
       {
@@ -98,14 +97,13 @@
         "severity": "error",
         "source": "CLAUDE.md",
         "originalText": "Node does not strip types inside `node_modules`, so the package ships JavaScript",
-        "type": "package-fields",
-        "requiredFields": ["bin.chaperone", "main", "types", "engines.node", "scripts.prepack"],
-        "fieldPatterns": {
-          "bin.chaperone": "^dist/cli\\.js$",
-          "main": "^dist/index\\.js$",
-          "types": "^dist/index\\.d\\.ts$",
-          "engines.node": "^>=24$",
-          "scripts.prepack": "^npm run build$"
+        "type": "package-json",
+        "fields": {
+          "bin.chaperone": "dist/cli.js",
+          "main": "dist/index.js",
+          "types": "dist/index.d.ts",
+          "engines.node": ">=24",
+          "scripts.prepack": "npm run build"
         },
         "message": "The package runs from dist/ (compiled by npm run build before npm pack), on Node 24 or later"
       },

@@ -121,6 +121,23 @@ describe("convertRule", () => {
     }
   });
 
+  test("package-fields: a pattern for one text becomes that text", () => {
+    const { rules } = converted({
+      type: "package-fields",
+      requiredFields: ["name", "scripts.test"],
+      forbiddenFields: ["private"],
+      fieldPatterns: { "scripts.test": "^node --test 'a/\\*\\.ts'$", main: "^dist/", bin: "^a|b$", path: "^/a/$" },
+    });
+    assert.deepEqual(rules[0]?.["fields"], {
+      name: true,
+      "scripts.test": "node --test 'a/*.ts'",
+      main: "/^dist//",
+      bin: "/^a|b$/",
+      path: "/^/a/$/",
+      private: false,
+    });
+  });
+
   test("import-boundary and public-api", () => {
     const layers = { a: { files: "a/**", allowImportsFrom: [] }, b: { files: "b/**", allowImportsFrom: ["a"] } };
     assert.deepEqual(converted({ type: "import-boundary", files: undefined, layers }).rules[0]?.["layers"], {

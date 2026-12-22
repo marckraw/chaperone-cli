@@ -1,0 +1,21 @@
+# What the lab measured
+
+`npm run lab:history` prints these files as tables. Lines are only ever added.
+
+- `runs.jsonl`: what Chaperone catches on each app, its false alarms and its speed.
+- `comparisons.jsonl`: two versions on the same rules, without their exceptions. "Only before" is a finding that was lost.
+
+A commit that ends in `-dirty` is the one named, plus the results being written. Most are from a branch, and became one commit on `master` when it was merged.
+
+## Why the findings differ
+
+One line for each step, checked on every app when it was recorded.
+
+| Step | Lost | New | Why |
+|---|---|---|---|
+| #84 `only-in` | none | yes | `node:fs` covers `node:fs/promises` too, and every place in a file is reported, not only the first |
+| #86 `layers` | none | none | |
+| #89 `files` | none | yes | Text in a comment doesn't count as having it. With `"in": "file"` there is no difference |
+| #93 `no-repeats` | none | none | |
+| #94 `package-json` | none | none | |
+| 0.15.0 to all of these | text in comments only | all of the above | #61: rules about code skip comments. With `"in": "file"` nothing is lost |

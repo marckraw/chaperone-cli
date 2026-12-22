@@ -55,7 +55,7 @@ export interface RuleResult {
   results: CheckResult[];
   /**
    * How many files the rule's own globs selected (after excludes).
-   * Undefined for rules that do not scan files (package-fields, command).
+   * Undefined for rules that do not scan files (package-json, command).
    */
   filesChecked?: number;
   /** Non-violation notices about the rule's scope, e.g. a glob that matched no files */

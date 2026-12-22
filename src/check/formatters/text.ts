@@ -50,7 +50,7 @@ function formatResult(result: CheckResult, colors: Palette): string {
       lines.push(`    ${colors.dim}Matched: ${colors.reset}${colors.red}"${ctx.matchedText}"${colors.reset}`);
     }
 
-    // Show field info for package-fields rules
+    // Show field info for package-json rules
     if (ctx.field) {
       lines.push(`    ${colors.dim}Field: ${colors.reset}${ctx.field}`);
     }

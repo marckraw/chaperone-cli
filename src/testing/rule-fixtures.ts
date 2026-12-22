@@ -31,11 +31,11 @@ export const VALID_RULES: Record<RuleType, Record<string, unknown>> = {
     files: "src/**/*.pure.ts",
     needs: "*.pure.test.ts",
   },
-  "package-fields": {
-    type: "package-fields",
+  "package-json": {
+    type: "package-json",
     id: "pkg",
     severity: "error",
-    requiredFields: ["name"],
+    fields: { name: true },
   },
   "component-location": {
     type: "component-location",

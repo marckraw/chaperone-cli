@@ -64,7 +64,7 @@ describe("loadConfigWithDiagnostics", () => {
   test("removes disabled rules even without extends", () => {
     const cwd = makeProject({
       ".chaperone.json": json({
-        rules: { custom: [VALID_RULES["only-in"], { ...VALID_RULES["package-fields"], disabled: true }] },
+        rules: { custom: [VALID_RULES["only-in"], { ...VALID_RULES["package-json"], disabled: true }] },
       }),
     });
     const loaded = loadConfigWithDiagnostics(cwd);

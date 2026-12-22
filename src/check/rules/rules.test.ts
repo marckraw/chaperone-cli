@@ -6,12 +6,10 @@ import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 import type {
   CommandRule,
   ComponentLocationRule,
-  PackageFieldsRule,
   SymbolReferenceRule,
 } from "../types.ts";
 import { runCommandRule } from "./command.ts";
 import { matchesLocationPattern, runComponentLocationRule } from "./component-location.ts";
-import { runPackageFieldsRule } from "./package-fields.ts";
 import { runSymbolReferenceRule } from "./symbol-reference.ts";
 import { extractNamedExports } from "./directive-export-pattern.ts";
 import { findExportedFunctions } from "./utils/exported-functions.ts";
@@ -19,46 +17,6 @@ import { findExportedFunctions } from "./utils/exported-functions.ts";
 afterEach(cleanupProjects);
 
 const OPTIONS = { include: [], exclude: [] };
-
-describe("package-fields", () => {
-  const RULE: PackageFieldsRule = {
-    type: "package-fields",
-    id: "pkg",
-    severity: "error",
-    requiredFields: ["name", "scripts.build"],
-    forbiddenFields: ["private"],
-    fieldPatterns: { "scripts.build": "^bun " },
-  };
-
-  test("checks required, forbidden and patterned fields", async () => {
-    const cwd = makeProject({
-      "package.json": JSON.stringify({ name: "x", private: true, scripts: { build: "make x" } }),
-    });
-    const result = await runPackageFieldsRule(RULE, { cwd, ...OPTIONS });
-    assert.deepStrictEqual(result.results.map((entry) => entry.message), [
-      'Forbidden field found: "private"',
-      'Field "scripts.build" does not match required pattern: ^bun ',
-    ]);
-  });
-
-  test("reads array properties by name, as property lookups", async () => {
-    const cwd = makeProject({ "package.json": JSON.stringify({ name: "x", workspaces: ["packages/*"] }) });
-    const rule: PackageFieldsRule = {
-      type: "package-fields",
-      id: "workspaces",
-      severity: "error",
-      requiredFields: ["workspaces.length", "workspaces.0"],
-      forbiddenFields: ["workspaces.00", "workspaces.1"],
-    };
-    const result = await runPackageFieldsRule(rule, { cwd, ...OPTIONS });
-    assert.deepStrictEqual(result.results, []);
-  });
-
-  test("reports a missing package.json", async () => {
-    const result = await runPackageFieldsRule(RULE, { cwd: makeProject(), ...OPTIONS });
-    assert.strictEqual(result.results[0]!.message, "package.json not found");
-  });
-});
 
 describe("component-location", () => {
   test("a location ending in ** matches files at any depth below it", () => {
