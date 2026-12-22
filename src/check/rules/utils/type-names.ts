@@ -4,6 +4,9 @@
  */
 
 import type ts from "typescript";
+import type { Comment } from "../../../utils/js-lexer.ts";
+import { regexMatches } from "../../../utils/text.ts";
+import { codeMatches } from "./code-matches.ts";
 
 export const TYPE_NAME = /^[\p{L}_$][\p{L}\p{N}_$]*(\.[\p{L}_$][\p{L}\p{N}_$]*)*$/u;
 
@@ -32,19 +35,17 @@ const BEFORE_A_TYPE = new RegExp(
 const LOOK_BACK = 200;
 
 /**
- * A quick look, so that most files are never parsed: is the name there, with something before it
- * that comes before a type? It never misses one, and may take text for one.
+ * A quick look, so that most files are never parsed: is the name there, outside comments, with
+ * something before it that comes before a type? It never misses one, and may take text for one.
  */
-function mayHave(name: string): (content: string) => boolean {
+function mayHave(name: string): (content: string, comments: () => readonly Comment[]) => boolean {
   const parts = name.split(".");
   const spaced = parts.map((part) => part.replaceAll("$", "\\$")).join("\\s*\\.\\s*");
   const word = new RegExp(`(?<![\\p{L}\\p{N}_$])${spaced}(?![\\p{L}\\p{N}_$])`, "gu");
-  return (content) => {
-    if (!content.includes(parts[0] ?? "")) return false;
-    for (const { index } of content.matchAll(word)) {
-      if (BEFORE_A_TYPE.test(content.slice(Math.max(0, index - LOOK_BACK), index))) return true;
-    }
-    return false;
+  return (content, comments) => {
+    const fits = ({ index }: { index: number }): boolean => BEFORE_A_TYPE.test(content.slice(Math.max(0, index - LOOK_BACK), index));
+    // Finding the comments is the slow part, so only for a file that has a match somewhere
+    return content.includes(parts[0] ?? "") && regexMatches(content, word).some(fits) && codeMatches(content, word, comments).some(fits);
   };
 }
 
@@ -69,11 +70,11 @@ export interface TypePlace {
 }
 
 /** Finds the types with these names in one file after another, in the file's order. */
-export function typeFinder(names: readonly string[]): (content: string, file: string) => Promise<TypePlace[]> {
+export function typeFinder(names: readonly string[]): (content: string, file: string, comments: () => readonly Comment[]) => Promise<TypePlace[]> {
   const wanted = new Set(names);
   const looks = names.map(mayHave);
-  return async (content, file) => {
-    if (!hasReadableTypes(file) || !looks.some((look) => look(content))) return [];
+  return async (content, file, comments) => {
+    if (!hasReadableTypes(file) || !looks.some((look) => look(content, comments))) return [];
     const ts = (await import("typescript")).default;
     const source = ts.createSourceFile(file, content, ts.ScriptTarget.Latest);
     const places: TypePlace[] = [];

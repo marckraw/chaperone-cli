@@ -8,7 +8,7 @@ import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 afterEach(cleanupProjects);
 
 test("loading the rule engine and running unrelated rules leaves TypeScript unloaded", () => {
-  const cwd = makeProject({ ...FAKE_BACKPACK, "src/components/Button.ts": "// TODO" });
+  const cwd = makeProject({ ...FAKE_BACKPACK, "src/components/Button.ts": "// TODO as any" });
   // A fresh process checks module evaluation, independent of other tests' imports.
   const script = `
     const { runAllRules } = await import(${JSON.stringify(join(import.meta.dirname, "index.ts"))});

@@ -352,6 +352,11 @@ describe("types", () => {
     assert.equal(await count("let a: $any, b: any;", { types: "$any" }), 1);
   });
 
+  test("a match late in one file doesn't hide an early one in the next", async () => {
+    const { places } = await found({ "src/a.ts": `${"let x;\n".repeat(50)}let a: any;\n`, "src/b.ts": "let b: any;\n" });
+    assert.deepEqual(places, ["src/a.ts:51:8 any", "src/b.ts:1:8 any"]);
+  });
+
   test("allowedIn, reportOnce, and the lines around it", async () => {
     const files = { "src/free/a.ts": "let a: any;\n", "src/b.ts": "let a: 1;\nlet b: any;\nlet c: any;\n" };
     const { places, results } = await found(files, { allowedIn: ["src/free/**"], reportOnce: true });

@@ -94,7 +94,7 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
     };
 
     if (typeNames.length > 0) {
-      for (const { name, start } of await findTypes(content, file)) {
+      for (const { name, start } of await findTypes(content, file, () => context.comments(file))) {
         const line = lines.lineAt(start);
         found.push({ ...base, file, line, column: lines.columnAt(start), context: { matchedText: name, ...allowedPlaces, surroundingLines: around(line) } });
       }
