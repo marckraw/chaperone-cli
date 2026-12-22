@@ -11,7 +11,7 @@
       }
     },
     {
-      "mistake": "terminal-only-in-cli",
+      "mistake": "preset/prints-in-entry",
       "name": "console.log in a query",
       "file": "src/query.ts",
       "edit": {
@@ -19,7 +19,7 @@
       }
     },
     {
-      "mistake": "terminal-only-in-cli",
+      "mistake": "preset/prints-in-entry",
       "name": "a write to stderr in the sync",
       "file": "src/sync.ts",
       "edit": {
@@ -27,7 +27,7 @@
       }
     },
     {
-      "mistake": "exit-only-in-cli",
+      "mistake": "preset/exits-in-entry",
       "name": "process.exit while reading arguments",
       "file": "src/args.ts",
       "edit": {
@@ -35,7 +35,7 @@
       }
     },
     {
-      "mistake": "env-only-where-listed",
+      "mistake": "preset/env-where-listed",
       "name": "an environment variable in the sync",
       "file": "src/sync.ts",
       "edit": {
@@ -43,7 +43,7 @@
       }
     },
     {
-      "mistake": "env-only-where-listed",
+      "mistake": "preset/env-where-listed",
       "name": "the environment taken out of process",
       "file": "src/sync.ts",
       "edit": {
@@ -101,12 +101,39 @@
       }
     },
     {
-      "mistake": "package-ships-dist",
+      "mistake": "exact-dependencies",
       "name": "a dependency that isn't pinned",
       "file": "package.json",
       "edit": {
         "replace": "\"zod\": \"4.6.7\"",
         "with": "\"zod\": \"^4.6.7\""
+      }
+    },
+    {
+      "mistake": "preset/bin-is-built",
+      "name": "the command runs from source",
+      "file": "package.json",
+      "edit": {
+        "replace": "\"usedby\": \"dist/cli.js\"",
+        "with": "\"usedby\": \"src/cli.ts\""
+      }
+    },
+    {
+      "mistake": "preset/ships-built-files",
+      "name": "no build before packing",
+      "file": "package.json",
+      "edit": {
+        "replace": "    \"prepack\": \"npm run build\",\n",
+        "with": ""
+      }
+    },
+    {
+      "mistake": "preset/ships-built-files",
+      "name": "another Node than the one it's tested on",
+      "file": "package.json",
+      "edit": {
+        "replace": "\"node\": \">=24.14\"",
+        "with": "\"node\": \">=20\""
       }
     },
     {

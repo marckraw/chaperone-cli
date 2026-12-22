@@ -62,6 +62,28 @@ describe("built-in presets", () => {
     });
   }
 
+  test("cli and npm-package: each file may do what the project says, and the package ships its build", async () => {
+    const code = "console.log(1);\nprocess.exit(1);\nprocess.env.A;\n";
+    const cwd = makeProject({
+      ".chaperone.json": JSON.stringify({
+        extends: [
+          { preset: "chaperone/cli", settings: { entry: "src/cli.ts", printsIn: "src/print.ts", exitsIn: "src/exit.ts", readsEnvIn: "src/env.ts" } },
+          { preset: "chaperone/npm-package", settings: { node: ">=24" } },
+        ],
+      }),
+      "package.json": JSON.stringify({ bin: { a: "src/cli.ts" }, files: ["dist"], engines: { node: ">=20" }, scripts: { prepack: "tsc" } }),
+      ...Object.fromEntries(["cli", "print", "exit", "env", "a.test"].map((name) => [`src/${name}.ts`, code])),
+    });
+    const { results } = await check({ cwd, format: "json" });
+    assert.deepEqual(results.map((one) => `${one.rule.split("/").at(-1)} ${one.file}`).sort(), [
+      "bin-is-built package.json",
+      "env-where-listed src/exit.ts", "env-where-listed src/print.ts",
+      "exits-in-entry src/env.ts", "exits-in-entry src/print.ts",
+      "prints-in-entry src/env.ts", "prints-in-entry src/exit.ts",
+      "ships-built-files package.json",
+    ]);
+  });
+
   test("no-comments: comments for tools pass, a project can say which others do, and where", async () => {
     const files = {
       "src/tools.ts": [

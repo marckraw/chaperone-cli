@@ -1014,11 +1014,42 @@ Your own preset files can take settings too. Declare them, and write `{{name}}` 
 | `chaperone/presentational-components` | `*.presentational.tsx` files use no effects (`useEffect`, `useLayoutEffect`, `useInsertionEffect`, `fetch`, `XMLHttpRequest`) and no stateful hooks (`useState`, `useReducer`, `useContext`, `useImperativeHandle`). |
 | `chaperone/single-react-component-per-file` | At most one top-level React component per `*.tsx`/`*.jsx` file; test, spec, stories and story files are excluded. |
 | `chaperone/package-essentials` | `package.json` has `dev`, `build`, `test` and `lint` scripts. |
+| `chaperone/cli` | A command-line tool: only the files you name print, exit or read the environment, and `bin` points at a built file. [Settings below](#command-line-tools-and-npm-packages). |
+| `chaperone/npm-package` | `package.json` ships the built files, builds them in `prepack`, and has `engines.node`. [Settings below](#command-line-tools-and-npm-packages). |
 | `chaperone/no-comments` | No comments in the code, except those that tools read. [Settings below](#no-comments). |
 | `chaperone/layered-architecture` | Feature-Sliced layers (`shared` → `entities` → `features` → `widgets` → `app`) under `src/`, public APIs for `src/features/*` and `src/entities/*`, no feature that uses another feature, and no files in `src/components`, `src/hooks` or `src/lib`. Setting: `root`, the folder that holds the layers (default `src`). |
 | `chaperone/react-layered` | The same layers plus presentational purity, pure-file purity, `.pure.test.ts` pairing (warning), feature public APIs, and no feature that uses another feature. Setting: `root` (default `src`). |
 | `chaperone/react-native-expo` | Files containing JSX use `.tsx`, no `console.log` (warning) and no inline style objects (warning) under `src/`; includes `src/**` and `app/**`, excludes `.expo` and the root `android` and `ios` projects. |
 | `chaperone/react-server-components` | Files starting with `"use client"` export only components (`PascalCase`) and hooks (`useX`). |
+
+#### Command-line tools and npm packages
+
+```json
+{
+  "extends": [
+    {
+      "preset": "chaperone/cli",
+      "settings": { "entry": ["src/cli.ts"], "readsEnvIn": ["src/config.ts"] }
+    },
+    { "preset": "chaperone/npm-package", "settings": { "node": ">=24" } }
+  ]
+}
+```
+
+| Setting of `chaperone/cli` | Default | |
+|---------|---------|---|
+| `entry` | you choose | The files that run the command. They may print, exit and read the environment. |
+| `printsIn`, `exitsIn`, `readsEnvIn` | none | Other files that may do that one thing. |
+| `files` | `src/**/*.{ts,mts,cts,js,mjs,cjs}` | The code to look in. Tests are always left out. |
+| `dist` | `dist` | The folder with the built files, which `bin` has to point into. |
+
+| Setting of `chaperone/npm-package` | Default | |
+|---------|---------|---|
+| `dist` | `dist` | The folder with the built files, which has to be in `files`. |
+| `prepack` | has `build` or `tsc` in it | What `scripts.prepack` must say: a text, or a regex between slashes. |
+| `node` | has a version in it | What `engines.node` must say: a text, or a regex between slashes. |
+
+Chaperone checks itself with both.
 
 #### No comments
 

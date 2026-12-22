@@ -2,6 +2,8 @@ import type { ChaperonePreset } from "./types.ts";
 import { pureFunctionsPreset } from "./pure-functions.ts";
 import { presentationalComponentsPreset } from "./presentational-components.ts";
 import { packageEssentialsPreset } from "./package-essentials.ts";
+import { cliPreset } from "./cli.ts";
+import { npmPackagePreset } from "./npm-package.ts";
 import { noCommentsPreset } from "./no-comments.ts";
 import { layeredArchitecturePreset } from "./layered-architecture.ts";
 import { reactLayeredPreset } from "./react-layered.ts";
@@ -22,6 +24,10 @@ const builtInPresets: Record<string, ChaperonePreset> = {
   "single-react-component-per-file": singleReactComponentPerFilePreset,
   "package-essentials": packageEssentialsPreset,
   "no-comments": noCommentsPreset,
+
+  // What the project is
+  cli: cliPreset,
+  "npm-package": npmPackagePreset,
 
   // Architecture presets
   "layered-architecture": layeredArchitecturePreset,

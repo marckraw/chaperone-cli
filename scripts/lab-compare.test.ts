@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { compareFindings, describeComparison, withoutExceptions, type Comparison } from "./lab-compare.ts";
+import { builtInRules, compareFindings, describeComparison, withoutExceptions, type Comparison } from "./lab-compare.ts";
 import { comparisonsTable, runsTable } from "./lab-history.ts";
 
 test("withoutExceptions takes them out at any depth, and leaves the rest", () => {
@@ -59,4 +59,11 @@ test("a comparison and the history read at a glance", () => {
   const run = { app: "shop", at: comparison.at, chaperone: "abc", commit: "c", files: 1, milliseconds: 1500, findings: 0, note: "why" };
   const table = runsTable([{ ...run, mistakes: [{ name: "m", rule: "a", caught: true }], harmless: [{ name: "h", flaggedBy: ["a"] }] }]);
   assert.match(table, /\| 1 of 1 \| 1 of 1 {7}\| 1\.50 s \| abc {7}\| why/);
+});
+
+test("builtInRules gives a preset's rules with the app's settings in them", () => {
+  const rules = builtInRules("chaperone/cli", { entry: ["src/main.ts"] });
+  assert.deepEqual(rules.find((rule) => rule.id === "preset/prints-in-entry")?.["allowedIn"], ["src/main.ts"]);
+  assert.throws(() => builtInRules("chaperone/cli", {}), /needs the setting "entry"/);
+  assert.throws(() => builtInRules("chaperone/nothing", {}), /there is none/);
 });
