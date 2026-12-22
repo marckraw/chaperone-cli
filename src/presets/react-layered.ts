@@ -42,7 +42,7 @@ export const reactLayeredPreset: ChaperonePreset = {
         },
       },
       {
-        type: "retired-path",
+        type: "files",
         id: "preset/no-legacy-dirs",
         examples: {
           bad: [
@@ -53,23 +53,11 @@ export const reactLayeredPreset: ChaperonePreset = {
           ],
         },
         severity: "error",
-        paths: [
-          {
-            pattern: "src/components/**/*",
-            reason: "Use layered architecture",
-            migratedTo: "src/features/<feature>/ui/",
-          },
-          {
-            pattern: "src/hooks/**/*",
-            reason: "Use layered architecture",
-            migratedTo: "src/features/<feature>/model/",
-          },
-          {
-            pattern: "src/lib/**/*",
-            reason: "Use layered architecture",
-            migratedTo: "src/shared/lib/",
-          },
-        ],
+        gone: {
+          "src/components/**/*": "Put it in src/features/<feature>/ui/",
+          "src/hooks/**/*": "Put it in src/features/<feature>/model/",
+          "src/lib/**/*": "Put it in src/shared/lib/",
+        },
       },
       {
         type: "only-in",
@@ -115,7 +103,7 @@ export const reactLayeredPreset: ChaperonePreset = {
         message: "Pure files must not contain side effects",
       },
       {
-        type: "file-pairing",
+        type: "files",
         id: "preset/pure-files-need-tests",
         examples: {
           bad: [
@@ -127,11 +115,7 @@ export const reactLayeredPreset: ChaperonePreset = {
         },
         severity: "warning",
         files: "src/**/*.pure.ts",
-        pair: {
-          from: "\\.pure\\.ts$",
-          to: ".pure.test.ts",
-        },
-        mustExist: true,
+        needs: "*.pure.test.ts",
       },
       {
         type: "layers",

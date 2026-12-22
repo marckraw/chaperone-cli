@@ -325,14 +325,11 @@ describe("check() with a baseline", () => {
 describe("a count rule with its own message", () => {
   const MESSAGE = "Keep it tidy";
   const lines = (count: number) => Array.from({ length: count }, (_, index) => `// ${index + 1}`).join("\n") + "\n";
-  const exports = (count: number) => Array.from({ length: count }, (_, index) => `export const e${index} = ${index};`).join("\n") + "\n";
   const components = (count: number) =>
     Array.from({ length: count }, (_, index) => `export function C${index}() { return <div />; }`).join("\n") + "\n";
 
   const CASES = [
-    { name: "maxLines", file: "src/a.ts", rule: { type: "file-contract", assertions: { maxLines: 5 } }, before: lines(8), after: lines(900) },
-    { name: "minLines", file: "src/a.ts", rule: { type: "file-contract", assertions: { minLines: 10 } }, before: lines(6), after: lines(1) },
-    { name: "maxExports", file: "src/a.ts", rule: { type: "file-contract", assertions: { maxExports: 1 } }, before: exports(2), after: exports(5) },
+    { name: "maxLines", file: "src/a.ts", rule: { type: "files", maxLines: 5 }, before: lines(8), after: lines(900) },
     {
       name: "react-component-count",
       file: "src/a.tsx",
@@ -393,13 +390,12 @@ describe("a count rule with its own message", () => {
   });
 
   describe("a baseline written by 0.14.2 or older, which did not record the count", () => {
-    // Written by chaperone-cli 0.14.2 for this config and src/legacy.ts: 8 lines, 2 exports
+    // Written by chaperone-cli 0.14.2 for this config and src/legacy.ts: 8 lines (the rule was a file-contract then)
     const CONFIG = {
       version: "1.0.0",
       rules: {
         custom: [
-          { type: "file-contract", id: "short-files", severity: "error", files: "src/**/*.ts", assertions: { maxLines: 5 }, message: "Split this file" },
-          { type: "file-contract", id: "one-export", severity: "error", files: "src/**/*.ts", assertions: { maxExports: 1 }, message: "One export per file" },
+          { type: "files", id: "short-files", severity: "error", files: "src/**/*.ts", maxLines: 5, message: "Split this file" },
         ],
       },
     };
@@ -407,8 +403,7 @@ describe("a count rule with its own message", () => {
     const BASELINE_0_14_2 = {
       version: 1,
       entries: [
-        { rule: "file-contract/one-export", file: "src/legacy.ts", fingerprint: "f5c1b41cae87f5ff", message: "One export per file" },
-        { rule: "file-contract/short-files", file: "src/legacy.ts", fingerprint: "77de199bac06d020", message: "Split this file" },
+        { rule: "files/short-files", file: "src/legacy.ts", fingerprint: "77de199bac06d020", message: "Split this file" },
       ],
     };
     const legacyProject = (source = LEGACY_SOURCE) =>
@@ -421,7 +416,7 @@ describe("a count rule with its own message", () => {
     test("an unchanged file still passes, and its entries are reported as unsized", async () => {
       const summary = await check({ cwd: legacyProject(), format: "text" });
       assert.strictEqual(summary.success, true);
-      assert.strictEqual(summary.baseline?.baselined.length, 2);
+      assert.strictEqual(summary.baseline?.baselined.length, 1);
       assert.deepStrictEqual(summary.baseline?.stale, []);
       assert.deepStrictEqual(summary.baseline?.unsized, BASELINE_0_14_2.entries);
     });
@@ -444,11 +439,8 @@ describe("a count rule with its own message", () => {
       assert.deepStrictEqual(update.removed, []);
       assert.deepStrictEqual(update.refused, []);
       assert.deepStrictEqual(
-        update.sized.map((entry) => entry.message).sort(),
-        [
-          "One export per file (File has 2 exports, maximum allowed is 1)",
-          "Split this file (File exceeds maximum of 5 lines (has 8))",
-        ]
+        update.sized.map((entry) => entry.message),
+        ["Split this file (File exceeds maximum of 5 lines (has 8))"]
       );
       assert.deepStrictEqual(update.baseline.entries.map((entry) => entry.message), update.sized.map((entry) => entry.message));
       writeBaselineFile(cwd, update.baseline);
@@ -460,7 +452,7 @@ describe("a count rule with its own message", () => {
       writeFileSync(join(cwd, "src/legacy.ts"), `${LEGACY_SOURCE}export const c = 3;\n`);
       const worse = await check({ cwd, format: "text" });
       assert.strictEqual(worse.success, false);
-      assert.deepStrictEqual(worse.results.map((r) => r.message).sort(), ["One export per file", "Split this file"]);
+      assert.deepStrictEqual(worse.results.map((r) => r.message), ["Split this file"]);
     });
   });
 });

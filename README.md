@@ -180,7 +180,7 @@ chaperone baseline --allow-growth  # Adds new violations too, on purpose, and li
 
 - **What is recorded.** One entry per violation: the rule id, the file and a fingerprint. The fingerprint is a hash of the offending text (the regex match and the source line the result points at) and the message, with whitespace collapsed and line references (`line 12`, `lines 3-10`, `src/a.ts:4`) left out. A [command rule with `"output": "results"`](#command) lists its violations one by one, and each is recorded like a native rule's. A result's own `fingerprint` replaces the hash. Line numbers are not part of it, so a violation that moves stays baselined. Edit the offending line and it is new: replacing a baselined `console.log(a)` with `console.log(secretToken)` fails. Identical violations in one file share an entry with a `count`: one more than recorded is new. Each entry also keeps the message, so the file reads well in review. Creating a baseline prints every entry it records.
 - **Counts are part of the message.** "has 312 lines" turning into "has 340 lines", or "4 components" into "6", is a new violation. So is a count that got better but still breaks the rule: run `chaperone baseline --allow-growth` to record the new count, and the diff shows the old entry replaced. Strict on purpose: a legacy violation that gets worse must not pass silently.
-- **A custom `message` does not hide the count.** For the rules whose own message has a count (`file-contract` with `maxLines`, `minLines` or `maxExports`, and `react-component-count`), the fingerprint is computed from that message, with the count, even when the rule has its own `message`. `check` still shows the custom message, and the entry keeps both: `"Split this file (File exceeds maximum of 300 lines (has 312))"`. Rewording the custom message does not change the fingerprint. The rules that add what they found to a custom message (`repeated-literal`, `duplicate-code`, `unique-capture`, `comment-integrity`) keep the count in it already.
+- **A custom `message` does not hide the count.** For the rules whose own message has a count (`files` with `maxLines`, and `react-component-count`), the fingerprint is computed from that message, with the count, even when the rule has its own `message`. `check` still shows the custom message, and the entry keeps both: `"Split this file (File exceeds maximum of 300 lines (has 312))"`. Rewording the custom message does not change the fingerprint. The rules that add what they found to a custom message (`repeated-literal`, `duplicate-code`, `unique-capture`, `comment-integrity`) keep the count in it already.
 - **Baselines from Chaperone 0.14.2 or older.** There, an entry for one of those rules with a custom message recorded the message without the count, so it covered the violation at any size. Such an entry still matches, so an unchanged file does not start failing after an upgrade, but it is reported as not recording its count (`baseline.unsized` in JSON), with the advice to run `chaperone baseline`. That replaces it with an entry that records today's count: it narrows the baseline, so it needs no `--allow-growth`, and it lists each entry it rewrote. From then on, a file that gets worse fails. Chaperone 0.14.2 and older do not recognise the entries it writes, so upgrade it wherever the check runs (CI, hooks) before committing them.
 - **`check` with a baseline.** When `.chaperone-baseline.json` exists in the project root, only the violations it does not cover count: they are the results, the error and warning counts, and the exit code. Every format reports the rest apart. Text and ai output give a "Baselined" count and a count per rule, never the list, so an agent works on what it introduced. `--format json` puts them under `baseline.baselined` (counts and the full `results`), and keeps `results` and `summary` to the new ones. `--no-baseline` shows everything.
 - **Stale entries.** An entry that no longer occurs is reported as stale (`baseline.stale` in JSON). It never fails the check. Run `chaperone baseline` to remove it.
@@ -268,14 +268,17 @@ A config that uses one of these fails with exit code 2:
 
 | Removed type | Use instead |
 |--------------|-------------|
-| `regex` (0.16) | [`only-in`](#only-in): rename `pattern` to `code`. With `mustMatch: true`, [`file-contract`](#file-contract) with the pattern in `requiredPatterns` |
+| `regex` (0.16) | [`only-in`](#only-in): rename `pattern` to `code`. With `mustMatch: true`, [`files`](#files) with the pattern in `has` |
+| `file-pairing` (0.16) | [`files`](#files): `pair` becomes `needs`, usually as short as `"*.test.ts"` |
+| `file-contract` (0.16) | [`files`](#files): `requiredPatterns` becomes `has`, and `assertions.maxLines` becomes `maxLines`. What a file must not have goes in [`only-in`](#only-in) |
+| `retired-path` (0.16) | [`files`](#files): each path goes in `gone`, with what to do instead |
 | `forbidden-import` (0.16) | [`only-in`](#only-in): `source` becomes `import`, a `checkPatterns` entry's `pattern` becomes `code`, and each `allowedIn` with its message is a rule of its own |
 | `import-boundary` (0.16) | [`layers`](#layers): rename `allowImportsFrom` to `mayUse` |
 | `public-api` (0.16) | [`layers`](#layers): `modules` goes in a layer, and `barrelFile` is its `entry` |
-| `relationship` | `file-pairing` for companion files (`mustHaveCompanion` → `files` + `pair: { from, to }` + `mustExist: true`), `file-contract` for content (`fileMustContain` → `requiredPatterns`, `maxLines` → `assertions.maxLines`, `mustImport` → `assertions.mustImport`), `only-in` for what a file must not hold |
-| `file-naming` | `file-pairing`: rename `pattern` to `files`, replace `requireCompanion.transform` with `pair: { from, to }` |
-| `file-suffix-content` | `file-contract`: put the suffix in `files` (`"src/**/*.presentational.tsx"`) and use plain regex strings in `requiredPatterns` |
-| `file-structure` | No direct replacement: `file-pairing` (`mustExist: true`) for required companions, `retired-path` for unwanted locations, or a `command` rule |
+| `relationship` | [`files`](#files): `needs` for companion files, `has` and `maxLines` for content. [`only-in`](#only-in) for what a file must not hold |
+| `file-naming` | [`files`](#files): rename `pattern` to `files`, and say what must be next to it in `needs` |
+| `file-suffix-content` | [`files`](#files): put the suffix in `files` (`"src/**/*.presentational.tsx"`) and the patterns in `has` |
+| `file-structure` | [`files`](#files): `needs` for required companions, `gone` for unwanted locations. Or a `command` rule |
 
 See [MIGRATION.md](./MIGRATION.md) for before/after examples.
 
@@ -285,7 +288,7 @@ Custom rules live in `rules.custom`. Every rule has these common fields:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `type` | `string` | Yes | One of the 17 types below. |
+| `type` | `string` | Yes | One of the 15 types below. |
 | `id` | `string` | Yes | Unique identifier. A rule with the same id as a preset rule replaces it. |
 | `severity` | `"error" \| "warning"` | Yes | Errors make `check` exit with 1; warnings are only reported. |
 | `exclude` | `string[]` | No | Extra exclude patterns for this rule (same semantics as the global `exclude`). |
@@ -392,38 +395,56 @@ const user = fetch(url);              reported
 - Text in quotes counts as code.
 - This works in JavaScript and TypeScript files (JSX included). In any other file, such as CSS or YAML, the pattern sees everything.
 
-### `file-pairing`
+### `files`
 
-Map each matched file to a companion path and require (or forbid) it.
+What a file needs next to it, what it must have in it, how long it may be, and where nothing belongs any more. Each is an option, and one rule can have several.
 
 ```json
-{
-  "type": "file-pairing",
-  "id": "migration-has-validator",
-  "severity": "error",
-  "files": "src/storyblok/migrations/**/*.sb.migration.ts",
-  "pair": { "from": "\\.sb\\.migration\\.ts$", "to": ".validation.ts" },
-  "mustExist": true,
-  "requireTransformMatch": true,
-  "message": "Each runnable migration must have a co-located validator"
-}
+{ "type": "files", "id": "pure-code-has-tests", "severity": "error",
+  "files": "src/**/*.pure.ts", "needs": "*.pure.test.ts" }
 ```
 
-- `pair.from` (regex, applied to the relative path) and `pair.to` (replacement) are required. `pair.to` uses the syntax of JavaScript's `String.prototype.replace`: `$1`, `$<name>`, `$&`, `$$`.
-- `pair.transform` (optional): a case transform for the captures `pair.to` substitutes, `"pascal"`, `"camel"`, `"kebab"` or `"snake"`. A single value transforms every group. An object transforms the groups it names, by number for `$1` or by name for `$<name>`: `{ "1": "pascal" }`. Words are split at `-`, `_`, spaces and case changes, so `fan-stack`, `fan_stack` and `fanStack` all become `FanStack`. Digits stay in their word, without a split before or after: `sb-2col-grid` becomes `Sb2colGrid`. An acronym is one word, and only its first letter stays capital: `HTMLParser` becomes `HtmlParser`, so a folder named `HTMLParser/` does not match. Naming a group `pair.from` does not have is a configuration error. With `pair.transform`, the companion must exist with exactly that case, even on a filesystem that ignores case (macOS and Windows by default): `Fancard/` does not count for `FanCard/`, so a check that passes locally also passes on Linux CI.
-- `mustExist` (default `true`): `false` forbids the companion.
-- `requireTransformMatch` (default `true`): report files that `pair.from` does not match.
+```json
+{ "type": "files", "id": "old-folders", "severity": "error",
+  "gone": { "src/hooks/**": "Put it in src/features/<feature>/model/" } }
+```
 
-A file can be its own companion, which turns the rule into a folder check. Here `fan-stack.sb.ts` must sit in `FanStack/`. The schema name is captured twice: group 1 becomes the folder in PascalCase, and `base` stays the file name as it is.
+```json
+{ "type": "files", "id": "ci-runs-the-checks", "severity": "error",
+  "files": ".github/workflows/ci.yml", "has": "npm run check" }
+```
+
+```json
+{ "type": "files", "id": "server-stays-small", "severity": "error",
+  "files": "src/server.ts", "maxLines": 500 }
+```
+
+| Field | Description |
+|-------|-------------|
+| `files` | Glob for the files to check. Required, unless the rule only has `gone`. |
+| `needs` | What must be next to each file, or a list. See below. |
+| `has` | A regex each file must match, or a list: all of them must. For "one of these", write `a\|b`. |
+| `maxLines` | The most lines a file may have. A trailing newline is not an extra line. |
+| `gone` | Globs for places where nothing belongs any more, each with what to do instead (`""` for nothing). |
+| `in` | Where `has` looks: `"code"` (default) skips comments, as in [`only-in`](#only-in). `"file"` counts them. |
+| `flags` | RegExp flags for `has`, as in [`only-in`](#only-in). Default `"m"`: `^` and `$` match at every line. |
+
+**An exact file must exist.** A rule whose `files` has no `*`, `?` or `[…]` is about that very file, so deleting or renaming it is a violation too. `"files": "LICENSE"` alone is a rule. With `{a,b}`, each of them must exist.
+
+**In `needs`, `*` is the file's name**: what `*` matched in the last part of `files`. For `src/cart.pure.ts` and `*.pure.ts` that is `cart`, so `*.pure.test.ts` is `src/cart.pure.test.ts`. The path starts at the file's own folder: `"README.md"`, `"__tests__/*.test.ts"`, `"../index.ts"`. Upper and lower case must match, also on a Mac or on Windows, so that a check that passes there passes on Linux.
+
+**In `has`, `{{name}}` is that same name**, for a file that must say its own: `"files": "src/**/*.rule.ts", "has": "id: \"{{name}}\""`.
+
+**For a name that `*` can't say**, `needs` takes a regex on the file's path and its replacement. Here `fan-stack.sb.ts` must sit in `FanStack/`:
 
 ```json
 {
-  "type": "file-pairing",
+  "type": "files",
   "id": "schema-folder",
   "severity": "error",
   "files": "src/components/**/*.sb.ts",
-  "pair": {
-    "from": "^src/components/(?:.+/)?((?<base>[a-z0-9]+(?:-[a-z0-9]+)*))\\.sb\\.ts$",
+  "needs": {
+    "from": "^src/components/(?:.+/)?((?<base>[a-z0-9-]+))\\.sb\\.ts$",
     "to": "src/components/$1/$<base>.sb.ts",
     "transform": { "1": "pascal" }
   },
@@ -431,43 +452,9 @@ A file can be its own companion, which turns the rule into a folder check. Here 
 }
 ```
 
-`src/components/Cards/fan-card.sb.ts` fails, because `src/components/FanCard/fan-card.sb.ts` does not exist. A schema whose name is not kebab-case does not match `pair.from` and fails as well.
-
-### `file-contract`
-
-Deterministic content contracts per file, including filename-derived placeholders and semantic assertions. For what a file must not hold, use [`only-in`](#only-in). At least one pattern list or `assertions` is required.
-
-```json
-{
-  "type": "file-contract",
-  "id": "validator-id-and-name-match-file",
-  "severity": "error",
-  "files": "src/storyblok/migrations/**/*.validation.ts",
-  "captureFromPath": { "pattern": "([^/]+)\\.validation\\.ts$", "group": 1 },
-  "requiredPatterns": ["defineMigrationValidation\\s*\\(", "export\\s+default\\s+"],
-  "requiredAnyPatterns": ["ruleSet\\s*:", "validateData\\s*:", "validateFile\\s*:"],
-  "templatedRequiredPatterns": ["id\\s*:\\s*['\"]{{capture}}['\"]"],
-  "assertions": { "maxLines": 200, "mustImport": ["zod"] }
-}
-```
-
-| Field | Description |
-|-------|-------------|
-| `requiredPatterns` / `requiredAnyPatterns` | Regex lists: all must match / at least one must match. `^` and `$` are the start and end of the file; write `(?m:^export)` for a line's. Comments count. |
-| `captureFromPath` | `{ pattern, group?, source?: "path" \| "basename", transform? }` captures part of the path for `{{capture}}`. `transform` converts the capture to `"pascal"`, `"camel"`, `"kebab"` or `"snake"` case first: `fan-stack.tsx` with `"transform": "pascal"` substitutes `FanStack`. Words split as for [`pair.transform`](#file-pairing). |
-| `templatedRequiredPatterns` / `templatedRequiredAnyPatterns` / `templatedForbiddenPatterns` | Regex lists with `{{capture}}` (escaped) substituted: all must match / at least one must match / none may match. |
-| `assertions` | See below. |
-
-| Assertion | Type | Description |
-|-----------|------|-------------|
-| `firstLine` | `string` | First non-empty, non-comment line must match this regex. |
-| `mustExportDefault` | `boolean` | File must have `export default`. |
-| `mustExportNamed` | `boolean` | File must have at least one named export. |
-| `mustImport` | `string[]` | Modules that must be imported (`*` wildcard). Static, side-effect, re-export, dynamic and `require()` imports all count; commented-out ones do not. |
-| `maxLines` / `minLines` | `number` | Line count limits. A trailing newline does not count as an extra line. |
-| `mustHaveJSDoc` | `boolean` | Exported functions must have JSDoc comments. |
-| `maxExports` | `number` | Maximum number of exports. |
-| `mustBeModule` | `boolean` | File must have at least one `import` or `export`. |
+- `to` uses the syntax of JavaScript's `String.prototype.replace`: `$1`, `$<name>`, `$&`, `$$`.
+- A file that `from` doesn't match needs nothing. The report says so when it matches none.
+- `transform` writes captures in another case: `"pascal"`, `"camel"`, `"kebab"` or `"snake"`, for all of them or by number or name. Words are split at `-`, `_`, spaces and case changes, so `fan-stack`, `fan_stack` and `fanStack` all become `FanStack`. Digits stay in their word (`sb-2col-grid` becomes `Sb2colGrid`), and an acronym is one word (`HTMLParser` becomes `HtmlParser`).
 
 ### `package-fields`
 
@@ -598,24 +585,6 @@ Ensure exported functions are referenced in target files (for example, pure func
 - `function-declaration`: `export function f`, `export async function f`, `export function* f`, `export function f<T>()`.
 - `function-variable`: `export const f = (...) => ...`, `export const f = function ...`, typed variables (`export const f: Fn = ...`), generic arrows (`<T,>(x: T) => ...`) and parameters with nested parentheses (`(x = g(1)) => ...`).
 - Default exports are not checked. Options: `targetPair`, `symbolPattern` (regex filter), `ignoreSymbols`.
-
-### `retired-path`
-
-Prevent files in deprecated or legacy locations. Catches AI agents that create files in old places.
-
-```json
-{
-  "type": "retired-path",
-  "id": "no-legacy-dirs",
-  "severity": "error",
-  "paths": [
-    { "pattern": "src/components/**/*", "reason": "Use layered architecture", "migratedTo": "src/features/<feature>/ui/" },
-    { "pattern": "src/{hooks,lib}/**", "migratedTo": "src/shared/" }
-  ]
-}
-```
-
-Each `paths` entry needs a `pattern`; `reason` and `migratedTo` are optional. (A retired location with no files is the goal, so this rule never reports "matched no files".)
 
 ### `layers`
 

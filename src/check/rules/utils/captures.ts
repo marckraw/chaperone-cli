@@ -1,7 +1,7 @@
 /**
  * Path captures with a case transform: `fan-stack` captured from `fan-stack.sb.ts` becomes
- * `FanStack`, so a rule can require it in a folder name. Used by file-contract (captureFromPath)
- * and file-pairing (pair.transform).
+ * `FanStack`, so a rule can require it in a folder name. Used by the regex form of
+ * `needs` in a files rule.
  */
 
 import type { CaseTransform } from "../../types.ts";

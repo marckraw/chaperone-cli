@@ -2,8 +2,7 @@ import type { ChaperoneConfig, CheckResult, CustomRule, RuleSummary } from "../t
 import { canHaveExamples, formatDiagnostic, validateRule } from "../config-schema.ts";
 import type { RuleRunnerOptions, RuleResult } from "./types.ts";
 import { checkExamples } from "../rule-examples.ts";
-import { runFilePairingRule, isFilePairingRule } from "./file-pairing.ts";
-import { runFileContractRule, isFileContractRule } from "./file-contract.ts";
+import { runFilesRule, isFilesRule } from "./files.ts";
 import { runOnlyInRule, isOnlyInRule } from "./only-in.ts";
 import { runPackageFieldsRule, isPackageFieldsRule } from "./package-fields.ts";
 import { runComponentLocationRule, isComponentLocationRule } from "./component-location.ts";
@@ -13,7 +12,6 @@ import {
 } from "./react-component-count.ts";
 import { runCommandRule, isCommandRule } from "./command.ts";
 import { runSymbolReferenceRule, isSymbolReferenceRule } from "./symbol-reference.ts";
-import { runRetiredPathRule, isRetiredPathRule } from "./retired-path.ts";
 import { runLayersRule, isLayersRule } from "./layers.ts";
 import {
   runDirectiveExportPatternRule,
@@ -29,8 +27,7 @@ import { runRegisteredInMapRule, isRegisteredInMapRule } from "./registered-in-m
 export * from "./types.ts";
 export { runReservedNamesRule, isReservedNamesRule } from "./reserved-names.ts";
 export { runRegisteredInMapRule, isRegisteredInMapRule } from "./registered-in-map.ts";
-export { runFilePairingRule, isFilePairingRule } from "./file-pairing.ts";
-export { runFileContractRule, isFileContractRule } from "./file-contract.ts";
+export { runFilesRule, isFilesRule } from "./files.ts";
 export { runOnlyInRule, isOnlyInRule } from "./only-in.ts";
 export { runPackageFieldsRule, isPackageFieldsRule } from "./package-fields.ts";
 export { runComponentLocationRule, isComponentLocationRule } from "./component-location.ts";
@@ -40,7 +37,6 @@ export {
 } from "./react-component-count.ts";
 export { runCommandRule, isCommandRule } from "./command.ts";
 export { runSymbolReferenceRule, isSymbolReferenceRule } from "./symbol-reference.ts";
-export { runRetiredPathRule, isRetiredPathRule } from "./retired-path.ts";
 export { runLayersRule, isLayersRule } from "./layers.ts";
 export {
   runDirectiveExportPatternRule,
@@ -78,13 +74,9 @@ async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebu
     return runRegisteredInMapRule(rule, options);
   }
 
-  if (isFilePairingRule(rule)) {
-    debug(`checking pairing for "${rule.files}"`);
-    return runFilePairingRule(rule, options);
-  }
-  if (isFileContractRule(rule)) {
-    debug(`checking file contract in "${rule.files}"`);
-    return runFileContractRule(rule, options);
+  if (isFilesRule(rule)) {
+    debug(`checking files "${rule.files ?? Object.keys(rule.gone ?? {}).join(", ")}"`);
+    return runFilesRule(rule, options);
   }
   if (isOnlyInRule(rule)) {
     const what = [rule.code ?? [], rule.import ?? []].flat().map((one) => `"${one}"`).join(", ");
@@ -110,10 +102,6 @@ async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebu
   if (isSymbolReferenceRule(rule)) {
     debug(`checking exported symbols from "${rule.sourceFiles}" against "${rule.targetFiles}"`);
     return runSymbolReferenceRule(rule, options);
-  }
-  if (isRetiredPathRule(rule)) {
-    debug(`checking retired paths (${rule.paths.length} pattern(s))`);
-    return runRetiredPathRule(rule, options);
   }
   if (isLayersRule(rule)) {
     debug(`checking imports across layers [${Object.keys(rule.layers).join(", ")}]`);
@@ -226,7 +214,6 @@ function scopeDescription(rule: CustomRule): string {
       return `"sourceFiles" glob "${rule.sourceFiles}"`;
     case "layers":
       return "none of its layer globs";
-    case "retired-path":
     case "package-fields":
     case "command":
       return "its globs";

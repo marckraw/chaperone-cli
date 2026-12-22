@@ -24,12 +24,28 @@ describe("convertRule", () => {
     assert.deepEqual(notes, []);
   });
 
-  test("a regex that must match becomes a file-contract, and keeps what ^ meant", () => {
-    const required = (rule: Record<string, unknown>) => converted({ type: "regex", mustMatch: true, ...rule }).rules[0]?.["requiredPatterns"];
-    assert.deepEqual(required({ pattern: "a" }), ["a"]);
-    assert.deepEqual(required({ pattern: "^a" }), ["(?m:^a)"]);
-    assert.deepEqual(required({ pattern: "^a", flags: "" }), ["^a"]);
-    assert.deepEqual(required({ pattern: "[^a]\\$", flags: "im" }), ["(?i:[^a]\\$)"]);
+  test("a regex that must match", () => {
+    const { rules } = converted({ type: "regex", mustMatch: true, pattern: "^a", flags: "i", in: "file", reportOnce: true });
+    assert.deepEqual(rules, [{ ...base, type: "files", has: "^a", flags: "i", in: "file" }]);
+  });
+
+  test("file-pairing: the same name with another ending is *, and the rest stays a regex", () => {
+    const needs = (files: string, pair: object, rest = {}) => converted({ type: "file-pairing", files, pair, ...rest });
+    const simple = { ...base, type: "files", files: "src/**/*.pure.ts", needs: "*.pure.test.ts" };
+    assert.deepEqual(needs("src/**/*.pure.ts", { from: "\\.pure\\.ts$", to: ".pure.test.ts" }), { rules: [simple], notes: [] });
+    assert.deepEqual(needs("src/**/*.pure.ts", { from: "^(.*)\\.pure\\.ts$", to: "$1.pure.test.ts" }, { mustExist: true }).rules, [simple]);
+
+    const folder = { from: "^(skills/[^/]+)/.+$", to: "$1/SKILL.md" };
+    assert.deepEqual(needs("skills/**", folder, { requireTransformMatch: false }), { rules: [{ ...base, type: "files", files: "skills/**", needs: folder }], notes: [] });
+    // The ending is not all that * leaves out here, so * would be another name
+    assert.deepEqual(needs("src/**/*.ts", { from: "\\.pure\\.ts$", to: ".test.ts" }).rules[0]?.["needs"], { from: "\\.pure\\.ts$", to: ".test.ts" });
+    assert.equal(needs("src/**/*.ts", { from: "\\.pure\\.ts$", to: ".test.ts" }).notes.length, 1);
+  });
+
+  test("retired-path", () => {
+    const paths = [{ pattern: "src/hooks/**", reason: "Old", migratedTo: "src/model/" }, { pattern: "src/lib/**" }];
+    const { rules } = converted({ type: "retired-path", files: undefined, paths });
+    assert.deepEqual(rules[0]?.["gone"], { "src/hooks/**": "Old. Put it in src/model/", "src/lib/**": "" });
   });
 
   test("forbidden-import: one rule for each message and allowedIn", () => {
@@ -59,11 +75,32 @@ describe("convertRule", () => {
       assertions: { mustNotImport: ["react-dom"], maxLines: 9 },
     });
     assert.deepEqual(rules, [
-      { ...base, type: "file-contract", requiredPatterns: ["a"], assertions: { maxLines: 9 } },
+      { ...base, type: "files", has: "a", maxLines: 9 },
       { ...base, id: "r-forbids", type: "only-in", code: ["b", "c"], import: "react-dom", includeTypeImports: true },
     ]);
     assert.equal(notes.length, 1);
     assert.deepEqual(converted({ type: "file-contract", forbiddenPatterns: ["b"] }).rules, [{ ...base, type: "only-in", code: "b" }]);
+  });
+
+  test("file-contract: what it requires", () => {
+    const has = (rule: object) => converted({ type: "file-contract", files: "src/**/*.validation.ts", ...rule }).rules[0]?.["has"];
+    assert.deepEqual(has({ requiredPatterns: ["a"], requiredAnyPatterns: ["b", "c"] }), ["a", "(?:b|c)"]);
+    assert.equal(has({ assertions: { mustExportDefault: true, mustBeModule: false } }), "\\bexport\\s+default\\b");
+    const captureFromPath = { pattern: "([^/]+)\\.validation\\.ts$", group: 1 };
+    assert.equal(has({ captureFromPath, templatedRequiredPatterns: ["id: {{capture}}"] }), "id: {{name}}");
+    assert.equal(converted({ type: "file-contract", requiredPatterns: ["^a"] }).rules[0]?.["flags"], "");
+  });
+
+  test("leaves what has no replacement, and says so", () => {
+    for (const rule of [
+      { ...base, type: "file-contract", assertions: { minLines: 3 } },
+      { ...base, type: "file-contract", captureFromPath: { pattern: "^src/([^/]+)/" }, templatedRequiredPatterns: ["{{capture}}"] },
+      { ...base, type: "file-pairing", pair: { from: "a", to: "b" }, mustExist: false },
+    ]) {
+      const { rules, notes } = convertRule(rule);
+      assert.deepEqual(rules, [rule]);
+      assert.match(notes[0] ?? "", /^r: not converted, write it by hand: /);
+    }
   });
 
   test("import-boundary and public-api", () => {
@@ -81,7 +118,7 @@ describe("convertRule", () => {
   });
 
   test("leaves other rules, and converted ones, as they are", () => {
-    for (const rule of [{ ...base, type: "file-contract", requiredPatterns: ["a"] }, { ...base, type: "only-in", code: "a" }]) {
+    for (const rule of [{ ...base, type: "files", has: "a" }, { ...base, type: "only-in", code: "a" }]) {
       assert.deepEqual(convertRule(rule).rules, [rule]);
     }
   });

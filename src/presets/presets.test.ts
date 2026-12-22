@@ -52,8 +52,8 @@ describe("built-in presets", () => {
         "src/untested.pure.ts": 'import { get } from "./user.api";\nconsole.log(get);\n',
         "src/orphan.pure.test.ts": "",
       }), [
-      "file-pairing/preset/pure-files-need-tests src/untested.pure.ts",
-      "file-pairing/preset/pure-tests-need-source src/orphan.pure.test.ts",
+      "files/preset/pure-files-need-tests src/untested.pure.ts",
+      "files/preset/pure-tests-need-source src/orphan.pure.test.ts",
       "only-in/preset/pure-no-api-imports src/untested.pure.ts",
       "only-in/preset/pure-no-side-effects src/untested.pure.ts",
     ]);
@@ -95,9 +95,9 @@ describe("built-in presets", () => {
         "src/app/main.ts": 'import { login } from "../features/auth/model/login";\n',
         "src/components/Old.tsx": "",
       }), [
+      "files/preset/no-legacy-dirs src/components/Old.tsx",
       "layers/preset/feature-public-api src/app/main.ts",
       "layers/preset/layer-boundaries src/shared/lib/format.ts",
-      "retired-path/preset/no-legacy-dirs src/components/Old.tsx",
     ]);
   });
 
@@ -108,7 +108,7 @@ describe("built-in presets", () => {
         "src/shared/ui/Card.presentational.tsx": "useState(0);\n",
         "src/shared/lib/date.pure.ts": "setTimeout(() => {}, 1);\n",
       }), [
-      "file-pairing/preset/pure-files-need-tests src/shared/lib/date.pure.ts",
+      "files/preset/pure-files-need-tests src/shared/lib/date.pure.ts",
       "layers/preset/fsd-layers src/entities/user/model.ts",
       "only-in/preset/presentational-purity src/shared/ui/Card.presentational.tsx",
       "only-in/preset/pure-file-purity src/shared/lib/date.pure.ts",

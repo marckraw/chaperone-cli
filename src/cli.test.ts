@@ -582,15 +582,15 @@ describe("chaperone baseline", () => {
 
   describe("a count rule with a custom message, baselined by Chaperone 0.14.2", () => {
     const SHORT_FILES = {
-      type: "file-contract",
+      type: "files",
       id: "short-files",
       severity: "error",
       files: "src/**/*.ts",
-      assertions: { maxLines: 5 },
+      maxLines: 5,
       message: "Split this file",
     };
     // What chaperone-cli 0.14.2 wrote for this rule and an 8-line src/legacy.ts: no count in it
-    const ENTRY_0_14_2 = { rule: "file-contract/short-files", file: "src/legacy.ts", fingerprint: "77de199bac06d020", message: "Split this file" };
+    const ENTRY_0_14_2 = { rule: "files/short-files", file: "src/legacy.ts", fingerprint: "77de199bac06d020", message: "Split this file" };
     const LEGACY = "export const a = 1;\nexport const b = 2;\n// 3\n// 4\n// 5\n// 6\n// 7\n// 8\n";
 
     test("check still passes and says so; baseline records the count, and then growth fails", () => {
@@ -604,7 +604,7 @@ describe("chaperone baseline", () => {
       assert.ok(
         text.stdout.includes(
           "1 entry was written by Chaperone 0.14.2 or older without its count, so it covers any count; run chaperone baseline to record it:\n" +
-            "      file-contract/short-files  src/legacy.ts  Split this file"
+            "      files/short-files  src/legacy.ts  Split this file"
         ),
         text.stdout
       );
@@ -619,7 +619,7 @@ describe("chaperone baseline", () => {
       assert.ok(
         recorded.stdout.includes(
           "Recorded the count of 1 entry written by Chaperone 0.14.2 or older, which covered its violation at any count:\n" +
-            "  ~ file-contract/short-files  src/legacy.ts  Split this file (File exceeds maximum of 5 lines (has 8))"
+            "  ~ files/short-files  src/legacy.ts  Split this file (File exceeds maximum of 5 lines (has 8))"
         ),
         recorded.stdout
       );

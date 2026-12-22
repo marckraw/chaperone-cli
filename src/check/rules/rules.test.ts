@@ -1,25 +1,17 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, mock, test } from "node:test";
+import { afterEach, describe, test } from "node:test";
 import { assertMatchObject } from "../../testing/assert.ts";
-import fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 import type {
   CommandRule,
   ComponentLocationRule,
-  FileContractRule,
-  FilePairingRule,
   PackageFieldsRule,
-  RetiredPathRule,
   SymbolReferenceRule,
 } from "../types.ts";
 import { runCommandRule } from "./command.ts";
 import { matchesLocationPattern, runComponentLocationRule } from "./component-location.ts";
-import { runFileContractRule } from "./file-contract.ts";
-import { runFilePairingRule } from "./file-pairing.ts";
 import { runPackageFieldsRule } from "./package-fields.ts";
-import { runRetiredPathRule } from "./retired-path.ts";
 import { runSymbolReferenceRule } from "./symbol-reference.ts";
 import { extractNamedExports } from "./directive-export-pattern.ts";
 import { findExportedFunctions } from "./utils/exported-functions.ts";
@@ -27,181 +19,6 @@ import { findExportedFunctions } from "./utils/exported-functions.ts";
 afterEach(cleanupProjects);
 
 const OPTIONS = { include: [], exclude: [] };
-
-describe("file-pairing", () => {
-  const RULE: FilePairingRule = {
-    type: "file-pairing",
-    id: "tests",
-    severity: "error",
-    files: "src/**/*.pure.ts",
-    pair: { from: "\\.pure\\.ts$", to: ".pure.test.ts" },
-  };
-
-  test("requires the companion file", async () => {
-    const cwd = makeProject({
-      "src/a.pure.ts": "",
-      "src/a.pure.test.ts": "",
-      "src/b.pure.ts": "",
-    });
-    const result = await runFilePairingRule(RULE, { cwd, ...OPTIONS });
-    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.context?.expectedValue]), [
-      ["src/b.pure.ts", "src/b.pure.test.ts"],
-    ]);
-    assert.strictEqual(result.filesChecked, 2);
-  });
-
-  test("mustExist: false forbids the companion", async () => {
-    const cwd = makeProject({ "src/a.pure.ts": "", "src/a.pure.test.ts": "" });
-    const result = await runFilePairingRule({ ...RULE, mustExist: false }, { cwd, ...OPTIONS });
-    assert.strictEqual(result.results.length, 1);
-  });
-
-  test("reports files the pair.from regex cannot transform", async () => {
-    const cwd = makeProject({ "src/a.pure.ts": "" });
-    const result = await runFilePairingRule(
-      { ...RULE, pair: { from: "\\.nope$", to: ".x" } },
-      { cwd, ...OPTIONS }
-    );
-    assert.ok(result.results[0]!.message.includes("Could not transform"));
-  });
-
-  describe("pair.transform", () => {
-    // fan-stack.sb.ts must sit in FanStack/: the file's own path is its companion.
-    const FOLDER_RULE: FilePairingRule = {
-      ...RULE,
-      id: "schema-folder",
-      files: "src/components/**/*.sb.ts",
-      pair: {
-        from: "^src/components/(?:.+/)?((?<base>[a-z0-9]+(?:-[a-z0-9]+)*))\\.sb\\.ts$",
-        to: "src/components/$1/$<base>.sb.ts",
-        transform: { "1": "pascal" },
-      },
-    };
-
-    test("a kebab-case schema must sit in its PascalCase folder", async () => {
-      const cwd = makeProject({
-        "src/components/FanStack/fan-stack.sb.ts": "",
-        "src/components/Hero/hero.sb.ts": "",
-        "src/components/Cards/fan-card.sb.ts": "",
-        "src/components/FanCard.sb.ts": "",
-      });
-      const result = await runFilePairingRule(FOLDER_RULE, { cwd, ...OPTIONS });
-      const entries = result.results.map((entry) => [entry.file, entry.message]);
-      assert.strictEqual(entries.length, 2);
-      assert.deepStrictEqual(entries[0], ["src/components/Cards/fan-card.sb.ts", "Missing companion file: src/components/FanCard/fan-card.sb.ts"]);
-      assert.strictEqual(entries[1]![0], "src/components/FanCard.sb.ts");
-      assert.ok(entries[1]![1]!.includes("Could not transform"));
-    });
-
-    test("a wrong-case folder fails, even where the filesystem ignores case", async () => {
-      const cwd = makeProject({ "src/components/Fancard/fan-card.sb.ts": "" });
-      // macOS by default: existsSync finds Fancard/ for FanCard/
-      const realExistsSync = fs.existsSync;
-      const caseInsensitive = mock.method(fs, "existsSync", (path: fs.PathLike) =>
-        realExistsSync(String(path)) || realExistsSync(String(path).replace("FanCard", "Fancard"))
-      );
-      // Named imports of node:fs (as the rule has) see the mock only once synced.
-      syncBuiltinESMExports();
-      try {
-        assert.strictEqual(fs.existsSync(join(cwd, "src/components/FanCard/fan-card.sb.ts")), true);
-        const result = await runFilePairingRule(FOLDER_RULE, { cwd, ...OPTIONS });
-        assert.deepStrictEqual(result.results.map((entry) => entry.message), [
-          "Missing companion file: src/components/FanCard/fan-card.sb.ts",
-        ]);
-        // Also when the folder is outside the index, so only the filesystem can answer
-        const excluded = await runFilePairingRule(FOLDER_RULE, { cwd, include: [], exclude: ["src/components/Fancard/**"] });
-        assert.deepStrictEqual(excluded.results, []);
-      } finally {
-        caseInsensitive.mock.restore();
-        syncBuiltinESMExports();
-      }
-    });
-
-    test("a single transform applies to every capture", async () => {
-      const cwd = makeProject({ "src/fan-stack.ts": "", "src/FanStack.test.ts": "", "src/hero.ts": "" });
-      const result = await runFilePairingRule(
-        { ...RULE, files: "src/*.ts", exclude: ["**/*.test.ts"], pair: { from: "([^/]+)\\.ts$", to: "$1.test.ts", transform: "pascal" } },
-        { cwd, ...OPTIONS }
-      );
-      assert.deepStrictEqual(result.results.map((entry) => entry.context?.expectedValue), ["src/Hero.test.ts"]);
-    });
-  });
-});
-
-describe("file-contract", () => {
-  const RULE: FileContractRule = {
-    type: "file-contract",
-    id: "contract",
-    severity: "error",
-    files: "src/**/*.ts",
-  };
-
-  test("captureFromPath.transform converts the capture before {{capture}} substitution", async () => {
-    const cwd = makeProject({
-      "src/fan-stack.tsx.ts": "export const FanStack = () => null;\n",
-      "src/hero-banner.tsx.ts": "export const Hero = () => null;\n",
-    });
-    const result = await runFileContractRule(
-      {
-        ...RULE,
-        captureFromPath: { pattern: "([^/]+)\\.tsx\\.ts$", transform: "pascal" },
-        templatedRequiredPatterns: ["export const {{capture}}\\b"],
-      },
-      { cwd, ...OPTIONS }
-    );
-    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.context?.expectedValue]), [
-      ["src/hero-banner.tsx.ts", "/export const HeroBanner\\b/"],
-    ]);
-  });
-
-  test("maxLines counts lines, not line breaks", async () => {
-    const cwd = makeProject({ "src/three.ts": "a\nb\nc\n", "src/four.ts": "a\nb\nc\nd\n" });
-    const result = await runFileContractRule({ ...RULE, assertions: { maxLines: 3 } }, { cwd, ...OPTIONS });
-    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.message]), [
-      ["src/four.ts", "File exceeds maximum of 3 lines (has 4)"],
-    ]);
-  });
-
-  test("minLines uses the same count", async () => {
-    const cwd = makeProject({ "src/two.ts": "a\nb\n" });
-    const result = await runFileContractRule({ ...RULE, assertions: { minLines: 2 } }, { cwd, ...OPTIONS });
-    assert.deepStrictEqual(result.results, []);
-  });
-
-  test("mustImport sees every kind of import and ignores comments", async () => {
-    const cwd = makeProject({
-      "src/a.ts": 'import "server-only";\n// import { x } from "react-dom";\nexport * from "@tauri-apps/api/core";\n',
-    });
-    const result = await runFileContractRule(
-      { ...RULE, assertions: { mustImport: ["server-only", "react-dom", "@tauri-apps/*"] } },
-      { cwd, ...OPTIONS }
-    );
-    assert.deepStrictEqual(result.results.map((entry) => entry.context?.expectedValue), ["react-dom"]);
-  });
-
-  test("required, requiredAny, forbidden and templated patterns", async () => {
-    const cwd = makeProject({
-      "src/user.validation.ts": 'export default defineValidation({ id: "user" });\n',
-      "src/order.validation.ts": 'export default defineValidation({ id: "wrong" }); // TODO\n',
-    });
-    const result = await runFileContractRule(
-      {
-        ...RULE,
-        files: "src/*.validation.ts",
-        requiredPatterns: ["export\\s+default"],
-        requiredAnyPatterns: ["defineValidation\\(", "defineRules\\("],
-        templatedForbiddenPatterns: ["TODO"],
-        captureFromPath: { pattern: "([^/]+)\\.validation\\.ts$", group: 1 },
-        templatedRequiredPatterns: ['id:\\s*"{{capture}}"'],
-      },
-      { cwd, ...OPTIONS }
-    );
-    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.message]), [
-      ["src/order.validation.ts", 'Missing required pattern: /id:\\s*"order"/'],
-      ["src/order.validation.ts", "Forbidden pattern found: /TODO/"],
-    ]);
-  });
-});
 
 describe("package-fields", () => {
   const RULE: PackageFieldsRule = {
@@ -458,21 +275,6 @@ describe("symbol-reference", () => {
     });
     const result = await runSymbolReferenceRule(RULE, { cwd, ...OPTIONS });
     assert.deepStrictEqual(result.results.map((entry) => entry.context?.symbol), ["countWords", "lastWord"]);
-  });
-});
-
-describe("retired-path", () => {
-  test("flags files in retired locations", async () => {
-    const RULE: RetiredPathRule = {
-      type: "retired-path",
-      id: "retired",
-      severity: "error",
-      paths: [{ pattern: "src/{components,hooks}/**", reason: "old", migratedTo: "src/shared/" }],
-    };
-    const cwd = makeProject({ "src/components/a.tsx": "", "src/hooks/b.ts": "", "src/shared/c.ts": "" });
-    const result = await runRetiredPathRule(RULE, { cwd, ...OPTIONS });
-    assert.deepStrictEqual(result.results.map((entry) => entry.file), ["src/components/a.tsx", "src/hooks/b.ts"]);
-    assert.ok(result.results[0]!.message.includes("Migrate to: src/shared/"));
   });
 });
 

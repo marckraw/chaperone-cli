@@ -24,20 +24,12 @@ export const VALID_RULES: Record<RuleType, Record<string, unknown>> = {
     code: "console\\.log\\(",
     message: "No console.log",
   },
-  "file-pairing": {
-    type: "file-pairing",
+  files: {
+    type: "files",
     id: "tests",
     severity: "error",
     files: "src/**/*.pure.ts",
-    pair: { from: "\\.pure\\.ts$", to: ".pure.test.ts" },
-  },
-  "file-contract": {
-    type: "file-contract",
-    id: "contract",
-    severity: "warning",
-    files: "src/**/*.ts",
-    requiredPatterns: ["export"],
-    assertions: { maxLines: 200 },
+    needs: "*.pure.test.ts",
   },
   "package-fields": {
     type: "package-fields",
@@ -74,12 +66,6 @@ export const VALID_RULES: Record<RuleType, Record<string, unknown>> = {
     severity: "error",
     sourceFiles: "src/**/*.pure.ts",
     targetFiles: "src/**/*.pure.test.ts",
-  },
-  "retired-path": {
-    type: "retired-path",
-    id: "retired",
-    severity: "error",
-    paths: [{ pattern: "src/legacy/**" }],
   },
   layers: {
     type: "layers",
