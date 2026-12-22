@@ -248,8 +248,8 @@ describe("import", () => {
   test("validation: needs code or import, and a regex that compiles", () => {
     const errors = (raw: Record<string, unknown>): string[] =>
       validateRule({ type: "only-in", id: "r", severity: "error", files: "a", message: "m", ...raw }, "c", []).diagnostics.map((one) => one.message);
-    assert.match(errors({})[0] ?? "", /add "code", "import" or "comments"/);
-    assert.match(errors({ code: [] })[0] ?? "", /add "code", "import" or "comments"/);
+    assert.match(errors({})[0] ?? "", /add "code", "import", "types" or "comments"/);
+    assert.match(errors({ code: [] })[0] ?? "", /add "code", "import", "types" or "comments"/);
     assert.match(errors({ import: "/(/" })[0] ?? "", /invalid regex/);
     assert.deepEqual(errors({ import: ["zod", "/^zod/"] }), []);
   });
@@ -305,6 +305,78 @@ describe("comments", () => {
     assert.match(messages({ comments: true, allowedComments: ["("] })[0] ?? "", /^invalid regex \(/);
     assert.match(messages({ comments: true, allowedComments: ["x|"] })[0] ?? "", /matches any comment/);
     assert.match(messages({ import: "a", allowedComments: ["a"] })[0] ?? "", /has no effect without "comments"/);
-    assert.match(messages({ comments: false })[0] ?? "", /add "code", "import" or "comments"/);
+    assert.match(messages({ comments: false })[0] ?? "", /add "code", "import", "types" or "comments"/);
+  });
+});
+
+describe("types", () => {
+  const found = async (files: Record<string, string>, overrides: Partial<OnlyInRule> = {}) => {
+    const only = rule({ files: "src/**", types: "any", message: "No any", ...overrides });
+    delete only.code;
+    const result = await runOnlyInRule(only, { cwd: makeProject(files), ...OPTIONS });
+    return { ...result, places: result.results.map((one) => `${one.file}:${one.line}:${one.column} ${one.context?.matchedText}`) };
+  };
+  const count = async (code: string, overrides?: Partial<OnlyInRule>, file = "src/a.ts") => (await found({ [file]: code }, overrides)).places.length;
+
+  test("finds one wherever a type can be written", async () => {
+    const written = [
+      "let a: any;", "let a:any;", "let a: any[];", "let a: Array<any>;", "let a: Record<string, any>;", "let a: string | any;", "let a: [...any];", "let a: `${any}`;", "let a:" + " ".repeat(300) + "\n" + " ".repeat(300) + "any;", "let a: new () => any;", "function f(this: B): this is any {}", "let a: [any];",
+      "const a = b as any;", "const a = <any>b;", "const a = b satisfies any;", "f<any>();", "new Map<string, any>();",
+      "function f(a: any) {}", "function f(...a: any[]) {}", "function f(): any {}", "const f = (a?: any) => a;", "const f = (): any => 1;",
+      "try {} catch (e: any) {}", "type A = any;", "type A =\n  // loose\n  any;", "type A = /* loose */ any;", "type A = readonly any[];",
+      "type A = keyof any;", "type A<T = any> = T;", "type A<T extends any> = T;", "type A = B extends any ? 1 : 2;", "type A = B extends C ? any : 2;",
+      "type A = { [K in any]: 1 };", "type A = () => any;", "interface A { b: any }", "class A { b?: any; }", "class A extends B<any> {}",
+      "function f(a: unknown): a is any { return true; }", "function f(a: unknown): asserts a is any {}", "declare const a: any;", "abstract class A { abstract b(): any }",
+    ];
+    for (const code of written) assert.equal(await count(code), 1, code);
+    assert.equal(await count("const A = (props: any) => <p>{props.b as any}</p>;", {}, "src/a.tsx"), 2);
+  });
+
+  test("the same word elsewhere isn't a type", async () => {
+    const other = [
+      "// any", "/* : any */", 'const a = ": any";', "const a = `<any> ${b} as any`;", "const a = /: any/;", "const any = 1; f(any);", "Promise.any(a);",
+      "const a = { any: 1 };", "const a = { b: any };", "const a = b ? any : c;", "import any from 'any';", "let a: many;", "let a: anyOf;", "let a: { any: string };",
+      "let a: any.Thing;", "class A { any() {} }", "enum A { any }", "/** @param {any} a */\nfunction f(a: string) {}",
+    ];
+    for (const code of other) assert.equal(await count(code), 0, code);
+    assert.equal(await count("const A = () => <p title=\"any\">any: any</p>;", {}, "src/a.tsx"), 0);
+  });
+
+  test("other names: with dots, several, and not a class that is extended", async () => {
+    const files = {
+      "src/a.tsx": "const A: React.FC = B;\nlet b: Function, c: React . FC<string>, d: FC;\nclass D extends Function {}\nclass E implements Function {}\ninterface F extends Function {}\n",
+    };
+    assert.deepEqual((await found(files, { types: ["React.FC", "Function"] })).places, [
+      "src/a.tsx:1:10 React.FC", "src/a.tsx:2:8 Function", "src/a.tsx:2:21 React.FC", "src/a.tsx:4:20 Function", "src/a.tsx:5:21 Function",
+    ]);
+    assert.equal(await count("let a: $any, b: any;", { types: "$any" }), 1);
+  });
+
+  test("a match late in one file doesn't hide an early one in the next", async () => {
+    const { places } = await found({ "src/a.ts": `${"let x;\n".repeat(50)}let a: any;\n`, "src/b.ts": "let b: any;\n" });
+    assert.deepEqual(places, ["src/a.ts:51:8 any", "src/b.ts:1:8 any"]);
+  });
+
+  test("allowedIn, reportOnce, and the lines around it", async () => {
+    const files = { "src/free/a.ts": "let a: any;\n", "src/b.ts": "let a: 1;\nlet b: any;\nlet c: any;\n" };
+    const { places, results } = await found(files, { allowedIn: ["src/free/**"], reportOnce: true });
+    assert.deepEqual(places, ["src/b.ts:2:8 any"]);
+    assert.deepEqual(results[0]?.context, {
+      matchedText: "any", expectedValue: "only in src/free/**", surroundingLines: ["  1 | let a: 1;", "> 2 | let b: any;", "  3 | let c: any;"],
+    });
+  });
+
+  test("other languages have no types to read, and the rule says so", async () => {
+    const { places, notices } = await found({ "src/a.js": "let a; // : any\n", "src/a.ts": "let a;\n", "src/b.mts": "let a: any;\n" });
+    assert.deepEqual(places, ["src/b.mts:1:8 any"]);
+    assert.deepEqual(notices, ["types are found in TypeScript only: 1 other file(s) not checked for them, such as src/a.js"]);
+  });
+
+  test("validation: the name of a type, not how it is written", () => {
+    const messages = (types: unknown) =>
+      validateRule({ type: "only-in", id: "t", severity: "error", files: "**", message: "m", types }, "c", []).diagnostics.map((one) => one.message);
+    assert.deepEqual(messages(["any", "React.FC", "$Any"]), []);
+    assert.match(messages(["any", "any[]"])[0] ?? "", /"any\[\]" isn't the name of a type/);
+    assert.match(messages([])[0] ?? "", /add "code", "import", "types" or "comments"/);
   });
 });

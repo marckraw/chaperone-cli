@@ -15,6 +15,7 @@ import { checkGlobSyntax, exactPaths, fileNamePart } from "../utils/glob.ts";
 import { closestMatch, didYouMean } from "../utils/suggest.ts";
 import { slashedRegex } from "../utils/text.ts";
 import { CASE_TRANSFORMS, captureGroupsOf } from "./rules/utils/captures.ts";
+import { TYPE_NAME } from "./rules/utils/type-names.ts";
 import type { ConfigDiagnostic, CustomRule } from "./types.ts";
 
 export const RULE_TYPES = [
@@ -271,6 +272,10 @@ export const RULE_SCHEMAS = {
       .union([nonEmpty, stringList])
       .optional()
       .describe('Module, or several: a name ("lodash", "@tauri-apps/*"), or a regex between slashes ("/^lodash/")'),
+    types: z
+      .union([nonEmpty, stringList])
+      .optional()
+      .describe('Name of a type, or several ("any", "React.FC"), where it is written as a type (TypeScript)'),
     comments: z.boolean().optional().describe("true: every comment (JavaScript and TypeScript)"),
     allowedComments: stringList
       .optional()
@@ -753,6 +758,11 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
         const problem = source === null ? null : compileCheck(source);
         if (problem) sink.error(`invalid regex ${String(pattern)}: ${problem}`, path);
       }
+      const types = pathsOf(rule, "types");
+      for (const path of types) {
+        const name = valueAt(rule, path);
+        if (typeof name === "string" && !TYPE_NAME.test(name)) sink.error(`"${name}" isn't the name of a type: write it as "any" or "React.FC"`, path);
+      }
       for (const path of pathsOf(rule, "allowedComments")) {
         const pattern = valueAt(rule, path);
         const problem = typeof pattern === "string" ? compileCheck(pattern) : null;
@@ -764,8 +774,8 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
       if (rule["allowedComments"] !== undefined && rule["comments"] !== true) {
         sink.warning('"allowedComments" has no effect without "comments": true', ["allowedComments"]);
       }
-      if (patterns.length + imports.length === 0 && rule["comments"] !== true) {
-        sink.error('defines nothing to look for: add "code", "import" or "comments"');
+      if (patterns.length + imports.length + types.length === 0 && rule["comments"] !== true) {
+        sink.error('defines nothing to look for: add "code", "import", "types" or "comments"');
       }
       break;
     }

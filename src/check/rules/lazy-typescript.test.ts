@@ -8,7 +8,7 @@ import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 afterEach(cleanupProjects);
 
 test("loading the rule engine and running unrelated rules leaves TypeScript unloaded", () => {
-  const cwd = makeProject({ ...FAKE_BACKPACK, "src/components/Button.ts": "// TODO" });
+  const cwd = makeProject({ ...FAKE_BACKPACK, "src/components/Button.ts": "// TODO as any" });
   // A fresh process checks module evaluation, independent of other tests' imports.
   const script = `
     const { runAllRules } = await import(${JSON.stringify(join(import.meta.dirname, "index.ts"))});
@@ -17,7 +17,7 @@ test("loading the rule engine and running unrelated rules leaves TypeScript unlo
     const loaded = () => Object.keys(cache).some(path => /typescript[\\\\/]lib[\\\\/]typescript\\.js$/.test(path));
     const before = loaded();
     const options = { cwd: ${JSON.stringify(cwd)}, include: [], exclude: ["node_modules"] };
-    const unrelated = await runAllRules({rules:{custom:[{type: "only-in",id:"todo",severity:"error",files:"src/**/*.ts",code: "TODO", in: "file",message:"No TODO"}]}}, options);
+    const unrelated = await runAllRules({rules:{custom:[{type: "only-in",id:"todo",severity:"error",files:"src/**/*.ts",code: "TODO", in: "file",message:"No TODO"},{type: "only-in",id:"any",severity:"error",files:"src/**/*.ts",types:"any",message:"No any"}]}}, options);
     const afterUnrelated = loaded();
     const native = await runAllRules({rules:{custom:[${JSON.stringify(RESERVED_NAMES)}]}}, options);
     console.log(JSON.stringify({before, afterUnrelated, afterNative:loaded(), unrelated:unrelated.results.length, native:native.results.length}));

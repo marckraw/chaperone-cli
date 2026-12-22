@@ -9,7 +9,8 @@
           "^WHY:"
         ]
       }
-    }
+    },
+    "chaperone/no-any"
   ],
   "include": [
     "src/**/*"
