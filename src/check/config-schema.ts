@@ -13,11 +13,12 @@ import { z } from "zod";
 import { checkPinValue, isMisspelledPinKey, misspelledPinKeyMessage, PIN_FIELD } from "../launcher/pin.ts";
 import { checkGlobSyntax } from "../utils/glob.ts";
 import { closestMatch, didYouMean } from "../utils/suggest.ts";
+import { importRegexSource } from "./rules/only-in.ts";
 import { CASE_TRANSFORMS, captureGroupsOf } from "./rules/utils/captures.ts";
 import type { ConfigDiagnostic, CustomRule } from "./types.ts";
 
 export const RULE_TYPES = [
-  "regex",
+  "only-in",
   "file-pairing",
   "file-contract",
   "package-fields",
@@ -26,7 +27,6 @@ export const RULE_TYPES = [
   "command",
   "symbol-reference",
   "retired-path",
-  "forbidden-import",
   "import-boundary",
   "public-api",
   "directive-export-pattern",
@@ -49,14 +49,20 @@ export function canHaveExamples(type: string): boolean {
 export type RuleType = (typeof RULE_TYPES)[number];
 
 /**
- * Rule types removed in chaperone 0.5.0 (commit 41a7eef), with migration advice.
+ * Rule types that were removed, with what to use instead.
  */
 export const REMOVED_RULE_TYPES: Readonly<Record<string, string>> = {
+  regex:
+    'was removed in chaperone 0.16.0. Use "only-in": rename "pattern" to "code". For "mustMatch": true, use ' +
+    '"file-contract" with the pattern in requiredPatterns.',
+  "forbidden-import":
+    'was removed in chaperone 0.16.0. Use "only-in": a restriction\'s "source" becomes "import" (a module\'s name, or a ' +
+    'regex between slashes), a checkPattern\'s "pattern" becomes "code", and each "allowedIn" with its message is a rule of its own.',
   relationship:
     'was removed in chaperone 0.5.0. Use "file-pairing" for companion-file requirements ' +
     '(mustHaveCompanion → files + pair: { from, to } + mustExist: true) and "file-contract" for ' +
-    "content assertions (fileMustContain/fileMustNot → requiredPatterns/forbiddenPatterns, " +
-    "maxLines → assertions.maxLines, mustImport/mustNotImport → assertions.mustImport/mustNotImport).",
+    "content assertions (fileMustContain → requiredPatterns, " +
+    'maxLines → assertions.maxLines, mustImport → assertions.mustImport), and "only-in" for what a file must not hold.',
   "file-naming":
     'was removed in chaperone 0.5.0 and merged into "file-pairing": rename "pattern" to "files" ' +
     'and replace requireCompanion.transform with pair: { from: "<regex on the path>", to: "<replacement>" }.',
@@ -66,7 +72,7 @@ export const REMOVED_RULE_TYPES: Readonly<Record<string, string>> = {
     'custom structure checks with a "command" rule.',
   "file-suffix-content":
     'was removed in chaperone 0.5.0 and merged into "file-contract": put the suffix in "files" ' +
-    '(e.g. "src/**/*.presentational.tsx") and use requiredPatterns/forbiddenPatterns with plain ' +
+    '(e.g. "src/**/*.presentational.tsx") and use requiredPatterns with plain ' +
     "regex strings instead of { pattern, name } objects.",
 };
 
@@ -201,20 +207,24 @@ export const RULE_SCHEMAS = {
     schemaExport: nonEmpty.optional(),
     exceptionsFile: nonEmpty.optional().describe("JSON file mapping schema names to the reason they are not in the map"),
   }),
-  regex: z.object({
+  "only-in": z.object({
     ...baseRuleShape,
-    type: z.literal("regex"),
-    pattern: nonEmpty.describe("Regular expression to search for"),
-    files: nonEmpty.describe("Glob for files to scan"),
+    type: z.literal("only-in"),
+    files: nonEmpty.describe("Glob for the files to look in"),
+    code: z.union([nonEmpty, stringList]).optional().describe("Regex, or several, for code that belongs in allowedIn"),
+    import: z
+      .union([nonEmpty, stringList])
+      .optional()
+      .describe('Module, or several: a name ("lodash", "@tauri-apps/*"), or a regex between slashes ("/^lodash/")'),
+    allowedIn: stringList.optional().describe("Globs for the files it belongs in (default: none)"),
     message: z.string().describe("Violation message"),
-    mustMatch: z.boolean().optional().describe("true: pattern must be present; false (default): must be absent"),
     in: patternScope.optional(),
-    reportOnce: z.boolean().optional().describe("Report only the first match per file"),
     flags: z
       .string()
       .optional()
-      .describe('RegExp flags (default "m": ^ and $ match at line boundaries). "g" is added automatically'),
-    forbidden: z.boolean().optional().describe("Deprecated alias: forbidden: true means mustMatch: false"),
+      .describe('RegExp flags for "code" (default "m": ^ and $ match at line boundaries). "g" is added automatically'),
+    reportOnce: z.boolean().optional().describe("Report only the first place in each file"),
+    includeTypeImports: z.boolean().optional().describe("Count type-only imports too (default: false)"),
   }),
   "file-pairing": z.object({
     ...baseRuleShape,
@@ -235,7 +245,6 @@ export const RULE_SCHEMAS = {
     files: nonEmpty,
     requiredPatterns: stringList.optional(),
     requiredAnyPatterns: stringList.optional(),
-    forbiddenPatterns: stringList.optional(),
     captureFromPath: z
       .object({
         pattern: nonEmpty,
@@ -252,7 +261,6 @@ export const RULE_SCHEMAS = {
         firstLine: z.string().optional(),
         mustExportDefault: z.boolean().optional(),
         mustExportNamed: z.boolean().optional(),
-        mustNotImport: stringList.optional(),
         mustImport: stringList.optional(),
         maxLines: integer.check(z.nonnegative()).optional(),
         minLines: integer.check(z.nonnegative()).optional(),
@@ -321,31 +329,6 @@ export const RULE_SCHEMAS = {
       { min: 1 },
       "must contain at least one entry"
     ),
-  }),
-  "forbidden-import": z.object({
-    ...baseRuleShape,
-    type: z.literal("forbidden-import"),
-    files: nonEmpty,
-    restrictions: z
-      .array(
-        z.object({
-          source: nonEmpty,
-          allowedIn: stringList.optional(),
-          message: z.string().optional(),
-        })
-      )
-      .optional(),
-    checkPatterns: z
-      .array(
-        z.object({
-          pattern: nonEmpty,
-          in: patternScope.optional(),
-          allowedIn: stringList.optional(),
-          message: z.string().optional(),
-        })
-      )
-      .optional(),
-    includeTypeImports: z.boolean().optional(),
   }),
   "import-boundary": z.object({
     ...baseRuleShape,
@@ -652,17 +635,23 @@ interface RuleIssueSink {
   warning(message: string, path?: PathSegment[]): void;
 }
 
+/** The path of each value of a field that takes one or a list. */
+function pathsOf(rule: Record<string, unknown>, field: string): PathSegment[][] {
+  const value = rule[field];
+  if (value === undefined) return [];
+  return Array.isArray(value) ? value.map((_, index) => [field, index]) : [[field]];
+}
+
 /** A pattern that starts with what only a comment holds: `//`, `/*`, TODO, @ts-ignore, eslint-disable. */
 const STARTS_WITH_COMMENT =
   /^(?:\^|\\s[*+]|\\b|\(\?:|\()*(?:\/\/|\\\/\\\/|\\?\/\\\*|TODO\b|FIXME\b|HACK\b|XXX\b|@ts-(?:ignore|expect-error|nocheck)|(?:eslint|oxlint|biome|prettier|stylelint)-(?:disable|ignore))/;
 
 /** Such a rule would check nothing, and never say so. */
-function warnWhenOnlyInComments(entry: Record<string, unknown>, path: PathSegment[], sink: RuleIssueSink): void {
-  const pattern = entry["pattern"];
-  if (typeof pattern !== "string" || entry["in"] !== undefined || !STARTS_WITH_COMMENT.test(pattern)) return;
+function warnWhenOnlyInComments(pattern: string, path: PathSegment[], sink: RuleIssueSink): void {
+  if (!STARTS_WITH_COMMENT.test(pattern)) return;
   sink.warning(
-    `"pattern" /${pattern}/ looks for a comment, and comments are skipped; add "in": "file" to find it there (or "in": "code" if it is meant for code)`,
-    [...path, "pattern"]
+    `/${pattern}/ looks for a comment, and comments are skipped; add "in": "file" to find it there (or "in": "code" if it is meant for code)`,
+    path
   );
 }
 
@@ -721,10 +710,11 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
   globList(["exclude"]);
 
   switch (type) {
-    case "regex": {
+    case "only-in": {
       glob(["files"]);
+      globList(["allowedIn"]);
       const flags = rule["flags"];
-      if (flags !== undefined && typeof flags === "string") {
+      if (typeof flags === "string") {
         const invalid = [...flags].filter((flag) => !"dimsuvgy".includes(flag));
         if (invalid.length > 0) {
           sink.error(`"flags" contains unsupported flag(s) "${invalid.join("")}"; allowed: d, i, m, s, u, v`, ["flags"]);
@@ -732,31 +722,27 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
         }
       }
       const effectiveFlags = typeof flags === "string" ? flags.replace(/[gy]/g, "") : "m";
-      regex(["pattern"], effectiveFlags);
-      const pattern = rule["pattern"];
-      warnWhenOnlyInComments(rule, [], sink);
-      if (typeof pattern === "string" && compileCheck(pattern, effectiveFlags) === null) {
-        if (new RegExp(pattern, effectiveFlags).test("")) {
+      const patterns = pathsOf(rule, "code");
+      for (const path of patterns) {
+        regex(path, effectiveFlags);
+        const pattern = valueAt(rule, path);
+        if (typeof pattern !== "string") continue;
+        if (rule["in"] === undefined) warnWhenOnlyInComments(pattern, path, sink);
+        if (compileCheck(pattern, effectiveFlags) === null && new RegExp(pattern, effectiveFlags).test("")) {
           sink.warning(
-            `"pattern" /${pattern}/ can match an empty string (e.g. a trailing "|"), so it would match everywhere; its zero-length matches are ignored and only non-empty matches count`,
-            ["pattern"]
+            `/${pattern}/ can match an empty string (e.g. a trailing "|"), so it would match everywhere; its zero-length matches are ignored and only non-empty matches count`,
+            path
           );
         }
       }
-      if (typeof rule["forbidden"] === "boolean") {
-        const forbidden = rule["forbidden"];
-        if (typeof rule["mustMatch"] === "boolean" && rule["mustMatch"] === forbidden) {
-          sink.error(
-            `"forbidden": ${String(forbidden)} contradicts "mustMatch": ${String(rule["mustMatch"])}; remove "forbidden"`,
-            ["forbidden"]
-          );
-        } else {
-          sink.warning(
-            `"forbidden" is deprecated; use "mustMatch": ${String(!forbidden)} instead`,
-            ["forbidden"]
-          );
-        }
+      const imports = pathsOf(rule, "import");
+      for (const path of imports) {
+        const pattern = valueAt(rule, path);
+        const source = typeof pattern === "string" ? importRegexSource(pattern) : null;
+        const problem = source === null ? null : compileCheck(source);
+        if (problem) sink.error(`invalid regex ${String(pattern)}: ${problem}`, path);
       }
+      if (patterns.length + imports.length === 0) sink.error('defines nothing to look for: add "code" or "import"');
       break;
     }
     case "file-pairing": {
@@ -777,10 +763,16 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
     }
     case "file-contract": {
       glob(["files"]);
+      const assertions = rule["assertions"];
+      if (rule["forbiddenPatterns"] !== undefined) {
+        sink.error('"forbiddenPatterns" was removed in chaperone 0.16.0: put them in the "code" of an "only-in" rule', ["forbiddenPatterns"]);
+      }
+      if (isPlainObject(assertions) && assertions["mustNotImport"] !== undefined) {
+        sink.error('"mustNotImport" was removed in chaperone 0.16.0: put it in the "import" of an "only-in" rule', ["assertions", "mustNotImport"]);
+      }
       for (const field of [
         "requiredPatterns",
         "requiredAnyPatterns",
-        "forbiddenPatterns",
         "templatedRequiredPatterns",
         "templatedRequiredAnyPatterns",
         "templatedForbiddenPatterns",
@@ -794,7 +786,6 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
         [
           "requiredPatterns",
           "requiredAnyPatterns",
-          "forbiddenPatterns",
           "templatedRequiredPatterns",
           "templatedRequiredAnyPatterns",
           "templatedForbiddenPatterns",
@@ -802,7 +793,7 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
         isPlainObject(rule["assertions"]);
       if (!hasContract) {
         sink.error(
-          "defines nothing to check: add requiredPatterns, requiredAnyPatterns, forbiddenPatterns, templated*Patterns or assertions"
+          "defines nothing to check: add requiredPatterns, requiredAnyPatterns, templated*Patterns or assertions"
         );
       }
       break;
@@ -852,24 +843,6 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
     case "retired-path": {
       const paths = rule["paths"];
       if (Array.isArray(paths)) paths.forEach((_, index) => glob(["paths", index, "pattern"]));
-      break;
-    }
-    case "forbidden-import": {
-      glob(["files"]);
-      const restrictions = Array.isArray(rule["restrictions"]) ? rule["restrictions"] : [];
-      const checkPatterns = Array.isArray(rule["checkPatterns"]) ? rule["checkPatterns"] : [];
-      restrictions.forEach((_, index) => {
-        regex(["restrictions", index, "source"]);
-        globList(["restrictions", index, "allowedIn"]);
-      });
-      checkPatterns.forEach((entry: unknown, index) => {
-        regex(["checkPatterns", index, "pattern"]);
-        if (isPlainObject(entry)) warnWhenOnlyInComments(entry, ["checkPatterns", index], sink);
-        globList(["checkPatterns", index, "allowedIn"]);
-      });
-      if (restrictions.length === 0 && checkPatterns.length === 0) {
-        sink.error("defines nothing to check: add at least one entry to restrictions or checkPatterns");
-      }
       break;
     }
     case "import-boundary": {
@@ -1060,18 +1033,7 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
   // parsed copy assumes it gives the same values when read again, which a parsed JSON object does
   // and an object with getters need not. Unknown fields stay on it.
   // oxlint-disable-next-line quality/no-chained-type-assertions -- the zod shape for this type and the checks above found no error, so the entry has a CustomRule's fields; unknown fields stay on it, as in 1.x
-  return { diagnostics, rule: normalizeRule(raw as unknown as CustomRule) };
-}
-
-/**
- * Apply deprecated aliases so runtime code only sees canonical fields.
- */
-export function normalizeRule(rule: CustomRule): CustomRule {
-  if (rule.type === "regex" && typeof rule.forbidden === "boolean") {
-    const { forbidden, ...rest } = rule;
-    return { ...rest, mustMatch: rule.mustMatch ?? !forbidden };
-  }
-  return rule;
+  return { diagnostics, rule: raw as unknown as CustomRule };
 }
 
 /**

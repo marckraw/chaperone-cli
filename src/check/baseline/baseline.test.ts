@@ -158,7 +158,7 @@ describe("matchBaseline", () => {
   });
 
   test("with --since, an entry outside the changed files is unverified", () => {
-    const custom: BaselineEntry = { rule: "regex/no-todo", file: "src/old.ts", fingerprint: "x", message: "" };
+    const custom: BaselineEntry = { rule: "only-in/no-todo", file: "src/old.ts", fingerprint: "x", message: "" };
     const isVerifiable = verifiableIn({ changedFiles: new Set(["src/new.ts"]) });
     assert.strictEqual(isVerifiable(custom), false);
     assert.strictEqual(isVerifiable({ ...custom, file: "src/new.ts" }), true);
@@ -252,11 +252,11 @@ describe("the file", () => {
 
 describe("check() with a baseline", () => {
   const NO_TODO = {
-    type: "regex",
+    type: "only-in",
     id: "no-todo",
     severity: "error",
     files: "src/**/*.ts",
-    pattern: "TODO.*", in: "file",
+    code: "TODO.*", in: "file",
     message: "No TODOs",
   };
 
@@ -291,7 +291,7 @@ describe("check() with a baseline", () => {
         version: "1.0.0",
         rules: {
           custom: [
-            { type: "regex", id: "no-console", severity: "error", files: "src/**/*.ts", pattern: "console\\.log", message: "No console.log" },
+            { type: "only-in", id: "no-console", severity: "error", files: "src/**/*.ts", code: "console\\.log", message: "No console.log" },
           ],
         },
       }),

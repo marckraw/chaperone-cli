@@ -4,7 +4,7 @@ import type { RuleRunnerOptions, RuleResult } from "./types.ts";
 import { checkExamples } from "../rule-examples.ts";
 import { runFilePairingRule, isFilePairingRule } from "./file-pairing.ts";
 import { runFileContractRule, isFileContractRule } from "./file-contract.ts";
-import { runRegexRule, isRegexRule } from "./regex.ts";
+import { runOnlyInRule, isOnlyInRule } from "./only-in.ts";
 import { runPackageFieldsRule, isPackageFieldsRule } from "./package-fields.ts";
 import { runComponentLocationRule, isComponentLocationRule } from "./component-location.ts";
 import {
@@ -14,7 +14,6 @@ import {
 import { runCommandRule, isCommandRule } from "./command.ts";
 import { runSymbolReferenceRule, isSymbolReferenceRule } from "./symbol-reference.ts";
 import { runRetiredPathRule, isRetiredPathRule } from "./retired-path.ts";
-import { runForbiddenImportRule, isForbiddenImportRule } from "./forbidden-import.ts";
 import { runImportBoundaryRule, isImportBoundaryRule } from "./import-boundary.ts";
 import { runPublicApiRule, isPublicApiRule } from "./public-api.ts";
 import {
@@ -33,7 +32,7 @@ export { runReservedNamesRule, isReservedNamesRule } from "./reserved-names.ts";
 export { runRegisteredInMapRule, isRegisteredInMapRule } from "./registered-in-map.ts";
 export { runFilePairingRule, isFilePairingRule } from "./file-pairing.ts";
 export { runFileContractRule, isFileContractRule } from "./file-contract.ts";
-export { runRegexRule, isRegexRule } from "./regex.ts";
+export { runOnlyInRule, isOnlyInRule } from "./only-in.ts";
 export { runPackageFieldsRule, isPackageFieldsRule } from "./package-fields.ts";
 export { runComponentLocationRule, isComponentLocationRule } from "./component-location.ts";
 export {
@@ -43,7 +42,6 @@ export {
 export { runCommandRule, isCommandRule } from "./command.ts";
 export { runSymbolReferenceRule, isSymbolReferenceRule } from "./symbol-reference.ts";
 export { runRetiredPathRule, isRetiredPathRule } from "./retired-path.ts";
-export { runForbiddenImportRule, isForbiddenImportRule } from "./forbidden-import.ts";
 export { runImportBoundaryRule, isImportBoundaryRule } from "./import-boundary.ts";
 export { runPublicApiRule, isPublicApiRule } from "./public-api.ts";
 export {
@@ -90,9 +88,10 @@ async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebu
     debug(`checking file contract in "${rule.files}"`);
     return runFileContractRule(rule, options);
   }
-  if (isRegexRule(rule)) {
-    debug(`${rule.mustMatch ? "must match" : "must NOT match"} /${rule.pattern}/ in "${rule.files}"`);
-    return runRegexRule(rule, options);
+  if (isOnlyInRule(rule)) {
+    const what = [rule.code ?? [], rule.import ?? []].flat().map((one) => `"${one}"`).join(", ");
+    debug(`looking for ${what} in "${rule.files}", allowed in [${(rule.allowedIn ?? []).join(", ")}]`);
+    return runOnlyInRule(rule, options);
   }
   if (isPackageFieldsRule(rule)) {
     debug(`checking package.json fields [${(rule.requiredFields ?? []).join(", ")}]`);
@@ -117,10 +116,6 @@ async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebu
   if (isRetiredPathRule(rule)) {
     debug(`checking retired paths (${rule.paths.length} pattern(s))`);
     return runRetiredPathRule(rule, options);
-  }
-  if (isForbiddenImportRule(rule)) {
-    debug(`checking forbidden imports in "${rule.files}"`);
-    return runForbiddenImportRule(rule, options);
   }
   if (isImportBoundaryRule(rule)) {
     debug(`checking import boundaries across layers [${Object.keys(rule.layers).join(", ")}]`);

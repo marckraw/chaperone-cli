@@ -247,8 +247,8 @@ Every config source — your file, local presets and built-in presets — is val
 
 **Errors** stop the run with exit code 2 and nothing is checked:
 
-- unknown rule types (with a suggestion, e.g. `unknown rule type "regexp" (did you mean "regex"?)`);
-- rule types removed in chaperone 0.5.0, with migration advice (see [Removed rule types](#removed-rule-types));
+- unknown rule types (with a suggestion, e.g. `unknown rule type "only-inn" (did you mean "only-in"?)`);
+- removed rule types, with what to use instead (see [Removed rule types](#removed-rule-types));
 - invalid severities (`"severity" must be one of "error", "warning" (got "eror") (did you mean "error"?)`);
 - missing or mistyped fields, named with the rule id (`.chaperone.json › rules.custom[3].files (rule "no-console"): missing required field "files"`);
 - invalid regular expressions (compiled with the rule's flags) and invalid globs (unbalanced braces or brackets);
@@ -258,20 +258,21 @@ Every config source — your file, local presets and built-in presets — is val
 
 **Warnings** are shown with the results and never change the exit code:
 
-- unknown fields, with "did you mean" suggestions (`unknown field "mustmatch" is ignored (did you mean "mustMatch"?)`);
-- deprecated options (`"forbidden" is deprecated; use "mustMatch": false instead`);
+- unknown fields, with "did you mean" suggestions (`unknown field "reportonce" is ignored (did you mean "reportOnce"?)`);
 - regex patterns that can match an empty string (e.g. a trailing `|`);
 - duplicate rule ids in one file, and `disabled` entries that do not switch anything off.
 
 ### Removed rule types
 
-These types were removed in chaperone 0.5.0. Configs that still use them now fail with exit code 2 instead of being silently skipped:
+A config that uses one of these fails with exit code 2:
 
 | Removed type | Use instead |
 |--------------|-------------|
-| `relationship` | `file-pairing` for companion files (`mustHaveCompanion` → `files` + `pair: { from, to }` + `mustExist: true`), `file-contract` for content (`fileMustContain`/`fileMustNot` → `requiredPatterns`/`forbiddenPatterns`, `maxLines` → `assertions.maxLines`, `mustImport`/`mustNotImport` → `assertions.mustImport`/`mustNotImport`) |
+| `regex` (0.16) | [`only-in`](#only-in): rename `pattern` to `code`. With `mustMatch: true`, [`file-contract`](#file-contract) with the pattern in `requiredPatterns` |
+| `forbidden-import` (0.16) | [`only-in`](#only-in): `source` becomes `import`, a `checkPatterns` entry's `pattern` becomes `code`, and each `allowedIn` with its message is a rule of its own |
+| `relationship` | `file-pairing` for companion files (`mustHaveCompanion` → `files` + `pair: { from, to }` + `mustExist: true`), `file-contract` for content (`fileMustContain` → `requiredPatterns`, `maxLines` → `assertions.maxLines`, `mustImport` → `assertions.mustImport`), `only-in` for what a file must not hold |
 | `file-naming` | `file-pairing`: rename `pattern` to `files`, replace `requireCompanion.transform` with `pair: { from, to }` |
-| `file-suffix-content` | `file-contract`: put the suffix in `files` (`"src/**/*.presentational.tsx"`) and use plain regex strings in `requiredPatterns`/`forbiddenPatterns` |
+| `file-suffix-content` | `file-contract`: put the suffix in `files` (`"src/**/*.presentational.tsx"`) and use plain regex strings in `requiredPatterns` |
 | `file-structure` | No direct replacement: `file-pairing` (`mustExist: true`) for required companions, `retired-path` for unwanted locations, or a `command` rule |
 
 See [MIGRATION.md](./MIGRATION.md) for before/after examples.
@@ -282,12 +283,12 @@ Custom rules live in `rules.custom`. Every rule has these common fields:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `type` | `string` | Yes | One of the 19 types below. |
+| `type` | `string` | Yes | One of the 18 types below. |
 | `id` | `string` | Yes | Unique identifier. A rule with the same id as a preset rule replaces it. |
 | `severity` | `"error" \| "warning"` | Yes | Errors make `check` exit with 1; warnings are only reported. |
 | `exclude` | `string[]` | No | Extra exclude patterns for this rule (same semantics as the global `exclude`). |
 | `disabled` | `boolean` | No | `true` switches the rule off (also rules inherited from presets). A disabled entry only needs `id`. |
-| `message` | `string` | No* | Custom violation message (*required for `regex`). For `comment-integrity`, `unique-capture`, `repeated-literal` and `duplicate-code`, the finding follows in parentheses. |
+| `message` | `string` | No* | Custom violation message (*required for `only-in`). For `comment-integrity`, `unique-capture`, `repeated-literal` and `duplicate-code`, the finding follows in parentheses. |
 | `examples` | `object` | No | Code the rule must flag and code it must let pass. See [Examples](#examples). |
 | `source`, `originalText` | `string` | No | Where a rule came from. Not read; `chaperone analyze` wrote them before 0.14. |
 
@@ -299,12 +300,12 @@ A rule that catches nothing looks just like code without mistakes. Examples tell
 
 ```json
 {
-  "type": "regex",
+  "type": "only-in",
   "id": "no-console",
   "severity": "error",
   "files": "src/**/*.ts",
-  "exclude": ["src/cli.ts"],
-  "pattern": "\\bconsole\\.",
+  "code": "\\bconsole\\.",
+  "allowedIn": ["src/cli.ts"],
   "message": "Return the text and let src/cli.ts print it",
   "examples": {
     "bad": [{ "file": "src/query.ts", "code": "console.log(name);" }],
@@ -324,35 +325,58 @@ A rule that catches nothing looks just like code without mistakes. Examples tell
 - `command`, `reserved-names` and `registered-in-map` rules can't have examples: they run a program, or read installed packages or a whole TypeScript project.
 - A rule that reads `.json` files also reads the examples in `.chaperone.json`: exclude that file from it.
 
-### `regex`
+### `only-in`
 
-Forbid (default) or require a pattern in files.
+This code, or this import, belongs in these files and nowhere else.
 
 ```json
 {
-  "type": "regex",
-  "id": "no-default-exports",
+  "type": "only-in",
+  "id": "network-only-in-github",
+  "severity": "error",
+  "files": "src/**/*.ts",
+  "code": "\\bfetch\\s*\\(",
+  "allowedIn": ["src/github.ts"],
+  "message": "Use createGitHub: it waits for rate limits and times out"
+}
+```
+
+For an import, name the module. To forbid something everywhere, leave out `allowedIn`:
+
+```json
+{
+  "type": "only-in",
+  "id": "no-moment",
   "severity": "error",
   "files": "src/**/*.{ts,tsx}",
-  "pattern": "^\\s*export\\s+default\\b",
-  "message": "Use named exports only"
+  "import": "moment",
+  "message": "Use date-fns"
 }
 ```
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `files` | Yes | Glob for files to scan. |
-| `pattern` | Yes | JavaScript regular expression. |
-| `message` | Yes | Violation message. |
-| `mustMatch` | No | `false` (default): the pattern must not appear. `true`: every file must contain it. |
-| `flags` | No | RegExp flags. **Default `"m"`**, so `^` and `$` match at every line start and end. Setting `flags` replaces the default: `""` makes `^`/`$` match only the start/end of the file, `"im"` adds case-insensitive matching. `g` is always added; supported: `d`, `i`, `m`, `s`, `u`, `v`. |
-| `in` | No | `"code"` (default): matches in comments don't count. `"file"`: they do. See below. |
-| `reportOnce` | No | Report only the first match per file. |
-| `forbidden` | No | **Deprecated** alias: `forbidden: true` means `mustMatch: false` (a warning suggests the replacement). |
+| `files` | Yes | Glob for the files to look in. |
+| `code` | One of the two | A JavaScript regular expression, or a list of them. |
+| `import` | One of the two | A module, or a list of them. See below. |
+| `message` | Yes | What to do instead. |
+| `allowedIn` | No | Globs for the files it belongs in. Default: none. |
+| `includeTypeImports` | No | `true` counts type-only imports too (`import type`, `export type { X } from`, `import { type X }` when every specifier is a type, `typeof import("x")`). Default `false`. |
+| `in` | No | `"code"` (default): matches of `code` in comments don't count. `"file"`: they do. See below. |
+| `flags` | No | RegExp flags for `code`. **Default `"m"`**, so `^` and `$` match at every line start and end. Setting `flags` replaces the default: `""` makes `^`/`$` match only the start/end of the file, `"im"` adds case-insensitive matching. `g` is always added; supported: `d`, `i`, `m`, `s`, `u`, `v`. |
+| `reportOnce` | No | Report only the first place in each file. |
 
-Each violation points at the first non-whitespace character of the match and includes the matched text and the surrounding lines. A pattern that can match an empty string, such as `TODO|`, would match everywhere: validation warns about it and its zero-length matches are ignored, so only real `TODO`s are reported. Lookaheads such as `(?=console\.log)` work normally.
+Every place is reported, in the order of the file, with the matched text and the lines around it. A pattern that can match an empty string, such as `TODO|`, would match everywhere: validation warns about it and its zero-length matches are ignored, so only real `TODO`s are reported. Lookaheads such as `(?=console\.log)` work normally.
 
-**Comments are skipped**, so a comment may name what the rule forbids, and a commented-out line doesn't satisfy `mustMatch`:
+**How `import` matches:**
+
+- A name is that module and everything under it: `"lodash"` covers `lodash/fp`, but not `lodash-es`. `*` is any text: `"@tauri-apps/*"`.
+- A Node module is the same with and without `node:`, so `"node:child_process"` also covers `child_process`.
+- Between slashes it's a regex on the import as written: `"/\\.api(\\.ts)?$/"`.
+- Relative imports are compared as written, not resolved: use [`import-boundary`](#import-boundary) for which folder may import which.
+- Static imports, side-effect imports (`import "x"`), re-exports, dynamic `import("x")` and `require("x")` all count. Imports in comments and strings don't.
+
+**Comments are skipped**, so a comment may name what the rule forbids:
 
 ```ts
 // Don't call fetch() here.           not reported
@@ -409,7 +433,7 @@ A file can be its own companion, which turns the rule into a folder check. Here 
 
 ### `file-contract`
 
-Deterministic content contracts per file, including filename-derived placeholders and semantic assertions. At least one pattern list or `assertions` is required.
+Deterministic content contracts per file, including filename-derived placeholders and semantic assertions. For what a file must not hold, use [`only-in`](#only-in). At least one pattern list or `assertions` is required.
 
 ```json
 {
@@ -421,15 +445,15 @@ Deterministic content contracts per file, including filename-derived placeholder
   "requiredPatterns": ["defineMigrationValidation\\s*\\(", "export\\s+default\\s+"],
   "requiredAnyPatterns": ["ruleSet\\s*:", "validateData\\s*:", "validateFile\\s*:"],
   "templatedRequiredPatterns": ["id\\s*:\\s*['\"]{{capture}}['\"]"],
-  "assertions": { "maxLines": 200, "mustNotImport": ["@tauri-apps/*", "react-dom"] }
+  "assertions": { "maxLines": 200, "mustImport": ["zod"] }
 }
 ```
 
 | Field | Description |
 |-------|-------------|
-| `requiredPatterns` / `requiredAnyPatterns` / `forbiddenPatterns` | Regex lists: all must match / at least one must match / none may match. |
+| `requiredPatterns` / `requiredAnyPatterns` | Regex lists: all must match / at least one must match. `^` and `$` are the start and end of the file; write `(?m:^export)` for a line's. Comments count. |
 | `captureFromPath` | `{ pattern, group?, source?: "path" \| "basename", transform? }` captures part of the path for `{{capture}}`. `transform` converts the capture to `"pascal"`, `"camel"`, `"kebab"` or `"snake"` case first: `fan-stack.tsx` with `"transform": "pascal"` substitutes `FanStack`. Words split as for [`pair.transform`](#file-pairing). |
-| `templatedRequiredPatterns` / `templatedRequiredAnyPatterns` / `templatedForbiddenPatterns` | Same as above with `{{capture}}` (escaped) substituted. |
+| `templatedRequiredPatterns` / `templatedRequiredAnyPatterns` / `templatedForbiddenPatterns` | Regex lists with `{{capture}}` (escaped) substituted: all must match / at least one must match / none may match. |
 | `assertions` | See below. |
 
 | Assertion | Type | Description |
@@ -437,8 +461,7 @@ Deterministic content contracts per file, including filename-derived placeholder
 | `firstLine` | `string` | First non-empty, non-comment line must match this regex. |
 | `mustExportDefault` | `boolean` | File must have `export default`. |
 | `mustExportNamed` | `boolean` | File must have at least one named export. |
-| `mustNotImport` | `string[]` | Modules that must not be imported (`*` wildcard). Static, side-effect, re-export, dynamic and `require()` imports all count; commented-out ones do not. |
-| `mustImport` | `string[]` | Modules that must be imported. |
+| `mustImport` | `string[]` | Modules that must be imported (`*` wildcard). Static, side-effect, re-export, dynamic and `require()` imports all count; commented-out ones do not. |
 | `maxLines` / `minLines` | `number` | Line count limits. A trailing newline does not count as an extra line. |
 | `mustHaveJSDoc` | `boolean` | Exported functions must have JSDoc comments. |
 | `maxExports` | `number` | Maximum number of exports. |
@@ -591,31 +614,6 @@ Prevent files in deprecated or legacy locations. Catches AI agents that create f
 ```
 
 Each `paths` entry needs a `pattern`; `reason` and `migratedTo` are optional. (A retired location with no files is the goal, so this rule never reports "matched no files".)
-
-### `forbidden-import`
-
-Restrict which files may import a module or use a code pattern.
-
-```json
-{
-  "type": "forbidden-import",
-  "id": "tauri-api-boundary",
-  "severity": "error",
-  "files": "src/**/*.{ts,tsx}",
-  "restrictions": [
-    { "source": "^@tauri-apps/", "allowedIn": ["src/**/*.api.ts"], "message": "Tauri APIs can only be used in .api.ts files" }
-  ],
-  "checkPatterns": [
-    { "pattern": "\\binvoke\\s*\\(", "allowedIn": ["src/**/*.{api,bridge}.ts"], "message": "invoke() only in .api.ts files" }
-  ],
-  "includeTypeImports": false
-}
-```
-
-- At least one `restrictions` or `checkPatterns` entry is required. `allowedIn` defaults to `[]` (allowed nowhere) and supports braces.
-- `checkPatterns` skip comments, as [`regex`](#regex) does. Set `"in": "file"` on an entry to look in comments too.
-- `source` is a regex matched against the import specifier as written. Static imports, side-effect imports (`import "x"`), re-exports (`export * from`, `export { x } from`), dynamic `import("x")` and `require("x")` are all checked; imports in comments, strings and template literals are not.
-- `includeTypeImports` (default `false`): type-only imports (`import type`, `export type { X } from`, `import { type X }` when every specifier is a type, `typeof import("x")`) are ignored unless enabled.
 
 ### `import-boundary`
 
@@ -864,21 +862,21 @@ Rule types work best together. These are examples to adapt, not presets: the glo
 
 accent., a team chat, keeps its features from building by hand what its design system (`packages/ui`) already has. Its UI audit found that most of 146 findings had one cause: parts missing from the design system, so each feature built its own search field, empty state or header, and the copies drifted apart. Three kinds of rules now hold the line between the design system and the features:
 
-1. **`regex`: a pattern that means "built by hand"**, with a message that names the part to use instead. One rule per job the design system owns:
+1. **`only-in`: a pattern that means "built by hand"**, with a message that names the part to use instead. One rule per job the design system owns:
 
    ```json
    {
      "id": "use-spinner",
-     "type": "regex",
+     "type": "only-in",
      "severity": "error",
      "files": "apps/*/src/**/*.{ts,tsx}",
      "exclude": ["**/*.test.{ts,tsx}"],
-     "pattern": "\\banimate-spin\\b",
+     "code": "\\banimate-spin\\b",
      "message": "A spinner built by hand: give the Button pending (with pendingLabel), or use Spinner from @accent/ui."
    }
    ```
 
-2. **`repeated-literal`: a class string's third copy** is a part, a variant or a shared constant (the [`repeated-literal`](#repeated-literal) example above). A regex sees only what is written where it looks, so a look kept in a `*.styles.ts` constant passes the regex rules; `contextFiles` is what catches that constant's third copy.
+2. **`repeated-literal`: a class string's third copy** is a part, a variant or a shared constant (the [`repeated-literal`](#repeated-literal) example above). A pattern sees only what is written where it looks, so a look kept in a `*.styles.ts` constant passes the `only-in` rules; `contextFiles` is what catches that constant's third copy.
 3. **`duplicate-code`: a pasted component** fails on its second copy (the [`duplicate-code`](#duplicate-code) example above): a hundred identical tokens are never a coincidence of style, where two short class strings may be.
 
 Roll each rule out as a `"warning"`, fix what it finds, put what stays on purpose in `allow` with a reason, and make it an `"error"` once it passes. The allow lists stay honest on their own: an entry that no longer excuses anything fails the check.

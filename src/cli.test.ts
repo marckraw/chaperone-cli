@@ -58,15 +58,15 @@ function projectWithRules(rules: unknown[], files: Record<string, string> = {}):
 }
 
 const NO_TODO = {
-  type: "regex",
+  type: "only-in",
   id: "no-todo",
   severity: "error",
   files: "src/**/*.ts",
-  pattern: "TODO", in: "file",
+  code: "TODO", in: "file",
   message: "No TODOs",
 };
 
-const NO_FIXME_WARNING = { ...NO_TODO, id: "no-fixme", severity: "warning", pattern: "FIXME", in: "file", message: "No FIXMEs" };
+const NO_FIXME_WARNING = { ...NO_TODO, id: "no-fixme", severity: "warning", code: "FIXME", in: "file", message: "No FIXMEs" };
 
 describe("chaperone check exit codes", () => {
   test("exits 0 when everything passes", () => {
@@ -202,16 +202,16 @@ describe("chaperone check machine output", () => {
     const cwd = projectWithRules([NO_TODO, NO_FIXME_WARNING], { "src/a.ts": "// TODO\n// FIXME\n" });
 
     const json = JSON.parse(runCli(["check", "--format", "json", "--quiet"], cwd).stdout);
-    assert.deepStrictEqual(json.results.map((result: { rule: string }) => result.rule), ["regex/no-todo"]);
+    assert.deepStrictEqual(json.results.map((result: { rule: string }) => result.rule), ["only-in/no-todo"]);
     assert.strictEqual(json.summary.totalWarnings, 1);
 
     const ai = runCli(["check", "--format", "ai", "--quiet"], cwd).stdout;
-    assert.ok(ai.includes("regex/no-todo"));
-    assert.ok(!ai.includes("regex/no-fixme"));
+    assert.ok(ai.includes("only-in/no-todo"));
+    assert.ok(!ai.includes("only-in/no-fixme"));
 
     const text = runCli(["check", "--quiet"], cwd).stdout;
-    assert.ok(text.includes("regex/no-todo"));
-    assert.ok(!text.includes("regex/no-fixme"));
+    assert.ok(text.includes("only-in/no-todo"));
+    assert.ok(!text.includes("only-in/no-fixme"));
   });
 });
 
@@ -231,7 +231,7 @@ describe("chaperone check visibility", () => {
     assert.ok(text.includes('"files" glob "src/**/*.vue" matched no files'));
 
     const ai = runCli(["check", "--format", "ai"], cwd).stdout;
-    assert.ok(ai.includes('Rule "vue-only" (regex): "files" glob "src/**/*.vue" matched no files'));
+    assert.ok(ai.includes('Rule "vue-only" (only-in): "files" glob "src/**/*.vue" matched no files'));
   });
 });
 
@@ -353,7 +353,7 @@ describe("chaperone baseline", () => {
     assert.strictEqual(run.exitCode, 0);
     assert.ok(run.stdout.includes(`Created ${BASELINE}: 2 entries (2 violations).`));
     // A new baseline lists every entry it records
-    assert.ok(run.stdout.includes("  + regex/no-todo  src/a.ts  No TODOs\n  + regex/no-todo  src/b.ts  No TODOs"));
+    assert.ok(run.stdout.includes("  + only-in/no-todo  src/a.ts  No TODOs\n  + only-in/no-todo  src/b.ts  No TODOs"));
     return cwd;
   }
 
@@ -396,14 +396,14 @@ describe("chaperone baseline", () => {
     const run = runCli(["check"], cwd);
     assert.strictEqual(run.exitCode, 0);
     assert.ok(run.stdout.includes("1 stale entry no longer occurs"));
-    assert.ok(run.stdout.includes("regex/no-todo  src/a.ts  No TODOs"));
+    assert.ok(run.stdout.includes("only-in/no-todo  src/a.ts  No TODOs"));
     const json = JSON.parse(runCli(["check", "--format", "json"], cwd).stdout);
     assert.deepStrictEqual(json.baseline.stale.map((entry: { file: string }) => entry.file), ["src/a.ts"]);
     assert.ok(runCli(["check", "--format", "ai"], cwd).stdout.includes("1 stale entry no longer occurs"));
 
     const shrink = runCli(["baseline"], cwd);
     assert.strictEqual(shrink.exitCode, 0);
-    assert.ok(shrink.stdout.includes("Removed 1 entry that no longer occurs:\n  - regex/no-todo  src/a.ts  No TODOs"));
+    assert.ok(shrink.stdout.includes("Removed 1 entry that no longer occurs:\n  - only-in/no-todo  src/a.ts  No TODOs"));
     assert.deepStrictEqual(readBaseline(cwd).entries.map((entry) => entry.file), ["src/b.ts"]);
     assert.ok(!runCli(["check"], cwd).stdout.includes("stale"));
   });
@@ -415,12 +415,12 @@ describe("chaperone baseline", () => {
     const refused = runCli(["baseline"], cwd);
     assert.strictEqual(refused.exitCode, 1);
     assert.ok(refused.stdout.includes("Not added: 1 violation is not in the baseline, and the baseline only shrinks:"));
-    assert.ok(refused.stdout.includes("! regex/no-todo  src/c.ts  No TODOs"));
+    assert.ok(refused.stdout.includes("! only-in/no-todo  src/c.ts  No TODOs"));
     assert.strictEqual(readBaseline(cwd).entries.length, 2);
 
     const grown = runCli(["baseline", "--allow-growth"], cwd);
     assert.strictEqual(grown.exitCode, 0);
-    assert.ok(grown.stdout.includes("Added 1 entry (--allow-growth):\n  + regex/no-todo  src/c.ts  No TODOs"));
+    assert.ok(grown.stdout.includes("Added 1 entry (--allow-growth):\n  + only-in/no-todo  src/c.ts  No TODOs"));
     assert.strictEqual(readBaseline(cwd).entries.length, 3);
     assert.strictEqual(runCli(["check"], cwd).exitCode, 0);
   });
@@ -438,7 +438,7 @@ describe("chaperone baseline", () => {
     const run = runCli(["baseline"], cwd);
     assert.strictEqual(run.exitCode, 1);
     assert.ok(run.stdout.includes("missing from the working tree: starting from the one committed at HEAD"));
-    assert.ok(run.stdout.includes("! regex/no-todo  src/c.ts  No TODOs"));
+    assert.ok(run.stdout.includes("! only-in/no-todo  src/c.ts  No TODOs"));
     assert.deepStrictEqual(readBaseline(cwd).entries.map((entry) => entry.file), ["src/a.ts", "src/b.ts"]);
     assert.strictEqual(runCli(["check"], cwd).exitCode, 1);
   });

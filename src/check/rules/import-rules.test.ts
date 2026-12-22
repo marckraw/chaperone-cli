@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { assertMatchObject } from "../../testing/assert.ts";
 import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
-import type { ForbiddenImportRule, ImportBoundaryRule, PublicApiRule } from "../types.ts";
-import { runForbiddenImportRule } from "./forbidden-import.ts";
+import type { ImportBoundaryRule, PublicApiRule } from "../types.ts";
 import { runImportBoundaryRule } from "./import-boundary.ts";
 import { runPublicApiRule } from "./public-api.ts";
 
@@ -130,78 +129,6 @@ describe("public-api", () => {
     assert.deepStrictEqual((await runPublicApiRule({ ...PUBLIC_API, barrelFile: "public.ts" }, { cwd, ...OPTIONS })).results.map(
         (entry) => entry.context?.matchedText
       ), ["../features/ui"]);
-  });
-});
-
-const FORBIDDEN: ForbiddenImportRule = {
-  type: "forbidden-import",
-  id: "tauri",
-  severity: "error",
-  files: "src/**/*.{ts,tsx}",
-  restrictions: [{ source: "^@tauri-apps/", allowedIn: ["src/**/*.{api,bridge}.ts"] }],
-};
-
-describe("forbidden-import", () => {
-  test("flags restricted imports outside allowedIn (braces supported)", async () => {
-    const cwd = makeProject({
-      "src/a.api.ts": 'import { invoke } from "@tauri-apps/api";\n',
-      "src/b.bridge.ts": 'import { invoke } from "@tauri-apps/api";\n',
-      "src/c.ts": 'import "server-only";\nimport { invoke } from "@tauri-apps/api";\n',
-      "src/d.ts": 'export * from "@tauri-apps/api/core";\n',
-      "src/e.ts": 'const x = require("@tauri-apps/api");\n',
-    });
-
-    const result = await runForbiddenImportRule(FORBIDDEN, { cwd, ...OPTIONS });
-    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.line]), [
-      ["src/c.ts", 2],
-      ["src/d.ts", 1],
-      ["src/e.ts", 1],
-    ]);
-  });
-
-  test("ignores type-only imports unless includeTypeImports is set", async () => {
-    const cwd = makeProject({
-      "src/a.ts": 'import type { Event } from "@tauri-apps/api";\nimport { type Window } from "@tauri-apps/api/window";\n',
-    });
-
-    assert.deepStrictEqual((await runForbiddenImportRule(FORBIDDEN, { cwd, ...OPTIONS })).results, []);
-    assert.strictEqual((await runForbiddenImportRule({ ...FORBIDDEN, includeTypeImports: true }, { cwd, ...OPTIONS })).results.length, 2);
-  });
-
-  test("checkPatterns skip comments, unless in is \"file\"", async () => {
-    const cwd = makeProject({ "src/a.ts": "// invoke(1)\ninvoke(2); // invoke(2)\n", "src/b.ts": "/** never invoke() here */\n" });
-    const run = async (scope?: "code" | "file") => {
-      const { results } = await runForbiddenImportRule(
-        {
-          type: "forbidden-import",
-          id: "invoke",
-          severity: "error",
-          files: "src/**/*.ts",
-          checkPatterns: [{ pattern: "\\binvoke\\(", ...(scope && { in: scope }) }],
-        },
-        { cwd, include: [], exclude: [] }
-      );
-      return results.map((result) => `${result.file}:${result.line}`);
-    };
-    assert.deepEqual(await run(), ["src/a.ts:2"]);
-    assert.deepEqual(await run("code"), ["src/a.ts:2"]);
-    assert.deepEqual(await run("file"), ["src/a.ts:1", "src/b.ts:1"]);
-  });
-
-  test("checkPatterns flag code usage outside allowedIn", async () => {
-    const cwd = makeProject({
-      "src/a.api.ts": "invoke('x');\n",
-      "src/b.ts": "const r = invoke('x');\n",
-    });
-    const result = await runForbiddenImportRule(
-      {
-        ...FORBIDDEN,
-        restrictions: [],
-        checkPatterns: [{ pattern: "\\binvoke\\(", allowedIn: ["src/**/*.api.ts"] }],
-      },
-      { cwd, ...OPTIONS }
-    );
-    assert.deepStrictEqual(result.results.map((entry) => [entry.file, entry.line]), [["src/b.ts", 1]]);
   });
 });
 

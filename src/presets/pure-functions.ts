@@ -52,7 +52,7 @@ export const pureFunctionsPreset: ChaperonePreset = {
 
       // ── No side effects in .pure.ts files ────────────────────────
       {
-        type: "file-contract",
+        type: "only-in",
         id: "preset/pure-no-side-effects",
         examples: {
           bad: [
@@ -64,7 +64,7 @@ export const pureFunctionsPreset: ChaperonePreset = {
         },
         severity: "error",
         files: "**/*.pure.ts",
-        forbiddenPatterns: [
+        code: [
           "\\bfetch\\s*\\(",
           "\\bsetTimeout\\s*\\(",
           "\\bsetInterval\\s*\\(",
@@ -79,7 +79,7 @@ export const pureFunctionsPreset: ChaperonePreset = {
 
       // ── No API/service imports in .pure.ts files ─────────────────
       {
-        type: "regex",
+        type: "only-in",
         id: "preset/pure-no-api-imports",
         examples: {
           bad: [
@@ -90,10 +90,10 @@ export const pureFunctionsPreset: ChaperonePreset = {
           ],
         },
         severity: "error",
-        pattern: "from\\s+['\"].*\\.api['\"]",
+        import: "/\\.api(\\.ts)?$/",
+        includeTypeImports: true,
         files: "**/*.pure.ts",
         message: "Pure files must not import from .api modules (side-effect boundary)",
-        mustMatch: false,
       },
     ],
   },

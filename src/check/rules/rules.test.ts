@@ -168,18 +168,15 @@ describe("file-contract", () => {
     assert.deepStrictEqual(result.results, []);
   });
 
-  test("mustImport/mustNotImport see every kind of import and ignore comments", async () => {
+  test("mustImport sees every kind of import and ignores comments", async () => {
     const cwd = makeProject({
       "src/a.ts": 'import "server-only";\n// import { x } from "react-dom";\nexport * from "@tauri-apps/api/core";\n',
     });
     const result = await runFileContractRule(
-      {
-        ...RULE,
-        assertions: { mustImport: ["server-only"], mustNotImport: ["react-dom", "@tauri-apps/*"] },
-      },
+      { ...RULE, assertions: { mustImport: ["server-only", "react-dom", "@tauri-apps/*"] } },
       { cwd, ...OPTIONS }
     );
-    assert.deepStrictEqual(result.results.map((entry) => entry.context?.matchedText), ["@tauri-apps/api/core"]);
+    assert.deepStrictEqual(result.results.map((entry) => entry.context?.expectedValue), ["react-dom"]);
   });
 
   test("required, requiredAny, forbidden and templated patterns", async () => {
@@ -193,7 +190,7 @@ describe("file-contract", () => {
         files: "src/*.validation.ts",
         requiredPatterns: ["export\\s+default"],
         requiredAnyPatterns: ["defineValidation\\(", "defineRules\\("],
-        forbiddenPatterns: ["TODO"],
+        templatedForbiddenPatterns: ["TODO"],
         captureFromPath: { pattern: "([^/]+)\\.validation\\.ts$", group: 1 },
         templatedRequiredPatterns: ['id:\\s*"{{capture}}"'],
       },

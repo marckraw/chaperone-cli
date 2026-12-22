@@ -1,0 +1,123 @@
+/**
+ * only-in: code, or an import, that belongs in the files of `allowedIn` and nowhere else.
+ */
+
+import { isBuiltin } from "node:module";
+import { compileGlob } from "../../utils/glob.ts";
+import { createLineIndex, matchesEmptyString, regexMatches, truncate } from "../../utils/text.ts";
+import type { CheckResult, OnlyInRule } from "../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { codeMatches, matchOffset } from "./utils/code-matches.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
+
+/** Default flags: `m`, so `^` and `$` match at every line start and end. */
+export const DEFAULT_CODE_FLAGS = "m";
+
+/** The flags `code` runs with. "g" and "y" are managed by Chaperone and removed from user input. */
+export function resolveCodeFlags(flags: string | undefined): string {
+  const requested = (flags ?? DEFAULT_CODE_FLAGS).replace(/[gy]/g, "");
+  return `${[...new Set(requested)].join("")}g`;
+}
+
+/** The regex in an `import` written as one, between slashes; null for a module's name. */
+export function importRegexSource(pattern: string): string | null {
+  return pattern.length > 2 && pattern.startsWith("/") && pattern.endsWith("/") ? pattern.slice(1, -1) : null;
+}
+
+/** "child_process" and "node:child_process" are the same module. */
+function canonical(specifier: string): string {
+  return !specifier.startsWith("node:") && isBuiltin(specifier) ? `node:${specifier}` : specifier;
+}
+
+/**
+ * Whether an import is the module `pattern` names: that module and everything under it ("lodash"
+ * covers "lodash/fp"), with `*` for any text. Between slashes it's a regex on the import as written.
+ */
+export function importMatcher(pattern: string): (specifier: string) => boolean {
+  const source = importRegexSource(pattern);
+  if (source !== null) {
+    const regex = new RegExp(source);
+    return (specifier) => regex.test(specifier);
+  }
+  const literal = canonical(pattern)
+    .split("*")
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join(".*");
+  const regex = new RegExp(`^${literal}(?:/|$)`);
+  return (specifier) => regex.test(canonical(specifier));
+}
+
+function listOf(value: string | string[] | undefined): string[] {
+  if (value === undefined) return [];
+  return typeof value === "string" ? [value] : value;
+}
+
+export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions): Promise<RuleResult> {
+  const context = getRuleContext(options);
+  const { index } = context;
+  const results: CheckResult[] = [];
+
+  const files = index.glob(rule.files, rule.exclude ?? []);
+  const allowed = (rule.allowedIn ?? []).map((glob) => compileGlob(glob));
+  const importMatchers = listOf(rule.import).map(importMatcher);
+  const patterns = listOf(rule.code).map((source) => {
+    const regex = new RegExp(source, resolveCodeFlags(rule.flags));
+    // Zero-length matches are real for lookaheads such as (?=console\.log), but noise for
+    // patterns that match the empty string anywhere (such as "TODO|"), which are warned about.
+    return { regex, includeEmpty: !matchesEmptyString(regex) };
+  });
+  const base = { rule: `only-in/${rule.id}`, message: rule.message, severity: rule.severity, source: "custom" } as const;
+
+  for (const file of context.inScope(files)) {
+    if (allowed.some((matches) => matches(file))) continue;
+    const content = index.read(file);
+    if (content === null) continue;
+    const found: CheckResult[] = [];
+
+    if (importMatchers.length > 0) {
+      for (const entry of context.imports(file)) {
+        if (entry.isTypeImport && !rule.includeTypeImports) continue;
+        if (!importMatchers.some((matches) => matches(entry.source))) continue;
+        found.push({ ...base, file, line: entry.line, context: { matchedText: entry.source } });
+      }
+    }
+
+    const lines = createLineIndex(content);
+    // Two patterns can find the same place: it's one mistake
+    const seen = new Set<number>();
+    for (const { regex, includeEmpty } of patterns) {
+      const matches =
+        rule.in === "file"
+          ? regexMatches(content, regex, { includeEmpty })
+          : codeMatches(content, regex, () => context.comments(file), { includeEmpty });
+      for (const match of matches) {
+        const offset = matchOffset(match);
+        if (seen.has(offset)) continue;
+        seen.add(offset);
+        const line = lines.lineAt(offset);
+        const surroundingLines: string[] = [];
+        for (let near = Math.max(1, line - 1); near <= Math.min(lines.lineCount, line + 1); near++) {
+          surroundingLines.push(`${near === line ? ">" : " "} ${near} | ${lines.line(near)}`);
+        }
+        // A zero-length match (lookahead) shows the rest of the line it points at
+        const text = match[0] === "" ? truncate(restOfLine(content, offset), 80) : truncate(match[0].trim() || match[0]);
+        found.push({ ...base, file, line, column: lines.columnAt(offset), context: { matchedText: text, surroundingLines } });
+        if (rule.reportOnce) break;
+      }
+    }
+
+    found.sort((a, b) => (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0));
+    results.push(...(rule.reportOnce ? found.slice(0, 1) : found));
+  }
+
+  return { ruleId: rule.id, results, filesChecked: files.length };
+}
+
+function restOfLine(content: string, offset: number): string {
+  const lineEnd = content.indexOf("\n", offset);
+  return content.slice(offset, lineEnd === -1 ? undefined : lineEnd).replace(/\r$/, "");
+}
+
+export function isOnlyInRule(rule: unknown): rule is OnlyInRule {
+  return typeof rule === "object" && rule !== null && "type" in rule && rule.type === "only-in";
+}

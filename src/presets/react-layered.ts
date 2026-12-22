@@ -72,7 +72,7 @@ export const reactLayeredPreset: ChaperonePreset = {
         ],
       },
       {
-        type: "file-contract",
+        type: "only-in",
         id: "preset/presentational-purity",
         examples: {
           bad: [
@@ -84,7 +84,7 @@ export const reactLayeredPreset: ChaperonePreset = {
         },
         severity: "error",
         files: "src/**/*.presentational.tsx",
-        forbiddenPatterns: [
+        code: [
           "\\buseEffect\\s*\\(",
           "\\buseState\\s*\\(",
           "\\buseContext\\s*\\(",
@@ -93,7 +93,7 @@ export const reactLayeredPreset: ChaperonePreset = {
         message: "Presentational components must not contain side effects or state",
       },
       {
-        type: "file-contract",
+        type: "only-in",
         id: "preset/pure-file-purity",
         examples: {
           bad: [
@@ -105,7 +105,7 @@ export const reactLayeredPreset: ChaperonePreset = {
         },
         severity: "error",
         files: "src/**/*.pure.ts",
-        forbiddenPatterns: [
+        code: [
           "\\buseEffect\\s*\\(",
           "\\buseState\\s*\\(",
           "\\bfetch\\s*\\(",

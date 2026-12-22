@@ -5,7 +5,7 @@ import type { BaselineEntry } from "./baseline/baseline.ts";
  */
 export interface CheckResult {
   file: string;
-  rule: string; // e.g., "regex/no-console", "command/oxlint"
+  rule: string; // e.g., "only-in/no-console", "command/oxlint"
   message: string;
   line?: number;
   column?: number;
@@ -210,7 +210,6 @@ export interface FileContractAssertions {
   firstLine?: string; // First non-empty, non-comment line must match (string or regex)
   mustExportDefault?: boolean;
   mustExportNamed?: boolean;
-  mustNotImport?: string[]; // Module patterns that must not be imported (supports * glob)
   mustImport?: string[]; // Module patterns that must be imported
   maxLines?: number;
   minLines?: number;
@@ -227,7 +226,6 @@ export interface FileContractRule extends BaseRule, AIGeneratedMetadata {
   files: string; // Glob for files to check
   requiredPatterns?: string[]; // Patterns that must match each file
   requiredAnyPatterns?: string[]; // At least one pattern must match each file
-  forbiddenPatterns?: string[]; // Patterns that must not match each file
   captureFromPath?: {
     pattern: string; // Regex pattern applied to file path or basename
     group?: number | string; // Capture group index or named group
@@ -242,21 +240,23 @@ export interface FileContractRule extends BaseRule, AIGeneratedMetadata {
 }
 
 /**
- * Regex rule - search for forbidden/required patterns
+ * Only-in rule - code or an import that belongs in some files and nowhere else
  */
-export interface RegexRule extends BaseRule, AIGeneratedMetadata {
-  type: "regex";
-  pattern: string; // Regex to find
-  files: string; // Glob for files
+export interface OnlyInRule extends BaseRule, AIGeneratedMetadata {
+  type: "only-in";
+  files: string; // Glob for the files to look in
+  /** Regex, or several, for code */
+  code?: string | string[];
+  /** Module, or several: a name ("lodash", "@tauri-apps/*") or a regex between slashes ("/^lodash/") */
+  import?: string | string[];
+  allowedIn?: string[]; // Globs for the files it belongs in (default: none)
   message: string;
-  mustMatch?: boolean; // true = must exist, false = must NOT exist (default)
-  /** "code" (default): skip matches in comments. "file": the whole file, comments included. */
+  /** Where `code` looks. "code" (default): outside comments. "file": the whole file. */
   in?: "code" | "file";
-  reportOnce?: boolean; // true = report only first match per file (useful for file-level rules like "must use .tsx")
-  /** RegExp flags (default "m": ^ and $ match per line). "g" is always added. */
+  /** RegExp flags for `code` (default "m": ^ and $ match per line). "g" is always added. */
   flags?: string;
-  /** @deprecated Use mustMatch. `forbidden: true` means `mustMatch: false`. Normalized away at load time. */
-  forbidden?: boolean;
+  reportOnce?: boolean; // true = report only the first place in each file
+  includeTypeImports?: boolean; // default: false (type imports are safe)
 }
 
 /**
@@ -340,27 +340,6 @@ export interface RetiredPathRule extends BaseRule, AIGeneratedMetadata {
   message?: string;
 }
 
-
-/**
- * Forbidden import rule - restrict imports to specific files
- */
-export interface ForbiddenImportRule extends BaseRule, AIGeneratedMetadata {
-  type: "forbidden-import";
-  files: string; // Glob for files to scan
-  restrictions?: Array<{
-    source: string; // Regex matching import source
-    allowedIn?: string[]; // Globs for files where this import IS allowed (default: nowhere)
-    message?: string;
-  }>;
-  checkPatterns?: Array<{
-    pattern: string; // Regex matching code usage (e.g., "\\binvoke\\(")
-    in?: "code" | "file"; // default: "code", which skips matches in comments
-    allowedIn?: string[]; // default: nowhere
-    message?: string;
-  }>;
-  includeTypeImports?: boolean; // default: false (type imports are safe)
-  message?: string;
-}
 
 /**
  * Import boundary rule - enforce architectural layer boundaries
@@ -493,14 +472,13 @@ export type CustomRule =
   | RegisteredInMapRule
   | FilePairingRule
   | FileContractRule
-  | RegexRule
+  | OnlyInRule
   | PackageFieldsRule
   | ComponentLocationRule
   | ReactComponentCountRule
   | CommandRule
   | SymbolReferenceRule
   | RetiredPathRule
-  | ForbiddenImportRule
   | ImportBoundaryRule
   | PublicApiRule
   | DirectiveExportPatternRule
@@ -508,11 +486,6 @@ export type CustomRule =
   | UniqueCaptureRule
   | RepeatedLiteralRule
   | DuplicateCodeRule;
-
-/**
- * @deprecated Use RegexRule with source metadata instead
- */
-export type AIInstructionsRule = RegexRule;
 
 /**
  * Settings for a tool `chaperone check` ran before 0.15.0.
