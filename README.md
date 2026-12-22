@@ -1109,6 +1109,8 @@ All three formats contain the same facts:
 
 `--format json` adds machine-readable fields: `status` (`passed`, `passed-with-gaps`, `failed`), `gaps`, `rules` (per-rule `status`, `filesChecked`, counts, notices), `disabledRules`, `diagnostics` and `since`, next to the existing `success`, `summary`, `results` and `bySource`.
 
+Every problem says what to do next: the `suggestion` names the file, layer or name to act on (`Create src/price.pure.test.ts and use "addTax" in it`). With `only-in` that is your own `message`, next to where the code is allowed (`Expected: only in src/api/**`). A rule's `message` doesn't replace the suggestion, so let it say why the rule is there.
+
 `--format ai` is Markdown written for coding agents: results are grouped by rule with their context, capped at 20 per rule (with an "… and N more" line), and a "Not Fully Checked" section lists skipped rules.
 
 With a [baseline](#baselines), every format separates the new violations (the results) from the baselined ones, and lists stale entries; JSON adds a `baseline` object.

@@ -135,6 +135,7 @@ export async function runDirectiveExportPatternRule(
         severity: rule.severity,
         source: "custom",
         line: exported.line,
+        suggestion: `Move "${exported.name}" to a file without "${rule.directive}"`,
         context: {
           matchedText: exported.name,
         },

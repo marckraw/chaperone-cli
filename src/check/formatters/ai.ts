@@ -70,7 +70,9 @@ function formatResultForAI(result: CheckResult): string {
     lines.push(`  - Field: ${code(ctx.field)}`);
   }
   if (ctx?.expectedValue || ctx?.actualValue) {
-    lines.push(`  - Expected: ${ctx.expectedValue ?? "—"}; actual: ${ctx.actualValue ?? "—"}`);
+    const sides = [ctx.expectedValue && `expected: ${ctx.expectedValue}`, ctx.actualValue && `actual: ${ctx.actualValue}`];
+    const text = sides.filter(Boolean).join("; ");
+    lines.push(`  - ${text.charAt(0).toUpperCase()}${text.slice(1)}`);
   }
   if (ctx?.detectedPatterns?.length) {
     lines.push(`  - Detected: ${ctx.detectedPatterns.join(", ")}`);
