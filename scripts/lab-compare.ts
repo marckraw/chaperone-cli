@@ -19,6 +19,8 @@ import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { isMain } from "../tools/is-main.ts";
+import { fillPreset } from "../src/check/preset-settings.ts";
+import { getBuiltInPreset } from "../src/presets/index.ts";
 import type { convertRule } from "./convert-config.ts";
 import { AppSchema, cache, checkOut, chosenApps, git, record, root, ruleId } from "./lab.ts";
 
@@ -26,7 +28,7 @@ const RuleSchema = z.looseObject({ id: z.string(), type: z.string().optional(), 
 export type Rule = z.infer<typeof RuleSchema>;
 
 /** With settings, or a built-in one: left out, as an older version may not have it */
-const PresetSchema = z.union([z.string(), z.looseObject({ preset: z.string() })]);
+const PresetSchema = z.union([z.string(), z.looseObject({ preset: z.string(), settings: z.record(z.string(), z.unknown()).optional() })]);
 
 const ConfigSchema = z.looseObject({
   extends: z.union([PresetSchema, z.array(PresetSchema)]).optional(),
@@ -149,10 +151,22 @@ async function versionAt(ref: string | undefined): Promise<Version> {
   return { label, folder, convert: ConverterSchema.parse(await import(converter)).convertRule };
 }
 
+/** Both versions run the rules a built-in preset has today: what is compared is how rules work. */
+export function builtInRules(name: string, settings: Record<string, unknown>): Rule[] {
+  const preset = getBuiltInPreset(name.slice("chaperone/".length));
+  const filled = preset && fillPreset({ ...preset }, settings, name);
+  if (!filled?.preset) throw new Error(`can't use the preset ${name}: ${filled?.errors.join("; ") ?? "there is none"}`);
+  return ConfigSchema.parse(filled.preset).rules?.custom ?? [];
+}
+
 function readRules(folder: string, path: string): Rule[] {
   const config = ConfigSchema.parse(JSON.parse(readFileSync(join(folder, path), "utf8")));
-  const local = [config.extends ?? []].flat().filter((one) => typeof one === "string").filter((one) => /^\.{0,2}\//.test(one));
-  return [...local.flatMap((one) => readRules(folder, one)), ...(config.rules?.custom ?? [])];
+  const inherited = [config.extends ?? []].flat().flatMap((one) => {
+    const { preset, settings } = typeof one === "string" ? { preset: one, settings: {} } : one;
+    if (preset.startsWith("chaperone/")) return builtInRules(preset, settings ?? {});
+    return readRules(folder, preset);
+  });
+  return [...inherited, ...(config.rules?.custom ?? [])];
 }
 
 async function check(version: Version, copy: string, rules: readonly Rule[], name: string) {

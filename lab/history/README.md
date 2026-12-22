@@ -23,4 +23,5 @@ One line for each step, checked on every app when it was recorded.
 | #71 presets with settings | none | none | |
 | #98 JSX in attributes | none | none | One file is read right now, and no rule had anything to say there |
 | #97 no comments | none | none | |
+| #72 presets for tools and packages | none | none | usedby's own copies became `chaperone/cli` and `chaperone/npm-package`, which also catch `const { env } = process` |
 | 0.15.0 to all of these | text in comments only | all of the above | #61: rules about code skip comments. With `"in": "file"` nothing is lost |

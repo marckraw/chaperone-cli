@@ -1,5 +1,20 @@
 {
   "version": "1.0.0",
+  "extends": [
+    {
+      "preset": "chaperone/cli",
+      "settings": {
+        "entry": ["src/cli.ts", "src/main.ts"],
+        "printsIn": ["src/init/**", "src/utils/{clipboard,spinner}.ts"],
+        "readsEnvIn": ["src/launcher/**", "src/utils/{ansi,process,which}.ts"],
+        "files": "src/{*,{check,init,launcher,utils}/**/*}.ts"
+      }
+    },
+    {
+      "preset": "chaperone/npm-package",
+      "settings": {"node": ">=24", "prepack": "npm run build"}
+    }
+  ],
   "rules": {
     "custom": [
       {
@@ -93,19 +108,16 @@
         "message": "package.json scripts run on Node: dev and build start with node"
       },
       {
-        "id": "package-ships-dist",
+        "id": "package-exports-dist",
         "severity": "error",
         "source": "CLAUDE.md",
         "originalText": "Node does not strip types inside `node_modules`, so the package ships JavaScript",
         "type": "package-json",
         "fields": {
-          "bin.chaperone": "dist/cli.js",
           "main": "dist/index.js",
-          "types": "dist/index.d.ts",
-          "engines.node": ">=24",
-          "scripts.prepack": "npm run build"
+          "types": "dist/index.d.ts"
         },
-        "message": "The package runs from dist/ (compiled by npm run build before npm pack), on Node 24 or later"
+        "message": "Who imports the package gets the built files too"
       },
       {
         "id": "oxlint",

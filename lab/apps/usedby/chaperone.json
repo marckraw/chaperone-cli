@@ -1,5 +1,27 @@
 {
   "version": "1.0.0",
+  "extends": [
+    {
+      "preset": "chaperone/cli",
+      "settings": {
+        "entry": [
+          "src/cli.ts"
+        ],
+        "readsEnvIn": [
+          "src/definitions.ts",
+          "src/github.ts",
+          "src/index-file.ts"
+        ]
+      }
+    },
+    {
+      "preset": "chaperone/npm-package",
+      "settings": {
+        "node": ">=24.14",
+        "prepack": "npm run build"
+      }
+    }
+  ],
   "include": [
     "src/**/*"
   ],
@@ -15,41 +37,6 @@
           "src/github.ts"
         ],
         "message": "Requests carry the user's token. Send them through createGitHub in src/github.ts: it checks the address, waits for rate limits and times out."
-      },
-      {
-        "id": "terminal-only-in-cli",
-        "type": "only-in",
-        "severity": "error",
-        "files": "src/**/*.ts",
-        "code": "\\bconsole\\.|\\bprocess\\.(stdout|stderr)\\b",
-        "allowedIn": [
-          "src/cli.ts"
-        ],
-        "message": "Return the text and let src/cli.ts print it. Names from other people's repositories must go through printable() first, or they can steer the terminal."
-      },
-      {
-        "id": "exit-only-in-cli",
-        "type": "only-in",
-        "severity": "error",
-        "files": "src/**/*.ts",
-        "code": "\\bprocess\\.exit(Code)?\\b",
-        "allowedIn": [
-          "src/cli.ts"
-        ],
-        "message": "Throw a UserError instead: src/cli.ts turns it into a message and exit code 2. Exit code 1 means that no repository uses the project."
-      },
-      {
-        "id": "env-only-where-listed",
-        "type": "only-in",
-        "severity": "error",
-        "files": "src/**/*.ts",
-        "code": "\\bprocess\\.env\\b",
-        "allowedIn": [
-          "src/definitions.ts",
-          "src/github.ts",
-          "src/index-file.ts"
-        ],
-        "message": "Take the value as a parameter. Only definitions.ts, github.ts and index-file.ts read the environment."
       },
       {
         "id": "xdg-through-xdg-folder",
@@ -90,17 +77,14 @@
         "message": "Load it with await import() inside runSync: an answer from the index must not pay for loading the sync."
       },
       {
-        "id": "package-ships-dist",
+        "id": "exact-dependencies",
         "type": "package-json",
         "severity": "error",
         "fields": {
-          "bin.usedby": "dist/cli.js",
-          "engines.node": ">=24.14",
-          "scripts.prepack": "npm run build",
           "dependencies.zod": "/^\\d/",
           "dependencies.yaml": "/^\\d/"
         },
-        "message": "usedby ships compiled dist/, runs on Node 24.14 and later, and pins the exact dependency versions it was tested with."
+        "message": "usedby pins the exact dependency versions it was tested with."
       }
     ]
   }
