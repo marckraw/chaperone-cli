@@ -117,7 +117,7 @@ describe("convertRule", () => {
     assert.deepEqual(names({ pattern: "^(\\d{4})_", source: "basename" }), key("^(\\d{4})_"));
     assert.deepEqual(names({ pattern: "([^/]+)\\.ts$" }), key("([^/]+)\\.ts$"));
     for (const capture of [{ pattern: "adr/(\\d+)" }, { pattern: "^(\\d+)" }, { pattern: "(.+)\\.ts$" }, { pattern: "((a))$", group: 2 }]) {
-      assert.match(names(capture).notes[0] ?? "", /not converted, write it by hand/, JSON.stringify(capture));
+      assert.match(convertRule({ ...base, type: "unique-capture", capture }).notes[0] ?? "", /not converted, write it by hand/, JSON.stringify(capture));
     }
   });
 
