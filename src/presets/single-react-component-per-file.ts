@@ -9,6 +9,14 @@ export const singleReactComponentPerFilePreset: ChaperonePreset = {
       {
         type: "react-component-count",
         id: "preset/single-react-component-per-file",
+        examples: {
+          bad: [
+            { file: "src/Cart.tsx", code: "export function Cart() {\n  return <ul />;\n}\nexport function CartRow() {\n  return <li />;\n}\n" },
+          ],
+          good: [
+            { file: "src/Cart.tsx", code: "export function Cart() {\n  return <ul />;\n}\n" },
+          ],
+        },
         severity: "error",
         files: "**/*.{tsx,jsx}",
         exclude: [

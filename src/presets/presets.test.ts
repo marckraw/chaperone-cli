@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import { check } from "../check/index.ts";
-import { validateConfigShape, validateRule } from "../check/config-schema.ts";
+import { check, isRuleError, runAllRules } from "../check/index.ts";
+import { canHaveExamples, validateConfigShape, validateRule } from "../check/config-schema.ts";
 import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
 import { getBuiltInPreset, listBuiltInPresets } from "./index.ts";
 
@@ -28,6 +28,20 @@ describe("built-in presets", () => {
       (preset.rules?.custom ?? []).forEach((rule, index) => {
         assert.deepStrictEqual(validateRule(rule, `chaperone/${name}`, ["rules", "custom", index]).diagnostics, []);
       });
+    });
+  }
+
+  for (const name of listBuiltInPresets()) {
+    test(`${name}: every rule has a bad and a good example, and they hold`, async () => {
+      const custom = getBuiltInPreset(name)?.rules?.custom ?? [];
+      for (const rule of custom) {
+        if (!canHaveExamples(rule.type)) continue;
+        assert.ok(rule.examples?.bad.length, `${rule.id} has no bad example`);
+        assert.ok(rule.examples?.good?.length, `${rule.id} has no good example`);
+      }
+      const cwd = makeProject();
+      const { results } = await runAllRules({ version: "1.0.0", rules: { custom } }, { cwd, include: [], exclude: [] });
+      assert.deepStrictEqual(results.filter(isRuleError).map((result) => `${result.rule}: ${result.message}`), []);
     });
   }
 

@@ -78,6 +78,10 @@ export interface RuleSummary {
   warnings: number;
   /** Scope notices, e.g. a glob that matched no files */
   notices: string[];
+  /** Whether the rule has examples; undefined for types that can't have any */
+  hasExamples?: boolean;
+  /** The rule's examples, when it found something: what is wrong, and what to write instead */
+  examples?: RuleExamples;
 }
 
 /**
@@ -153,6 +157,21 @@ export interface BaseRule {
   severity: "error" | "warning";
   exclude?: string[]; // Glob patterns to exclude from this rule (e.g., ["**/*.test.ts", "src/generated/**"])
   disabled?: boolean; // Override a preset rule to disable it
+  examples?: RuleExamples;
+}
+
+/** One file a rule is tried on, and what is beside it. Paths are relative to the project root. */
+export interface RuleExample {
+  file: string;
+  code: string;
+  /** Other files the example needs, by path: a companion, or a module it imports */
+  with?: Record<string, string>;
+}
+
+/** Code the rule must flag, and code it must let pass. Checked on every run. */
+export interface RuleExamples {
+  bad: RuleExample[];
+  good?: RuleExample[];
 }
 
 /**

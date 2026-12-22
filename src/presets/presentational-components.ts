@@ -10,6 +10,14 @@ export const presentationalComponentsPreset: ChaperonePreset = {
       {
         type: "file-contract",
         id: "preset/presentational-no-side-effects",
+        examples: {
+          bad: [
+            { file: "src/Card.presentational.tsx", code: "export function Card({ id }: { id: string }) {\n  useEffect(() => track(id), [id]);\n  return <div />;\n}\n" },
+          ],
+          good: [
+            { file: "src/Card.presentational.tsx", code: "export function Card({ title }: { title: string }) {\n  return <div>{title}</div>;\n}\n" },
+          ],
+        },
         severity: "error",
         files: "**/*.presentational.tsx",
         forbiddenPatterns: [
@@ -26,6 +34,14 @@ export const presentationalComponentsPreset: ChaperonePreset = {
       {
         type: "file-contract",
         id: "preset/presentational-no-stateful-hooks",
+        examples: {
+          bad: [
+            { file: "src/Card.presentational.tsx", code: "export function Card() {\n  const [open] = useState(false);\n  return <div hidden={!open} />;\n}\n" },
+          ],
+          good: [
+            { file: "src/Card.presentational.tsx", code: "export function Card({ open }: { open: boolean }) {\n  return <div hidden={!open} />;\n}\n" },
+          ],
+        },
         severity: "error",
         files: "**/*.presentational.tsx",
         forbiddenPatterns: [

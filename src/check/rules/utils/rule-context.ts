@@ -10,6 +10,8 @@ export interface RuleContextOptions {
   useTsconfigPaths?: boolean;
   /** Limit file-scoped rules to these files (`--since`) */
   changedFiles?: ReadonlySet<string>;
+  /** The whole project, by path, instead of what is on disk */
+  contents?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -21,7 +23,7 @@ export function createRuleContext(
   exclude: readonly string[],
   options: RuleContextOptions = {}
 ): RuleContext {
-  const index = createFileIndex(cwd, { exclude });
+  const index = createFileIndex(cwd, { exclude, contents: options.contents });
   const resolver = createModuleResolver({
     root: cwd,
     fileExists: (path) => index.has(path),
@@ -53,6 +55,7 @@ export function createRuleContext(
       const changed = options.changedFiles;
       return changed ? files.filter((file) => changed.has(file)) : [...files];
     },
+    withFiles: (contents) => createRuleContext(cwd, [], { useTsconfigPaths: options.useTsconfigPaths, contents }),
   };
 }
 

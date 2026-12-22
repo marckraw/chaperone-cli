@@ -1,6 +1,4 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { existsCaseExact } from "../../utils/fs.ts";
 import type { CheckResult, FilePairingRule } from "../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "./types.ts";
 import { replaceWithTransforms } from "./utils/captures.ts";
@@ -19,7 +17,7 @@ export async function runFilePairingRule(
   options: RuleRunnerOptions
 ): Promise<RuleResult> {
   const context = getRuleContext(options);
-  const { cwd, index } = context;
+  const { index } = context;
   const results: CheckResult[] = [];
 
   const files = index.glob(rule.files, rule.exclude ?? []);
@@ -71,8 +69,7 @@ export async function runFilePairingRule(
     // The companion may live in an excluded directory, so fall back to the filesystem. With a
     // case transform the case is the point, and a case-insensitive filesystem (macOS) would find
     // Fancard/ for FanCard/, passing locally what fails on Linux CI: only an exact name counts.
-    const companionExists =
-      index.has(transformed) || (transform ? existsCaseExact(cwd, transformed) : existsSync(join(cwd, transformed)));
+    const companionExists = index.exists(transformed, { exactCase: transform !== undefined });
 
     if (mustExist && !companionExists) {
       results.push({

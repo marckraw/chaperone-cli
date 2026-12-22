@@ -1,7 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { CheckResult, PackageFieldsRule } from "../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { getRuleContext } from "./utils/rule-context.ts";
 
 /**
  * Run package-fields rule to validate package.json has required fields
@@ -10,12 +9,11 @@ export async function runPackageFieldsRule(
   rule: PackageFieldsRule,
   options: RuleRunnerOptions
 ): Promise<RuleResult> {
-  const { cwd } = options;
   const results: CheckResult[] = [];
 
-  const packagePath = join(cwd, "package.json");
+  const content = getRuleContext(options).index.read("package.json");
 
-  if (!existsSync(packagePath)) {
+  if (content === null) {
     results.push({
       file: "package.json",
       rule: `package-fields/${rule.id}`,
@@ -28,7 +26,6 @@ export async function runPackageFieldsRule(
 
   let packageJson: Record<string, unknown>;
   try {
-    const content = readFileSync(packagePath, "utf-8");
     packageJson = JSON.parse(content);
   } catch (err) {
     results.push({

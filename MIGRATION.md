@@ -175,6 +175,8 @@ Binaries look for updates among the GitHub releases, and the newest release ther
 
 `file-contract` patterns still see comments.
 
+**Rules can have `examples`, and the built-in presets do.** There's nothing to do, but add them to your rules when you move: `chaperone check` then tells you which ones catch nothing. On Chaperone's own repository that was 3 of 16. The report counts the rules without examples, which never fails the check.
+
 # Coming from 0.14: what 0.15 changed
 
 Chaperone is being rebuilt in small releases, and more breaking changes will follow. A repository that works on 0.14 can stay there, and move once at the end. Each release adds its notes here, newest first.
