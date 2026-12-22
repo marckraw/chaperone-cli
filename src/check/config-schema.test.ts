@@ -331,7 +331,7 @@ describe("validateConfigShape", () => {
         {
           version: "1.0.0",
           extends: ["chaperone/pure-functions"],
-          rules: { typescript: { enabled: true }, custom: [] },
+          rules: { typescript: { enabled: false }, custom: [] },
           include: ["src/**/*"],
           exclude: ["dist"],
           integrations: { useTypescriptPaths: true },
@@ -401,6 +401,11 @@ describe("validateConfigShape", () => {
           "warning",
           "integrations.respectEslintIgnor",
           `unknown field "integrations.respectEslintIgnor" is ignored (did you mean "respectEslintIgnore"?)`,
+        ],
+        [
+          "warning",
+          "rules.typescript",
+          "Chaperone no longer runs TypeScript (since 0.15.0), so this setting does nothing: run TypeScript in the project's own scripts and CI, then remove it",
         ],
       ]
     );

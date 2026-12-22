@@ -2,9 +2,10 @@
  * Helpers shared by the text, json and ai formatters.
  */
 
-import type { CheckResult, CheckSummary, ConfigDiagnostic, RuleSummary, RunnerSummary } from "../types.ts";
+import { isRetiredToolEntry, type BaselineEntry } from "../baseline/baseline.ts";
+import type { CheckResult, CheckSummary, ConfigDiagnostic, RuleSummary } from "../types.ts";
 
-export const SOURCE_ORDER = ["typescript", "eslint", "prettier", "custom", "ai-instructions"];
+export const SOURCE_ORDER = ["custom", "ai-instructions"];
 
 /**
  * Group results by source
@@ -53,38 +54,13 @@ export function describeDiagnostic(diagnostic: ConfigDiagnostic): string {
 }
 
 /**
- * One line describing what a tool runner did.
- */
-export function describeRunner(runner: RunnerSummary): string {
-  switch (runner.status) {
-    case "passed":
-      return `passed${runner.warnings > 0 ? ` with ${runner.warnings} warning(s)` : ""}${
-        runner.durationMs !== undefined ? ` (${formatDuration(runner.durationMs)})` : ""
-      }`;
-    case "failed":
-      return `${runner.errors} error(s)${runner.warnings > 0 ? `, ${runner.warnings} warning(s)` : ""}${
-        runner.durationMs !== undefined ? ` (${formatDuration(runner.durationMs)})` : ""
-      }`;
-    case "error":
-      return `could not run: ${runner.reason ?? "unknown error"}`;
-    case "skipped":
-      return `skipped: ${runner.reason ?? "not available"}`;
-  }
-}
-
-/**
  * Things that did not run. A PASSED status is always qualified by these,
  * so a partial check is never mistaken for a complete one.
  */
 export function describeGaps(summary: CheckSummary): string[] {
   const gaps: string[] = [];
-  const skippedTools = (summary.runners ?? []).filter((runner) => runner.status === "skipped");
-  if (skippedTools.length > 0) {
-    gaps.push(
-      `${skippedTools.length} tool${skippedTools.length === 1 ? "" : "s"} skipped (${skippedTools
-        .map((runner) => runner.name)
-        .join(", ")})`
-    );
+  if (summary.rules?.length === 0) {
+    gaps.push("no rules ran, so nothing was checked");
   }
   const unreadable = summary.unreadable ?? [];
   if (unreadable.length > 0) {
@@ -126,11 +102,6 @@ export function rulesWithoutFiles(summary: CheckSummary): RuleSummary[] {
  */
 export function describeSkipped(summary: CheckSummary): string[] {
   const lines: string[] = [];
-  for (const runner of summary.runners ?? []) {
-    if (runner.status === "skipped") {
-      lines.push(`Tool ${runner.label} skipped: ${runner.reason ?? "not available"}`);
-    }
-  }
   for (const rule of summary.rules ?? []) {
     for (const notice of rule.notices) {
       lines.push(`Rule "${rule.id}" (${rule.type}): ${notice}`);
@@ -186,4 +157,24 @@ export function baselinedByRule(summary: CheckSummary): Array<{ rule: string; co
   return [...counts.entries()]
     .map(([rule, count]) => ({ rule, count }))
     .sort((a, b) => b.count - a.count || a.rule.localeCompare(b.rule));
+}
+
+/**
+ * Stale entries, with the ones of the tools Chaperone no longer runs apart: those did not get fixed,
+ * and there can be hundreds, so they are counted and not listed.
+ */
+export function splitStale(summary: CheckSummary): { gone: BaselineEntry[]; retired: BaselineEntry[] } {
+  const stale = summary.baseline?.stale ?? [];
+  return {
+    gone: stale.filter((entry) => !isRetiredToolEntry(entry)),
+    retired: stale.filter(isRetiredToolEntry),
+  };
+}
+
+/**
+ * "3 entries are from TypeScript, ESLint or Prettier, which Chaperone no longer runs".
+ */
+export function describeRetired(retired: readonly BaselineEntry[]): string {
+  const one = retired.length === 1;
+  return `${retired.length} entr${one ? "y is" : "ies are"} from TypeScript, ESLint or Prettier, which Chaperone no longer runs`;
 }

@@ -5,8 +5,6 @@ export const reactNativeExpoPreset: ChaperonePreset = {
   description:
     "Enforces conventions for React Native + Expo apps",
   rules: {
-    typescript: { enabled: true },
-    eslint: { enabled: true, extensions: [".ts", ".tsx", ".js", ".jsx"] },
     custom: [
       // ── File extension discipline ────────────────────────────────
       {

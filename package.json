@@ -39,7 +39,8 @@
     "test": "node --test \"src/**/*.test.ts\" \"tools/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
-    "check": "node src/cli.ts check",
+    "chaperone": "node src/cli.ts check",
+    "check": "npm run typecheck && npm run chaperone",
     "smoke:pack": "node scripts/pack-smoke.ts",
     "changeset": "changeset",
     "version-packages": "changeset version && npm install --package-lock-only"

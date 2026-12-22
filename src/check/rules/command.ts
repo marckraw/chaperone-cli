@@ -137,7 +137,7 @@ export async function runCommandRule(
   const cwd = rule.cwd ? resolve(options.cwd, rule.cwd) : options.cwd;
   const timeoutMs = rule.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  // Asynchronous so tool runners keep streaming while the command runs
+  // Asynchronous, so progress keeps showing while the command runs
   const processResult = await execCommand(rule.command, args, { cwd, timeout: timeoutMs });
 
   const commandDisplay = [rule.command, ...args].join(" ").trim();

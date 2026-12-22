@@ -1,21 +1,6 @@
 {
   "version": "1.0.0",
   "rules": {
-    "typescript": {
-      "enabled": true
-    },
-    "eslint": {
-      "enabled": true,
-      "extensions": [
-        ".ts",
-        ".tsx",
-        ".js",
-        ".jsx"
-      ]
-    },
-    "prettier": {
-      "enabled": true
-    },
     "custom": [
       {
         "id": "require-package-metadata",
@@ -163,17 +148,13 @@
             "files": "src/check/rules/types.ts",
             "allowImportsFrom": ["utils", "check-types"]
           },
-          "check-runners": {
-            "files": "src/check/runners/*.ts",
-            "allowImportsFrom": ["utils", "check-types"]
-          },
           "check-formatters": {
             "files": "src/check/formatters/*.ts",
             "allowImportsFrom": ["utils", "check-types"]
           },
           "check": {
             "files": "src/check/index.ts",
-            "allowImportsFrom": ["utils", "check-types", "check-rules", "check-rule-types", "check-runners", "check-formatters"]
+            "allowImportsFrom": ["utils", "check-types", "check-rules", "check-rule-types", "check-formatters"]
           }
         }
       },
@@ -251,9 +232,9 @@
         "exclude": ["src/check/rules/index.ts"],
         "restrictions": [
           {
-            "source": "\\.\\./(runners|formatters)/",
+            "source": "\\.\\./formatters/",
             "allowedIn": [],
-            "message": "Rule implementations must not import from runners or formatters"
+            "message": "Rule implementations must not import from formatters"
           }
         ]
       },

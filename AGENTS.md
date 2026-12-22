@@ -1,6 +1,6 @@
 ## Project Overview
 
-Chaperone is a code enforcer CLI tool that ensures codebase conventions are followed. It detects existing tools (TypeScript, ESLint, Prettier) and enforces custom rules.
+Chaperone is a code enforcer CLI tool that ensures codebase conventions are followed. It runs the project's own rules, next to its other checks (types, lint, tests), and starts no other tool on its own.
 
 ## Technology Stack
 
@@ -20,7 +20,7 @@ npm run dev              # Run the CLI from source (node src/cli.ts)
 
 # Testing and checks
 npm test                 # Run the tests (node --test)
-npm run check            # Chaperone checks itself: tsc, oxlint and the rules in .chaperone.json
+npm run check            # tsc, then Chaperone checks itself: oxlint and the rules in .chaperone.json
 npm run lint             # oxlint alone (.oxlintrc.json)
 npm run typecheck        # tsc --noEmit
 

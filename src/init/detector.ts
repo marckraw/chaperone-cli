@@ -22,7 +22,6 @@ import type {
   PackageManagerName,
 } from "./types.ts";
 
-// Config file names are shared with the check runners so detection and checking agree
 const TYPESCRIPT_CONFIGS = [...TYPESCRIPT_CONFIG_FILES];
 const ESLINT_LEGACY_CONFIGS = [...ESLINT_LEGACY_CONFIG_FILES];
 const ESLINT_FLAT_CONFIGS = [...ESLINT_FLAT_CONFIG_FILES];

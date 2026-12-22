@@ -1,10 +1,7 @@
 /**
  * Config file names that signal a tool is set up in a project.
- * Shared by `chaperone init` (detection) and the check runners.
+ * Read by `chaperone init`; Chaperone runs none of them.
  */
-
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 
 export const TYPESCRIPT_CONFIG_FILES = ["tsconfig.json"] as const;
 
@@ -46,25 +43,3 @@ export const PRETTIER_CONFIG_FILES = [
   "prettier.config.mts",
   "prettier.config.cts",
 ] as const;
-
-/**
- * The first of `candidates` that exists in `cwd`, or null.
- */
-export function findConfigFile(cwd: string, candidates: readonly string[]): string | null {
-  return candidates.find((candidate) => existsSync(join(cwd, candidate))) ?? null;
-}
-
-/**
- * Whether package.json in `cwd` has the given top-level key (e.g. "eslintConfig").
- */
-export function packageJsonHasKey(cwd: string, key: string): boolean {
-  try {
-    // SAFETY: compatibility: kept as in 1.x; the input is not validated here. A package.json that
-    // is null throws on the next line, which the catch turns into false; any other value is read
-    // for one key.
-    const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf-8")) as Record<string, unknown>;
-    return pkg[key] !== undefined;
-  } catch {
-    return false;
-  }
-}

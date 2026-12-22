@@ -2,7 +2,6 @@ import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { UsageError } from "../utils/args.ts";
 import { loadConfigWithDiagnostics, getEffectivePatterns } from "./config-loader.ts";
-import { runAllTools } from "./runners/index.ts";
 import { runAllRules, summarizeRules } from "./rules/index.ts";
 import { format } from "./formatters/index.ts";
 import type { CheckOptions, CheckResult, CheckSummary } from "./types.ts";
@@ -14,7 +13,6 @@ import { BASELINE_FILENAME, fingerprintResults, matchBaseline, readBaselineFile,
 export * from "./types.ts";
 export * from "./config-loader.ts";
 export { formatDiagnostic, validateRule, RULE_TYPES, REMOVED_RULE_TYPES } from "./config-schema.ts";
-export { runAllTools } from "./runners/index.ts";
 export { runAllRules } from "./rules/index.ts";
 export { format, formatText, formatJson, formatAI } from "./formatters/index.ts";
 export { BaselineError, BASELINE_FILENAME } from "./baseline/index.ts";
@@ -22,7 +20,6 @@ export { ruleError, isRuleError } from "./rule-error.ts";
 
 /**
  * Progress callback for reporting check progress.
- * Steps can overlap: tool runners and custom rules run concurrently.
  */
 export type ProgressCallback = (step: string, status: "start" | "done" | "skipped" | "failed") => void;
 
@@ -47,7 +44,7 @@ export interface CheckOptionsWithProgress extends CheckOptions {
  */
 export async function check(options: CheckOptionsWithProgress): Promise<CheckSummary> {
   const startTime = Date.now();
-  const { configPath, fix, include, exclude, since, useBaseline = true, onProgress, onDebug } = options;
+  const { configPath, include, exclude, since, useBaseline = true, onProgress, onDebug } = options;
   const cwd = resolve(options.cwd);
   if (!isDirectory(cwd)) {
     throw new UsageError(`directory not found: ${cwd}`);
@@ -74,19 +71,6 @@ export async function check(options: CheckOptionsWithProgress): Promise<CheckSum
   const totalFiles = countFilesToCheck(context.index, patterns.include, changedFiles);
   onProgress?.("Scanning files", "done");
 
-  // Start the tool runners; they run concurrently with each other and with the file
-  // rules. With --fix they run one after another (fixers rewrite the same files) and
-  // the rules wait for them.
-  const toolsPromise = runAllTools(config, {
-    cwd,
-    fix,
-    sequential: fix,
-    onRunner: (runner, status) => onProgress?.(runner.label, status),
-  });
-  if (fix) {
-    await toolsPromise;
-  }
-
   const customRules = config.rules?.custom ?? [];
   const rulesStep = `Custom rules (${customRules.length})`;
   onProgress?.(rulesStep, customRules.length === 0 ? "skipped" : "start");
@@ -96,29 +80,19 @@ export async function check(options: CheckOptionsWithProgress): Promise<CheckSum
     exclude: patterns.exclude,
     onDebug,
     context,
-    waitBeforeCommands: toolsPromise,
   });
   if (customRules.length > 0) {
     onProgress?.(rulesStep, "done");
   }
 
-  const toolResults = await toolsPromise;
-  for (const runner of toolResults.summaries) {
-    onDebug?.(
-      `Tool ${runner.name}: ${runner.status}${runner.reason ? ` (${runner.reason})` : ""}${
-        runner.durationMs !== undefined ? ` in ${runner.durationMs}ms` : ""
-      }`
-    );
-  }
-
-  // Combine results; with a baseline, only the violations it does not cover count
-  let allResults: CheckResult[] = [...toolResults.results, ...ruleResults.results];
+  // With a baseline, only the violations it does not cover count
+  let allResults: CheckResult[] = ruleResults.results;
   let baselineReport: CheckSummary["baseline"];
   if (baseline) {
     const match = matchBaseline(
       fingerprintResults(allResults, (file) => context.index.read(file)),
       baseline.entries,
-      verifiableIn({ runners: toolResults.summaries, changedFiles, unreadable: context.index.unreadable() })
+      verifiableIn({ changedFiles, unreadable: context.index.unreadable() })
     );
     allResults = match.fresh;
     baselineReport = {
@@ -143,7 +117,6 @@ export async function check(options: CheckOptionsWithProgress): Promise<CheckSum
     results: allResults,
     bySource: groupBySource(allResults),
     diagnostics,
-    runners: toolResults.summaries,
     rules: summarizeRules(customRules, ruleResults.byRule),
     disabledRules,
     since: since && changedFiles ? { ref: since, changedFiles: changedFiles.size } : undefined,
@@ -220,7 +193,6 @@ export function createCheckOptions(overrides: Partial<CheckOptionsWithProgress> 
   return {
     cwd: process.cwd(),
     format: "text",
-    fix: false,
     quiet: false,
     ...overrides,
   };

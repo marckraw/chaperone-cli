@@ -2,7 +2,7 @@
 
 Chaperone ships as the npm package `chaperone-cli`, for Node 24 or later. The command is still `chaperone`. Versions up to 0.12 were binaries, installed with `install.sh`, a download step in CI or a wrapper script, and pinned with `chaperoneVersion` in `.chaperone.json`. Those releases stay on GitHub, so an old pin keeps working until its repository moves. Newer versions are on npm only.
 
-A repository moves once, in one pull request, and this section is all you need for it. The rest of the file is reference: [what changed in the checks](#what-changed-in-the-checks-before-013) for repositories older than 0.12, [moving checks into Chaperone](#moving-checks-into-chaperone), and the [history of the binaries](#history-the-binaries-010-to-012). **Don't follow the history's steps** (`chaperone pin`, `chaperone default`, `install.sh`, `CHAPERONE_VERSION=pinned`, the wrapper parity check): they explain how a repository got where it is, not how it moves to npm.
+A repository moves once, in one pull request, and this section is all you need for it. The rest of the file is reference: [what 0.15 changed](#coming-from-014-what-015-changed) for every repository that installs 0.15 or later, [what changed in the checks](#what-changed-in-the-checks-before-013) for repositories older than 0.12, [moving checks into Chaperone](#moving-checks-into-chaperone), and the [history of the binaries](#history-the-binaries-010-to-012). **Don't follow the history's steps** (`chaperone pin`, `chaperone default`, `install.sh`, `CHAPERONE_VERSION=pinned`, the wrapper parity check): they explain how a repository got where it is, not how it moves to npm.
 
 ## Steps
 
@@ -163,6 +163,25 @@ In a terminal, `npx --no -- chaperone` is fine once the project is installed. `-
 ## Ignore the old binaries' update notice
 
 Binaries look for updates among the GitHub releases, and the newest release there is 0.12.1, the last binary. So a 0.12.0 or older binary keeps printing `Update available: … → 0.12.1`, followed by `This repository pins …: chaperone pin 0.12.1`, `The machine default is …: chaperone default 0.12.1`, or a link to the release. Released binaries can't be changed, so the notice never mentions npm. Ignore it: don't upgrade to 0.12.1 on the way, move straight to `chaperone-cli`. `CHAPERONE_NO_UPDATE_CHECK=1` turns the notice off from 0.8 on, and it is already off when `CI` is set. Once a repository runs `chaperone-cli`, the notice comes from npm and says `npm i -D chaperone-cli@latest`.
+
+# Coming from 0.14: what 0.15 changed
+
+**`chaperone check` no longer runs TypeScript, ESLint and Prettier.** It runs the rules in `.chaperone.json` and nothing else. If one of those tools ran only through Chaperone, upgrading silently drops that check, so look first.
+
+1. **Before you upgrade, see which tools Chaperone runs for you:**
+
+   ```sh
+   ./node_modules/.bin/chaperone check --format json | jq -r '.runners[] | "\(.name): \(.status)"'
+   ```
+
+2. **For each one that isn't `skipped`, check that CI and your git hooks also run it on its own**, with the same scope: Chaperone ran `tsc --noEmit`, `eslint .` and `prettier --check .` in the project root, with any `rules.<tool>.args`. Add the ones that are missing, next to `chaperone check`.
+   - ESLint and Prettier fail differently on their own. Through Chaperone an unformatted file was a warning; `prettier --check .` exits 1.
+   - If the baseline covered some of their findings, format or fix those files first, or list them in `.prettierignore` or in ESLint's own suppressions.
+3. **Replace `chaperone check --fix`** with the tools themselves, such as `eslint --fix . && prettier --write .`, followed by `chaperone check`. `--fix` now exits with code 2.
+4. **Upgrade**, then remove `rules.typescript`, `rules.eslint` and `rules.prettier` from `.chaperone.json` and your own presets.
+5. **If there is a baseline, run `chaperone baseline`** to remove the entries those tools left.
+
+Also gone: `runners` in the JSON report, `fixable` on its results, and `runAllTools`, `RunnerSummary` and the `fix` option in the library. A config without rules, or no config at all, now reports `PASSED, but not everything was checked: no rules ran, so nothing was checked`.
 
 # What changed in the checks before 0.13
 

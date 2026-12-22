@@ -5,16 +5,15 @@ import type { BaselineEntry } from "./baseline/baseline.ts";
  */
 export interface CheckResult {
   file: string;
-  rule: string; // e.g., "typescript/TS2322", "eslint/no-unused-vars"
+  rule: string; // e.g., "regex/no-console", "command/oxlint"
   message: string;
   line?: number;
   column?: number;
   severity: "error" | "warning";
-  source?: string; // The source of the rule (typescript, eslint, custom, ai-instructions)
-  fixable?: boolean;
+  source?: string; // The source of the rule ("custom" for the rules in the configuration)
   suggestion?: string;
   /**
-   * The rule (or tool) could not check, so this is not a violation: an invalid pattern, a crash,
+   * The rule could not check, so this is not a violation: an invalid pattern, a crash,
    * a file it could not parse. Never baselined; the rule's baseline entries count as unverified.
    * Set it with `ruleError()` from ./rule-error.
    */
@@ -63,21 +62,6 @@ export interface ConfigDiagnostic {
 }
 
 /**
- * What happened to one tool runner (TypeScript, ESLint, Prettier) during a check.
- */
-export interface RunnerSummary {
-  name: string;
-  label: string;
-  /** passed/failed: ran and parsed; skipped: did not run (see reason); error: ran but could not be trusted */
-  status: "passed" | "failed" | "skipped" | "error";
-  /** Why it was skipped, or what went wrong */
-  reason?: string;
-  durationMs?: number;
-  errors: number;
-  warnings: number;
-}
-
-/**
  * What happened to one custom rule during a check.
  */
 export interface RuleSummary {
@@ -109,8 +93,6 @@ export interface CheckSummary {
   bySource: Record<string, CheckResult[]>;
   /** Configuration warnings (unknown fields, deprecated options, ...) */
   diagnostics?: ConfigDiagnostic[];
-  /** What each tool runner did, including why it was skipped */
-  runners?: RunnerSummary[];
   /** What each custom rule did, including rules whose globs matched no files */
   rules?: RuleSummary[];
   /** Rules switched off with `disabled: true` */
@@ -133,7 +115,7 @@ export interface BaselineReport {
   baselined: CheckResult[];
   /** Entries that no longer occur: `chaperone baseline` removes them */
   stale: BaselineEntry[];
-  /** Entries that did not occur, but whose tool or file was not checked this run */
+  /** Entries that did not occur, but whose file was not checked this run */
   unverified: BaselineEntry[];
   /**
    * Entries written by Chaperone 0.14.2 or older for a count rule with a custom message: they do not
@@ -148,7 +130,6 @@ export interface BaselineReport {
 export interface CheckOptions {
   configPath?: string;
   cwd: string;
-  fix?: boolean;
   format: "text" | "json" | "ai";
   quiet?: boolean;
   noWarnings?: boolean;
@@ -512,7 +493,8 @@ export type CustomRule =
 export type AIInstructionsRule = RegexRule;
 
 /**
- * Tool runner configuration
+ * Settings for a tool `chaperone check` ran before 0.15.0.
+ * @deprecated Not read since 0.15.0: Chaperone runs no other tools; accepted so old configs load.
  */
 export interface ToolConfig {
   enabled?: boolean;
@@ -534,8 +516,11 @@ export interface AIInstructionsConfig {
  * Rules configuration in .chaperone.json
  */
 export interface RulesConfig {
+  /** @deprecated Not read since 0.15.0 */
   typescript?: ToolConfig;
+  /** @deprecated Not read since 0.15.0 */
   eslint?: ToolConfig;
+  /** @deprecated Not read since 0.15.0 */
   prettier?: ToolConfig;
   custom?: CustomRule[];
 }
@@ -596,9 +581,6 @@ export const DEFAULT_EXCLUDE: readonly string[] = ["node_modules", ".git", "/dis
 export const DEFAULT_CONFIG: ChaperoneConfig = {
   version: "1.0.0",
   rules: {
-    typescript: { enabled: true },
-    eslint: { enabled: true, extensions: [".ts", ".tsx", ".js", ".jsx"] },
-    prettier: { enabled: true },
     custom: [],
   },
   include: ["src/**/*"],

@@ -17,7 +17,7 @@ describe("tarballProblems", () => {
         "dist/update-notifier.test.js",
         "dist/update-notifier.test.d.ts",
         "dist/testing/fixtures.js",
-        "dist/check/runners/__fixtures__/tsc-errors.txt",
+        "dist/check/rules/__fixtures__/config.json",
         "MIGRATION.md",
       ]),
       [
@@ -25,7 +25,7 @@ describe("tarballProblems", () => {
         "a test: dist/update-notifier.test.js",
         "a test: dist/update-notifier.test.d.ts",
         "a test helper or fixture: dist/testing/fixtures.js",
-        "a test helper or fixture: dist/check/runners/__fixtures__/tsc-errors.txt",
+        "a test helper or fixture: dist/check/rules/__fixtures__/config.json",
         "not part of the package: MIGRATION.md",
       ]
     );
