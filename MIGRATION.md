@@ -294,6 +294,17 @@ There are new presets that can take the place of rules you copied between projec
 
 **Rules can have `examples`, and the built-in presets do.** There's nothing to do, but add them to your rules when you move: `chaperone check` then tells you which ones catch nothing. On Chaperone's own repository that was 3 of 16. The report counts the rules without examples, which never fails the check.
 
+## Every problem says what to do next
+
+The rules below have a `suggestion` where they had none, or a clearer one. Nothing to do: the messages are the same, so a baseline still matches.
+
+**Only scripts that read `suggestion` or `context` from `--format json` notice:**
+
+- `layers`, `directive-export-pattern` and `files` (`has`, `maxLines`, `gone`, a file that must exist) now have a `suggestion`.
+- `layers`, for two modules that stay apart: the advice moved from `context.expectedValue` to `suggestion`, and `expectedValue` lists the layers that may be used.
+- `symbol-reference`: the `suggestion` names the file, and no longer says "Add unit tests".
+- `only-in`: `context.expectedValue` says where the code is allowed (`only in src/api/**`), when the rule has `allowedIn`.
+
 # Coming from 0.14: what 0.15 changed
 
 Chaperone is being rebuilt in small releases, and more breaking changes will follow. A repository that works on 0.14 can stay there, and move once at the end. Each release adds its notes here, newest first.

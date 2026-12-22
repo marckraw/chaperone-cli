@@ -116,7 +116,7 @@ export async function runLayersRule(rule: LayersRule, options: RuleRunnerOptions
         unresolvedAliases.record(entry.source);
         continue;
       }
-      const report = (message: string, expectedValue: string, actualValue: string): void => {
+      const report = (message: string, suggestion: string, expectedValue: string, actualValue: string): void => {
         results.push({
           file,
           line: entry.line,
@@ -124,15 +124,17 @@ export async function runLayersRule(rule: LayersRule, options: RuleRunnerOptions
           message: rule.message || message,
           severity: rule.severity,
           source: "custom",
+          suggestion,
           context: { matchedText: entry.source, expectedValue, actualValue },
         });
       };
 
       const to = layerOf.get(target);
+      const allowed = (mayUse ?? []).join(", ");
       if (mayUse !== undefined && to !== undefined && to !== from && !mayUse.includes(to)) {
-        const allowed = mayUse.join(", ");
         report(
           `Layer "${from}" may not use layer "${to}". It may use: ${allowed || "none"}`,
+          `Move what "${from}" needs from ${target} into ${allowed ? `a layer it may use (${allowed})` : `"${from}" itself`}, or have the caller pass it in`,
           `Import from: ${allowed || "self only"}`,
           `Imports ${target} (layer "${to}")`
         );
@@ -145,7 +147,10 @@ export async function runLayersRule(rule: LayersRule, options: RuleRunnerOptions
       if (mayUse !== undefined && from !== undefined && module.layer === from && ownModule?.layer === from && !mayUse.includes(from)) {
         report(
           `"${ownModule.root}" may not use "${module.root}": modules of layer "${from}" stay apart`,
-          `Move what both need to a layer "${from}" may use, or add "${from}" to its own mayUse`,
+          allowed
+            ? `Move what both need into a layer "${from}" may use (${allowed}), or have the caller pass it in`
+            : "Have the code that uses both modules pass it in",
+          `Import from: ${allowed || "self only"}`,
           `Imports ${target}`
         );
         continue;
@@ -153,6 +158,7 @@ export async function runLayersRule(rule: LayersRule, options: RuleRunnerOptions
       if (!isEntry(target, module)) {
         report(
           `Import "${module.root}" through its ${module.entry}, not a file inside it`,
+          `Import it from ${module.root}/${module.entry}. If it isn't exported there, export it first`,
           `Import via ${module.root}/${module.entry}`,
           `Imports ${target}`
         );

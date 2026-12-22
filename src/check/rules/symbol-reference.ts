@@ -78,6 +78,13 @@ function resolveTargetScope(params: {
   };
 }
 
+/** Where to use the symbol: in its paired file, or in any file that `targetFiles` matches. */
+function nextStep(symbol: string, rule: SymbolReferenceRule, scope: TargetReferenceScope, exists: (path: string) => boolean): string {
+  const [paired] = scope.files;
+  if (!rule.targetPair || paired === undefined) return `Use "${symbol}" in a file that matches ${rule.targetFiles}`;
+  return exists(paired) ? `Use "${symbol}" in ${paired}` : `Create ${paired} and use "${symbol}" in it`;
+}
+
 /**
  * Run symbol-reference rule to ensure exported symbols are referenced in target files.
  */
@@ -151,7 +158,7 @@ export async function runSymbolReferenceRule(
         message: rule.message || `Exported symbol "${symbol.name}" is not referenced in target files`,
         severity: rule.severity,
         source: "custom",
-        suggestion: `Add unit tests that reference "${symbol.name}"`,
+        suggestion: nextStep(symbol.name, rule, targetScope, (path) => index.exists(path)),
         context: {
           symbol: symbol.name,
           expectedValue: `Referenced in ${targetScope.expectedLabel}`,

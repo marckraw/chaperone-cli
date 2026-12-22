@@ -95,6 +95,12 @@ describe("formatAI", () => {
     assert.ok(output.includes("  - Expected: no console; actual: console.log"));
   });
 
+  test("leaves out the side of expected and actual that isn't there", () => {
+    const only = (context: CheckResult["context"]) => formatAI(summary({ results: [result({ context })] })).split("\n");
+    assert.ok(only({ expectedValue: "only in src/api/**" }).includes("  - Expected: only in src/api/**"));
+    assert.ok(only({ actualValue: "missing" }).includes("  - Actual: missing"));
+  });
+
   test("caps results per rule and says how many were omitted", () => {
     const many = Array.from({ length: 25 }, (_, index) => result({ file: `src/f${String(index).padStart(2, "0")}.ts` }));
     const output = formatAI(summary({ results: many }), { maxPerRule: 20 });

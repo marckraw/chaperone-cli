@@ -63,6 +63,8 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
     return { regex, includeEmpty: !matchesEmptyString(regex) };
   });
   const allowedComments = (rule.allowedComments ?? []).map((source) => new RegExp(source));
+  // The message is the project's own, so this is only the fact beside it
+  const allowedPlaces = rule.allowedIn?.length ? { expectedValue: `only in ${rule.allowedIn.join(", ")}` } : {};
   const base = { rule: `only-in/${rule.id}`, message: rule.message, severity: rule.severity, source: "custom" } as const;
 
   for (const file of context.inScope(files)) {
@@ -75,7 +77,7 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
       for (const entry of context.imports(file)) {
         if (entry.isTypeImport && !rule.includeTypeImports) continue;
         if (!importMatchers.some((matches) => matches(entry.source))) continue;
-        found.push({ ...base, file, line: entry.line, context: { matchedText: entry.source } });
+        found.push({ ...base, file, line: entry.line, context: { matchedText: entry.source, ...allowedPlaces } });
       }
     }
 
@@ -85,7 +87,7 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
         if (isAllowedComment(comment, allowedComments)) continue;
         const line = lines.lineAt(comment.start);
         const matchedText = truncate(restOfLine(content, comment.start).trim(), 80);
-        found.push({ ...base, file, line, column: lines.columnAt(comment.start), context: { matchedText } });
+        found.push({ ...base, file, line, column: lines.columnAt(comment.start), context: { matchedText, ...allowedPlaces } });
       }
     }
 
@@ -107,7 +109,7 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
         }
         // A zero-length match (lookahead) shows the rest of the line it points at
         const text = match[0] === "" ? truncate(restOfLine(content, offset), 80) : truncate(match[0].trim() || match[0]);
-        found.push({ ...base, file, line, column: lines.columnAt(offset), context: { matchedText: text, surroundingLines } });
+        found.push({ ...base, file, line, column: lines.columnAt(offset), context: { matchedText: text, ...allowedPlaces, surroundingLines } });
         if (rule.reportOnce) break;
       }
     }

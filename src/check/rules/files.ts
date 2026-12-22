@@ -42,14 +42,18 @@ export async function runFilesRule(rule: FilesRule, options: RuleRunnerOptions):
 
   for (const [pattern, instead] of Object.entries(rule.gone ?? {})) {
     const message = [rule.message ?? `Nothing belongs in "${pattern}" any more`, instead].filter(Boolean).join(". ");
-    for (const file of context.inScope(index.glob(pattern, exclude))) results.push({ ...base, file, message });
+    // `instead` says where to go, and is in the message
+    const next = instead ? {} : { suggestion: "Move what is still needed to where it belongs now, and delete the file" };
+    for (const file of context.inScope(index.glob(pattern, exclude))) results.push({ ...base, file, message, ...next });
   }
   if (rule.files === undefined) return { ruleId: rule.id, results };
 
   const files = index.glob(rule.files, exclude);
   // Not only the changed files: a file that is missing is never among those
   const missing = exactPaths(rule.files).filter((path) => !index.exists(path, { exactCase: true }));
-  for (const file of missing) results.push({ ...base, file, message: rule.message ?? "This file must exist" });
+  for (const file of missing) {
+    results.push({ ...base, file, message: rule.message ?? "This file must exist", suggestion: `Create ${file}` });
+  }
 
   const nameOf = fileNamePart(rule.files) ?? (() => "");
   const required = [rule.has ?? []].flat();
@@ -86,6 +90,8 @@ export async function runFilesRule(rule: FilesRule, options: RuleRunnerOptions):
         ...base,
         file,
         message: rule.message ?? `Must have /${regex.source}/`,
+        // Not "add": a regex can also say what the file must not have
+        suggestion: `Change ${file} so that it matches /${regex.source}/${rule.in === "file" ? "" : " outside its comments"}`,
         context: { expectedValue: `/${regex.source}/`, actualValue: "not found" },
       });
     }
@@ -97,6 +103,7 @@ export async function runFilesRule(rule: FilesRule, options: RuleRunnerOptions):
           ...base,
           file,
           ...countedMessage(rule.message, `File exceeds maximum of ${rule.maxLines} lines (has ${lines})`),
+          suggestion: `Move at least ${lines - rule.maxLines} line${lines - rule.maxLines === 1 ? "" : "s"} into other files`,
           context: { expectedValue: `<= ${rule.maxLines}`, actualValue: `${lines}` },
         });
       }
