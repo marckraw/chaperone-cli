@@ -59,6 +59,12 @@ npx changeset               # Interactive prompt for package, bump type, summary
 npx changeset --empty       # A change that releases nothing (tests, tooling, docs)
 ```
 
+## Breaking changes
+
+Chaperone is being rebuilt (issues #67 to #73), and breaking changes are fine: projects stay on the version in their lockfile, and move once when the rebuild is done. So don't add code only to keep old behaviour working, and don't update other repositories along the way.
+
+Write every change down in `MIGRATION.md` instead, in the same pull request, under the version it ships in (newest first): what changed, what a project has to do, and what fails silently if it doesn't. The changeset says it in short.
+
 ## File Conventions
 
 - Use `.ts` extension for all TypeScript files (no `.tsx` needed - this is a CLI tool)
