@@ -2,7 +2,7 @@
  * What `chaperone baseline` prints. Pure.
  */
 
-import { describeEntry, totalCount, type BaselineEntry, type BaselineUpdate } from "./baseline.ts";
+import { describeEntry, isRetiredToolEntry, totalCount, type BaselineEntry, type BaselineUpdate } from "./baseline.ts";
 
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
@@ -43,9 +43,16 @@ export function formatBaselineUpdate(update: BaselineUpdate, file: string, conte
     lines.push("");
   }
 
-  if (update.removed.length > 0) {
-    lines.push(`Removed ${plural(update.removed.length, "entry that no longer occurs", "entries that no longer occur")}:`);
-    lines.push(...listEntries(update.removed, "-"));
+  const gone = update.removed.filter((entry) => !isRetiredToolEntry(entry));
+  if (gone.length > 0) {
+    lines.push(`Removed ${plural(gone.length, "entry that no longer occurs", "entries that no longer occur")}:`);
+    lines.push(...listEntries(gone, "-"));
+    lines.push("");
+  }
+
+  const retired = update.removed.length - gone.length;
+  if (retired > 0) {
+    lines.push(`Removed ${plural(retired, "entry", "entries")} from TypeScript, ESLint or Prettier, which Chaperone no longer runs.`);
     lines.push("");
   }
 
@@ -74,7 +81,7 @@ export function formatBaselineUpdate(update: BaselineUpdate, file: string, conte
 
   if (update.unverified.length > 0) {
     lines.push(
-      `Kept ${plural(update.unverified.length, "entry", "entries")} that could not be verified: the tool or file was not checked in this run.`
+      `Kept ${plural(update.unverified.length, "entry", "entries")} that could not be verified: the file was not checked in this run.`
     );
     lines.push("");
   }

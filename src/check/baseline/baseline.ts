@@ -18,7 +18,7 @@
 
 import { createHash } from "node:crypto";
 import { isRuleError } from "../rule-error.ts";
-import type { CheckResult, RunnerSummary } from "../types.ts";
+import type { CheckResult } from "../types.ts";
 
 export const BASELINE_FILENAME = ".chaperone-baseline.json";
 export const BASELINE_VERSION = 1;
@@ -169,7 +169,7 @@ export interface BaselineMatch {
  * Split `results` into fresh and baselined ones, and find the entries that no longer occur.
  * When a file has more identical violations than its entry's count, the first ones (by line)
  * are baselined and the rest are fresh. `isVerifiable` says whether an entry's absence means
- * it was fixed (false: its tool did not run, or its file was outside `--since`). Rule-level errors
+ * it was fixed (false: its file could not be read, or was outside `--since`). Rule-level errors
  * are always fresh, and while a rule reports one its entries are unverified. A result that matches
  * no entry by its fingerprint may match one by its legacy fingerprint: that entry is unsized.
  */
@@ -422,29 +422,32 @@ function parseEntry(value: unknown, where: string): BaselineEntry {
   return count === undefined || count === 1 ? parsed : { ...parsed, count: count };
 }
 
+/** The tools `chaperone check` ran before 0.15.0. Their entries' rules were "eslint/no-console" and the like. */
+const RETIRED_TOOLS: ReadonlySet<string> = new Set(["typescript", "eslint", "prettier"]);
+
 /**
- * Whether an entry's absence from a run means it was fixed. Not when its tool was skipped or
- * could not run, not when its file (or a directory above it) could not be read, and not, with
- * `--since`, for a custom rule's entry in a file that was not checked (the tools still check the
- * whole project).
+ * Whether an entry is a TypeScript, ESLint or Prettier result, which Chaperone no longer runs. A
+ * custom rule's results start with its type ("regex/no-todo"), never with a tool's name.
+ */
+export function isRetiredToolEntry(entry: BaselineEntry): boolean {
+  return RETIRED_TOOLS.has(entry.rule.split("/")[0] ?? "");
+}
+
+/**
+ * Whether an entry's absence from a run means the baseline can drop it. Not when its file (or a
+ * directory above it) could not be read, and not, with `--since`, when its file was not checked.
+ * A retired tool's entry can always go: nothing will report it again.
  */
 export function verifiableIn(run: {
-  runners?: readonly RunnerSummary[];
   changedFiles?: ReadonlySet<string>;
   /** Files, and directories ending in "/", that could not be read */
   unreadable?: readonly string[];
 }): (entry: BaselineEntry) => boolean {
   const unreadable = run.unreadable ?? [];
-  const runners = run.runners ?? [];
-  const tools = new Set(runners.map((runner) => runner.name));
-  const notRun = new Set(
-    runners.filter((runner) => runner.status === "skipped" || runner.status === "error").map((runner) => runner.name)
-  );
   return (entry) => {
-    const source = entry.rule.split("/")[0] ?? "";
-    if (notRun.has(source)) return false;
+    if (isRetiredToolEntry(entry)) return true;
     if (unreadable.some((path) => (path.endsWith("/") ? entry.file.startsWith(path) : entry.file === path))) return false;
-    if (run.changedFiles && entry.file && !tools.has(source) && !run.changedFiles.has(entry.file)) return false;
+    if (run.changedFiles && entry.file && !run.changedFiles.has(entry.file)) return false;
     return true;
   };
 }

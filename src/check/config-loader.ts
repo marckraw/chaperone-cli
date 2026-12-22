@@ -15,7 +15,6 @@ import {
   type ConfigDiagnostic,
   type CustomRule,
   type RulesConfig,
-  type ToolConfig,
 } from "./types.ts";
 
 const CONFIG_FILENAME = ".chaperone.json";
@@ -267,11 +266,6 @@ function resolveExtends(
   addSource(raw, label, dirname(absolutePath), [...ancestry, absolutePath], state);
 }
 
-function mergeToolConfig(base?: ToolConfig, override?: ToolConfig): ToolConfig | undefined {
-  if (!override) return base;
-  return { ...base, ...override };
-}
-
 /**
  * Merge validated sources in order. Custom rules are appended and de-duplicated by id
  * (later sources win); excludes accumulate; other fields are overridden.
@@ -295,9 +289,6 @@ function mergeSources(sources: ConfigSource[]): {
     const rules: RulesConfig = { ...config.rules };
 
     if (partial.rules) {
-      rules.typescript = mergeToolConfig(rules.typescript, partial.rules.typescript);
-      rules.eslint = mergeToolConfig(rules.eslint, partial.rules.eslint);
-      rules.prettier = mergeToolConfig(rules.prettier, partial.rules.prettier);
     }
 
     for (const rule of source.rules) {
@@ -362,7 +353,7 @@ export function loadConfigWithDiagnostics(cwd: string, configPath?: string): Loa
         {
           level: "warning",
           source: CONFIG_FILENAME,
-          message: `no ${CONFIG_FILENAME} found in ${cwd}; only the tool runners ran, with defaults (run "chaperone init" to create a config)`,
+          message: `no ${CONFIG_FILENAME} found in ${cwd}; nothing was checked (run "chaperone init" to create a config)`,
         },
       ],
       disabledRules: [],

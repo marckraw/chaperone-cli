@@ -4,7 +4,7 @@
 
 Chaperone is a deterministic CLI that enforces project-specific rules that TypeScript and ESLint don't cover — things like file structure, naming conventions, required exports, file pairing, allowed patterns, architectural boundaries and repo "invariants".
 
-It's designed to work **alongside** your existing TypeScript + ESLint setup, not replace them. Initialize once, define your rules in a config file, and run it locally, in CI, or from your AI coding agent.
+It's one more layer of checks **alongside** the ones you have (types, lint, format, tests): it doesn't replace them, and it doesn't run them. Initialize once, define your rules in a config file, and run it locally, in CI, or from your AI coding agent.
 
 ## Why Chaperone?
 
@@ -19,7 +19,7 @@ In AI-assisted workflows, code gets generated fast — but it doesn't always fol
 - 🚫 Forbidden patterns and imports
 - ✅ Custom repo invariants
 
-Chaperone is built to be trusted: an invalid configuration fails loudly (exit code 2) instead of being ignored, a tool that crashes is reported as an error instead of a pass, and a report never says a bare `PASSED` when something was skipped.
+Chaperone is built to be trusted: an invalid configuration fails loudly (exit code 2) instead of being ignored, a rule that crashes is reported as an error instead of a pass, and a report never says a bare `PASSED` when something was skipped.
 
 ## Installation
 
@@ -77,6 +77,14 @@ npx --no -- chaperone check
 
 The `init` command scans your project, detects existing tools (TypeScript, ESLint, Prettier, package manager), and creates a `.chaperone.json` config file.
 
+`chaperone check` runs the rules in that file and nothing else, so run it next to your other checks, for example in `package.json`:
+
+```json
+"scripts": {
+  "check": "tsc --noEmit && eslint . && chaperone check"
+}
+```
+
 ## Versions
 
 Install the version your project uses as a dev dependency and commit `package.json` and the lockfile
@@ -132,7 +140,6 @@ chaperone version              # The version that runs here
 |--------|-------------|
 | `--config, -c <path>` | Config file path (default: `.chaperone.json`) |
 | `--cwd <path>` | Working directory (default: current directory) |
-| `--fix` | Let ESLint and Prettier fix what they can. The tools then run one at a time (ESLint, Prettier, TypeScript) and the custom rules run after them. |
 | `--format, -f <type>` | `text` (default), `json` or `ai` |
 | `--quiet, -q` | List only errors, in every format (counts still include warnings) |
 | `--no-warnings` | Drop warnings entirely |
@@ -140,7 +147,7 @@ chaperone version              # The version that runs here
 | `--no-progress` | Disable the progress spinner |
 | `--debug` | Print rule execution details (to stderr) |
 | `--no-baseline` | Ignore `.chaperone-baseline.json` and report every violation (see [Baselines](#baselines)) |
-| `--since <git-ref>` | Custom rules only check files changed since the merge base of `<git-ref>` and `HEAD`, plus uncommitted and untracked files. Layer membership, module discovery and symbol targets still use every file, as do `unique-capture`, `repeated-literal` and `duplicate-code`, which count and compare every file but report only what involves a changed one; `registered-in-map` always checks all schemas, since a map edit can remove registrations for unchanged files; `package-fields` and `command` rules always run; TypeScript, ESLint and Prettier still check the whole project. The report says the run was limited. |
+| `--since <git-ref>` | Custom rules only check files changed since the merge base of `<git-ref>` and `HEAD`, plus uncommitted and untracked files. Layer membership, module discovery and symbol targets still use every file, as do `unique-capture`, `repeated-literal` and `duplicate-code`, which count and compare every file but report only what involves a changed one; `registered-in-map` always checks all schemas, since a map edit can remove registrations for unchanged files; `package-fields` and `command` rules always run. The report says the run was limited. |
 
 Unknown options, missing option values and unknown `--format` values are usage errors (exit code 2).
 
@@ -178,8 +185,9 @@ chaperone baseline --allow-growth  # Adds new violations too, on purpose, and li
 - **`check` with a baseline.** When `.chaperone-baseline.json` exists in the project root, only the violations it does not cover count: they are the results, the error and warning counts, and the exit code. Every format reports the rest apart. Text and ai output give a "Baselined" count and a count per rule, never the list, so an agent works on what it introduced. `--format json` puts them under `baseline.baselined` (counts and the full `results`), and keeps `results` and `summary` to the new ones. `--no-baseline` shows everything.
 - **Stale entries.** An entry that no longer occurs is reported as stale (`baseline.stale` in JSON). It never fails the check. Run `chaperone baseline` to remove it.
 - **It only shrinks.** `chaperone baseline` with a baseline already there removes stale entries and adds nothing. New violations are listed instead, and it exits 1 when one of them is an error. `--allow-growth` adds them and prints every entry it added, so the growth shows up in review as well as in the diff. Deleting the file does not get around this: when it is missing from the working tree but committed, `chaperone baseline` starts from the version at `HEAD`.
-- **What is not checked is not removed.** An entry whose tool was skipped (no ESLint config, `enabled: false`) is kept and reported as not verified, not as stale; so is an entry in a file that could not be read, and a custom rule's entry in a file outside `--since`.
-- **A rule that cannot check is not a violation.** An invalid pattern, a crash, a `package.json` that does not parse, a tool that cannot run: these are rule-level errors. They fail `check` like any error, but they are never baselined, and while one is reported, that rule's entries are not verified rather than stale. `chaperone baseline` exits 2 and writes nothing until it is fixed, so a broken rule can neither drop its entries nor record its own error.
+- **What is not checked is not removed.** An entry in a file that could not be read, or in a file outside `--since`, is kept and reported as not verified, not as stale.
+- **Baselines from before 0.15.0** can hold TypeScript, ESLint and Prettier entries, which Chaperone no longer runs. They are stale: `check` counts them, and `chaperone baseline` removes them.
+- **A rule that cannot check is not a violation.** An invalid pattern, a crash, a `package.json` that does not parse, a command that cannot run: these are rule-level errors. They fail `check` like any error, but they are never baselined, and while one is reported, that rule's entries are not verified rather than stale. `chaperone baseline` exits 2 and writes nothing until it is fixed, so a broken rule can neither drop its entries nor record its own error.
 
 **When to use one:** an existing codebase, or a new rule or stricter preset rolled out over code written before it; an agent's Stop hook that must hold the session to its own changes without blocking it over everything that came before.
 
@@ -196,9 +204,6 @@ chaperone baseline --allow-growth  # Adds new violations too, on purpose, and li
   "include": ["src/**/*"],
   "exclude": ["generated", "src/legacy/**"],
   "rules": {
-    "typescript": { "enabled": true },
-    "eslint": { "enabled": true },
-    "prettier": { "enabled": false },
     "custom": []
   }
 }
@@ -211,7 +216,7 @@ chaperone baseline --allow-growth  # Adds new violations too, on purpose, and li
 | `extends` | Presets to build on, in order: `"chaperone/<name>"` for built-in presets, `"./path.json"` / `"../path.json"` for local files (a local preset's own `extends` resolve relative to that preset's file). |
 | `include` | Globs used for the "Files checked" count. Rules use their own `files` globs. |
 | `exclude` | Extra exclude patterns, **added to** the defaults (see below). Excluded directories are never read. |
-| `rules.typescript` / `rules.eslint` / `rules.prettier` | `{ "enabled": boolean, "args": string[] }` for the tool runners. |
+| `rules.typescript` / `rules.eslint` / `rules.prettier` | Not read since 0.15.0. Accepted so old configs load, with a warning unless `"enabled": false`. |
 | `rules.custom` | Custom rules (see [Custom rule types](#custom-rule-types)). |
 | `integrations.useTypescriptPaths` | Resolve tsconfig `paths`/`baseUrl` aliases in import rules (default `true`). `respectEslintIgnore` and `respectPrettierIgnore` are accepted for compatibility but have no effect; `chaperone init` no longer writes them. |
 | `aiInstructions` | Accepted for compatibility and not read: `chaperone analyze`, which read it, was removed in 0.14. |
@@ -887,26 +892,22 @@ Presets are shareable rule bundles used through `extends`:
 | `chaperone/react-native-expo` | Files containing JSX use `.tsx`, no `console.log` (warning) and no inline style objects (warning) under `src/`; includes `src/**` and `app/**`, excludes `.expo` and the root `android` and `ios` projects. |
 | `chaperone/react-server-components` | Files starting with `"use client"` export only components (`PascalCase`) and hooks (`useX`). |
 
-## Tool runners
+## Other tools
 
-When configured, `check` also runs TypeScript (`tsc --noEmit`), ESLint (`eslint --format json .`) and Prettier (`prettier --check .`), concurrently with each other and with the custom rules. `command` rules start after the tools have finished (a command may write files), and with `--fix` the tools run one after another.
+Chaperone starts no other tool on its own: not `tsc`, not a linter, not a formatter. A project has more checks than Chaperone, and its own scripts and CI decide which of them run. (Until 0.15.0 `check` ran TypeScript, ESLint and Prettier; see [Coming from 0.14](MIGRATION.md#coming-from-014-what-015-changed).)
 
-- A runner runs when its config exists in the project root (`tsconfig.json`; `eslint.config.{js,mjs,cjs,ts,mts,cts}`, `.eslintrc*` or `eslintConfig` in `package.json`; `.prettierrc*`, `prettier.config.*` or `prettier` in `package.json`) and its binary is found in `node_modules/.bin` (of the project or any parent directory) or on the `PATH`. Set `rules.<tool>.enabled: false` to skip one.
-- Runners **fail closed**: a tool that exits with an error but reports nothing parseable (a crashed ESLint config, `tsc` error TS18003 "No inputs were found", a Prettier syntax error) is an error in the report, with the tool's output, never a pass. ESLint failing on warnings alone (`--max-warnings`) fails the check too.
-- A skipped runner is always listed with the reason (`skipped: no ESLint config in the project root`), and a passing report says what was skipped.
-- A "solution-style" `tsconfig.json` (`"files": []` plus `references`, as in the Vite templates) would make `tsc --noEmit` check nothing, so TypeScript is reported as skipped until you point it at a project: `"rules": { "typescript": { "args": ["-p", "tsconfig.app.json"] } }`.
+To run a check of your own through Chaperone, in its report and its baseline, write a [`command` rule](#command).
 
 ## Reports
 
 All three formats contain the same facts:
 
-- status: `PASSED`, `PASSED, but not everything was checked: ...` (tools skipped, rules that matched no files, `--since`), or `FAILED`;
-- each tool runner's status (passed, failed, skipped with the reason, or could not run) and duration;
+- status: `PASSED`, `PASSED, but not everything was checked: ...` (no rules, rules that matched no files, `--since`), or `FAILED`;
 - rules that matched no files, rule notices (empty or shadowed layers, modules globs without modules) and disabled rules;
 - configuration warnings;
 - the results, with context: matched text or offending import, expected vs actual, suggestions, command output, and every place a finding involves ("Locations": a copy and its original, a repeated literal's copies, the files that share a key, a comment opened inside another).
 
-`--format json` adds machine-readable fields: `status` (`passed`, `passed-with-gaps`, `failed`), `gaps`, `runners`, `rules` (per-rule `status`, `filesChecked`, counts, notices), `disabledRules`, `diagnostics` and `since`, next to the existing `success`, `summary`, `results` and `bySource`.
+`--format json` adds machine-readable fields: `status` (`passed`, `passed-with-gaps`, `failed`), `gaps`, `rules` (per-rule `status`, `filesChecked`, counts, notices), `disabledRules`, `diagnostics` and `since`, next to the existing `success`, `summary`, `results` and `bySource`.
 
 `--format ai` is Markdown written for coding agents: results are grouped by rule with their context, capped at 20 per rule (with an "… and N more" line), and a "Not Fully Checked" section lists skipped rules.
 

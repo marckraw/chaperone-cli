@@ -5,11 +5,12 @@ import {
   baselinedByRule,
   describeBaselined,
   describeDiagnostic,
-  describeRunner,
+  describeRetired,
   formatDuration,
   formatLocation,
   groupBySource,
   orderedSources,
+  splitStale,
   statusLine,
 } from "./shared.ts";
 
@@ -126,22 +127,6 @@ export function formatText(summary: CheckSummary, options: TextFormatOptions = {
   lines.push(`${colors.dim}Duration:${colors.reset} ${formatDuration(summary.duration)}`);
   lines.push("");
 
-  // What each tool did, including why it did not run
-  const runners = summary.runners ?? [];
-  if (runners.length > 0) {
-    lines.push(`${colors.bold}Tools:${colors.reset}`);
-    for (const runner of runners) {
-      const icon =
-        runner.status === "passed"
-          ? `${colors.green}✓${colors.reset}`
-          : runner.status === "skipped"
-            ? `${colors.yellow}○${colors.reset}`
-            : `${colors.red}✗${colors.reset}`;
-      lines.push(`  ${icon} ${runner.label.padEnd(10)} ${describeRunner(runner)}`);
-    }
-    lines.push("");
-  }
-
   // Rules that checked nothing, scope notices and disabled rules
   const rules = summary.rules ?? [];
   const disabled = summary.disabledRules ?? [];
@@ -255,11 +240,6 @@ export function formatText(summary: CheckSummary, options: TextFormatOptions = {
       lines.push(`  1. Fix ${summary.totalErrors} error(s) - these must be resolved`);
     }
 
-    const hasFixable = summary.results.some((r) => r.fixable);
-    if (hasFixable) {
-      lines.push(`  2. Run ${colors.cyan}chaperone check --fix${colors.reset} to auto-fix some issues`);
-    }
-
     lines.push("");
   }
 
@@ -281,13 +261,19 @@ function formatBaselineSection(summary: CheckSummary, colors: Palette): string[]
   } else {
     lines.push(`  ${colors.dim}–${colors.reset} nothing baselined occurred in this run`);
   }
-  if (report.stale.length > 0) {
+  const { gone, retired } = splitStale(summary);
+  if (gone.length > 0) {
     lines.push(
-      `  ${colors.yellow}!${colors.reset} ${report.stale.length} stale entr${report.stale.length === 1 ? "y" : "ies"} no longer occur${report.stale.length === 1 ? "s" : ""}; run ${colors.cyan}chaperone baseline${colors.reset} to remove ${report.stale.length === 1 ? "it" : "them"}:`
+      `  ${colors.yellow}!${colors.reset} ${gone.length} stale entr${gone.length === 1 ? "y" : "ies"} no longer occur${gone.length === 1 ? "s" : ""}; run ${colors.cyan}chaperone baseline${colors.reset} to remove ${gone.length === 1 ? "it" : "them"}:`
     );
-    for (const entry of report.stale) {
+    for (const entry of gone) {
       lines.push(`      ${describeEntry(entry)}`);
     }
+  }
+  if (retired.length > 0) {
+    lines.push(
+      `  ${colors.yellow}!${colors.reset} ${describeRetired(retired)}; run ${colors.cyan}chaperone baseline${colors.reset} to remove ${retired.length === 1 ? "it" : "them"}`
+    );
   }
   const unsized = report.unsized ?? [];
   if (unsized.length > 0) {
@@ -300,7 +286,7 @@ function formatBaselineSection(summary: CheckSummary, colors: Palette): string[]
   }
   if (report.unverified.length > 0) {
     lines.push(
-      `  ${colors.yellow}○${colors.reset} ${report.unverified.length} entr${report.unverified.length === 1 ? "y was" : "ies were"} not verified: ${report.unverified.length === 1 ? "its" : "their"} tool or file was not checked in this run`
+      `  ${colors.yellow}○${colors.reset} ${report.unverified.length} entr${report.unverified.length === 1 ? "y was" : "ies were"} not verified: ${report.unverified.length === 1 ? "its" : "their"} file was not checked in this run`
     );
   }
   lines.push("");
@@ -312,12 +298,6 @@ function formatBaselineSection(summary: CheckSummary, colors: Palette): string[]
  */
 function getSourceLabel(source: string): string {
   switch (source) {
-    case "typescript":
-      return "TypeScript Errors";
-    case "eslint":
-      return "ESLint Issues";
-    case "prettier":
-      return "Prettier Formatting";
     case "custom":
       return "Custom Rules";
     case "ai-instructions":

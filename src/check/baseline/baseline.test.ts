@@ -5,12 +5,13 @@ import { join } from "node:path";
 import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
 import { check } from "../index.ts";
 import { ruleError } from "../rule-error.ts";
-import type { CheckResult, RunnerSummary } from "../types.ts";
+import type { CheckResult } from "../types.ts";
 import {
   BaselineError,
   entriesFor,
   fingerprintResult,
   fingerprintResults,
+  isRetiredToolEntry,
   legacyFingerprintResult,
   matchBaseline,
   normalizeMessage,
@@ -156,24 +157,20 @@ describe("matchBaseline", () => {
     assert.strictEqual(isVerifiable({ rule: "r/x", file: "src/a.ts", fingerprint: "", message: "" }), true);
   });
 
-  test("entries whose tool did not run are unverified, not stale", () => {
-    const runners: RunnerSummary[] = [
-      { name: "eslint", label: "ESLint", status: "skipped", reason: "no config", errors: 0, warnings: 0 },
-    ];
-    const match = matchBaseline([], entries, verifiableIn({ runners }));
-    assert.deepStrictEqual(match.stale, []);
-    assert.strictEqual(match.unverified.length, 2);
+  test("with --since, an entry outside the changed files is unverified", () => {
+    const custom: BaselineEntry = { rule: "regex/no-todo", file: "src/old.ts", fingerprint: "x", message: "" };
+    const isVerifiable = verifiableIn({ changedFiles: new Set(["src/new.ts"]) });
+    assert.strictEqual(isVerifiable(custom), false);
+    assert.strictEqual(isVerifiable({ ...custom, file: "src/new.ts" }), true);
   });
 
-  test("with --since, a custom rule's entry outside the changed files is unverified", () => {
-    const custom: BaselineEntry = { rule: "regex/no-todo", file: "src/old.ts", fingerprint: "x", message: "" };
-    const tool: BaselineEntry = { rule: "eslint/no-console", file: "src/old.ts", fingerprint: "y", message: "" };
-    const runners: RunnerSummary[] = [
-      { name: "eslint", label: "ESLint", status: "passed", errors: 0, warnings: 0 },
-    ];
-    const isVerifiable = verifiableIn({ runners, changedFiles: new Set(["src/new.ts"]) });
-    assert.strictEqual(isVerifiable(custom), false);
-    assert.strictEqual(isVerifiable(tool), true);
+  test("entries of the tools Chaperone no longer runs are always stale, so the baseline can drop them", () => {
+    const retired = ["typescript/TS2322", "eslint/no-console", "prettier/format"].map(
+      (rule): BaselineEntry => ({ rule, file: "src/old.ts", fingerprint: "y", message: "" })
+    );
+    const isVerifiable = verifiableIn({ changedFiles: new Set(["src/new.ts"]), unreadable: ["src/"] });
+    assert.deepStrictEqual(matchBaseline([], retired, isVerifiable).stale, retired);
+    assert.strictEqual(isRetiredToolEntry({ rule: "command/eslint", file: "", fingerprint: "", message: "" }), false);
   });
 });
 

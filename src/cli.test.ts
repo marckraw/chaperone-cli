@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { assertMatchObject } from "./testing/assert.ts";
@@ -49,7 +49,7 @@ function runCli(args: string[], cwd: string, env: Record<string, string> = {}): 
   };
 }
 
-/** A project without tsconfig/eslint/prettier, so only custom rules run. */
+/** A project with these rules in .chaperone.json. */
 function projectWithRules(rules: unknown[], files: Record<string, string> = {}): string {
   return makeProject({
     ".chaperone.json": JSON.stringify({ version: "1.0.0", rules: { custom: rules } }),
@@ -130,39 +130,39 @@ describe("chaperone check exit codes", () => {
   });
 });
 
-describe("chaperone check with ESLint", () => {
-  /**
-   * A project with an ESLint config and a fake eslint that, like ESLint, uses the last --format:
-   * `json` prints an empty result list, and a path runs that file as the formatter.
-   */
-  function projectWithFakeESLint(eslintArgs: string[], formatter: string): string {
-    const cwd = makeProject({
-      ".chaperone.json": JSON.stringify({ version: "1.0.0", rules: { eslint: { enabled: true, args: eslintArgs }, custom: [] } }),
-      "eslint.config.js": "export default [];\n",
-      "fake-formatter.js": formatter,
-      "node_modules/.bin/eslint":
-        '#!/bin/sh\nformat=""\nwhile [ $# -gt 0 ]; do\n  if [ "$1" = "--format" ]; then format="$2"; shift; fi\n  shift\ndone\n' +
-        `if [ "$format" = "json" ]; then echo "[]"; else exec '${process.execPath}' "$format"; fi\n`,
-    });
-    chmodSync(join(cwd, "node_modules", ".bin", "eslint"), 0o755);
-    return cwd;
-  }
+describe("chaperone check --fix", () => {
+  test("was removed: it exits 2 and says what to run, instead of fixing nothing", () => {
+    const cwd = projectWithRules([NO_TODO], { "src/a.ts": "export const a = 1;\n" });
+    const run = runCli(["check", "--fix"], cwd);
+    assert.strictEqual(run.exitCode, 2);
+    assert.strictEqual(run.stdout, "");
+    assert.ok(run.stderr.includes("--fix was removed in 0.15.0"));
+    assert.ok(run.stderr.includes("eslint --fix . && prettier --write ."));
 
-  const SKIP_POSIX = process.platform === "win32";
-
-  test("a formatter from rules.eslint.args replaces the JSON one", { skip: SKIP_POSIX }, () => {
-    const cwd = projectWithFakeESLint(["--format", "./fake-formatter.js"], 'console.log("[]");\n');
-    assert.strictEqual(runCli(["check"], cwd).exitCode, 0);
+    const json = runCli(["check", "--fix", "--format", "json"], cwd);
+    assert.strictEqual(json.exitCode, 2);
+    assertMatchObject(JSON.parse(json.stdout), { success: false, error: "usage", exitCode: 2 });
   });
+});
 
-  test("output that is not ESLint's file results is a runner error, exit code 1", { skip: SKIP_POSIX }, () => {
-    const cwd = projectWithFakeESLint(["--format", "./fake-formatter.js"], 'console.log("[{}]");\n');
-    const run = runCli(["check", "--format", "json"], cwd);
-    assert.strictEqual(run.exitCode, 1);
-    const report = JSON.parse(run.stdout);
-    assert.strictEqual(report.results.length, 1);
-    assertMatchObject(report.results[0], { rule: "eslint/runner-error", severity: "error" });
-    assert.ok(report.results[0].message.includes("ESLint runner crashed: "));
+describe("a baseline from before 0.15.0", () => {
+  test("still loads; baseline removes the entries of the tools Chaperone no longer runs, and keeps the rest", () => {
+    const cwd = projectWithRules([NO_TODO], { "src/a.ts": "// TODO one\n" });
+    assert.strictEqual(runCli(["baseline"], cwd).exitCode, 0);
+    const file = join(cwd, ".chaperone-baseline.json");
+    const baseline = JSON.parse(readFileSync(file, "utf-8"));
+    const kept = [...baseline.entries];
+    baseline.entries.push({ rule: "prettier/format", file: "src/a.ts", fingerprint: "0123456789abcdef", message: "Not formatted" });
+    writeFiles(cwd, { ".chaperone-baseline.json": JSON.stringify(baseline) });
+
+    const checked = runCli(["check"], cwd);
+    assert.strictEqual(checked.exitCode, 0);
+    assert.ok(checked.stdout.includes("1 entry is from TypeScript, ESLint or Prettier, which Chaperone no longer runs"));
+
+    const shrunk = runCli(["baseline"], cwd);
+    assert.strictEqual(shrunk.exitCode, 0);
+    assert.ok(shrunk.stdout.includes("Removed 1 entry from TypeScript, ESLint or Prettier"));
+    assert.deepStrictEqual(JSON.parse(readFileSync(file, "utf-8")).entries, kept);
   });
 });
 
@@ -236,15 +236,14 @@ describe("chaperone check visibility", () => {
 });
 
 describe("chaperone init", () => {
-  // init turns on the TypeScript runner, so the check starts tsc: well under a second here, but more
-  // than 5 s on a cold CI runner (1 Oct, PR #24).
-  test("writes a config that loads without warnings", { timeout: 30_000 }, () => {
+  test("writes a config that loads without warnings, and a check that says it has no rules yet", () => {
     const cwd = makeProject({ "tsconfig.json": "{}", "src/a.ts": "export const a = 1;\n" });
     assert.strictEqual(runCli(["init", "--yes"], cwd).exitCode, 0);
     assert.strictEqual(JSON.parse(readFileSync(join(cwd, ".chaperone.json"), "utf-8")).chaperoneVersion, undefined);
 
     const json = JSON.parse(runCli(["check", "--format", "json"], cwd).stdout);
     assert.deepStrictEqual(json.diagnostics, []);
+    assert.deepStrictEqual(json.gaps, ["no rules ran, so nothing was checked"]);
     assert.strictEqual(runCli(["init", "--yes"], cwd).exitCode, 2);
   });
 });

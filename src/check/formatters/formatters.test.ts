@@ -28,11 +28,6 @@ function summary(overrides: Partial<CheckSummary> = {}): CheckSummary {
     success: results.every((entry) => entry.severity !== "error"),
     results,
     bySource: {},
-    runners: [
-      { name: "typescript", label: "TypeScript", status: "passed", durationMs: 2000, errors: 0, warnings: 0 },
-      { name: "eslint", label: "ESLint", status: "skipped", reason: "no ESLint config in the project root", errors: 0, warnings: 0 },
-      { name: "prettier", label: "Prettier", status: "error", reason: "Prettier exited with code 2", errors: 1, warnings: 0 },
-    ],
     rules: [
       { id: "no-console", type: "regex", status: "passed", filesChecked: 4, errors: 0, warnings: 0, notices: [] },
       {
@@ -54,34 +49,37 @@ function summary(overrides: Partial<CheckSummary> = {}): CheckSummary {
 }
 
 describe("status line", () => {
-  test("PASSED is qualified when tools were skipped or rules matched no files", () => {
+  test("PASSED is qualified when rules matched no files", () => {
     const text = formatText(summary());
-    assert.ok(text.includes("PASSED, but not everything was checked: 1 tool skipped (eslint); 1 rule matched no files (vue-only)"));
+    assert.ok(text.includes("PASSED, but not everything was checked: 1 rule matched no files (vue-only)"));
     assert.ok(formatAI(summary()).includes("**Status:** PASSED, but not everything was checked"));
 
     const json = JSON.parse(formatJson(summary()));
     assert.strictEqual(json.status, "passed-with-gaps");
-    assert.deepStrictEqual(json.gaps, ["1 tool skipped (eslint)", "1 rule matched no files (vue-only)"]);
+    assert.deepStrictEqual(json.gaps, ["1 rule matched no files (vue-only)"]);
   });
 
   test("a complete pass is plain PASSED", () => {
     const complete = summary({
-      runners: [],
-      rules: [],
+      rules: [{ id: "no-console", type: "regex", status: "passed", filesChecked: 4, errors: 0, warnings: 0, notices: [] }],
       disabledRules: [],
       diagnostics: [],
     });
     assert.ok(formatText(complete).includes("Chaperone Check - PASSED\n"));
     assert.strictEqual(JSON.parse(formatJson(complete)).status, "passed");
   });
+
+  test("a pass without rules says nothing was checked", () => {
+    const json = JSON.parse(formatJson(summary({ rules: [], disabledRules: [], diagnostics: [] })));
+    assert.strictEqual(json.status, "passed-with-gaps");
+    assert.deepStrictEqual(json.gaps, ["no rules ran, so nothing was checked"]);
+  });
 });
 
-describe("every format reports skipped tools, zero-match rules, disabled rules and config warnings", () => {
+describe("every format reports zero-match rules, disabled rules and config warnings", () => {
   for (const outputFormat of ["text", "json", "ai"] as const) {
     test(`${outputFormat}`, () => {
       const output = format(summary(), outputFormat);
-      assert.ok(output.includes("no ESLint config in the project root"));
-      assert.ok(output.includes("Prettier exited with code 2"));
       assert.ok(output.includes("matched no files"));
       assert.ok(output.includes("preset/no-legacy-dirs"));
       assert.ok(output.includes("mustmatch"));
@@ -116,10 +114,9 @@ describe("formatAI", () => {
 });
 
 describe("formatJson", () => {
-  test("includes runners, rules, disabled rules and diagnostics", () => {
+  test("includes rules, disabled rules and diagnostics", () => {
     const json = JSON.parse(formatJson(summary({ results: [result()] })));
     assert.strictEqual(json.success, false);
-    assert.deepStrictEqual(json.runners.map((runner: { status: string }) => runner.status), ["passed", "skipped", "error"]);
     assertMatchObject(json.rules[1], { id: "vue-only", status: "no-files", filesChecked: 0 });
     assert.deepStrictEqual(json.disabledRules, [{ id: "preset/no-legacy-dirs", source: ".chaperone.json" }]);
     assert.strictEqual(json.diagnostics[0].message, 'unknown field "mustmatch" is ignored');
@@ -139,7 +136,6 @@ describe("partly checked rules", () => {
     const json = JSON.parse(
       formatJson(
         summary({
-          runners: [],
           disabledRules: [],
           rules: [
             {
@@ -225,5 +221,31 @@ describe("baseline", () => {
     assert.ok(!formatText(plain).includes("Baseline"));
     assert.ok(!formatAI(plain).includes("Baseline"));
     assert.strictEqual(JSON.parse(formatJson(plain)).baseline, undefined);
+  });
+});
+
+describe("baseline entries of the tools Chaperone no longer runs", () => {
+  const entry = (rule: string) => ({ rule, file: "src/a.ts", fingerprint: "x", message: "old" });
+  const withStale = summary({
+    baseline: {
+      file: ".chaperone-baseline.json",
+      baselined: [],
+      stale: [entry("prettier/format"), entry("eslint/no-console"), entry("regex/no-todo")],
+      unverified: [],
+    },
+  });
+
+  for (const outputFormat of ["text", "ai"] as const) {
+    test(`${outputFormat} counts them apart and lists only the rest`, () => {
+      const output = format(withStale, outputFormat);
+      assert.ok(output.includes("2 entries are from TypeScript, ESLint or Prettier, which Chaperone no longer runs"));
+      assert.ok(output.includes("1 stale entry no longer occurs"));
+      assert.ok(output.includes("regex/no-todo  src/a.ts"));
+      assert.ok(!output.includes("prettier/format"));
+    });
+  }
+
+  test("json lists every stale entry", () => {
+    assert.strictEqual(JSON.parse(formatJson(withStale)).baseline.stale.length, 3);
   });
 });

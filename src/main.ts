@@ -35,7 +35,7 @@ USAGE:
 
 COMMANDS:
   init        Initialize Chaperone configuration
-  check       Check codebase for convention violations
+  check       Check codebase against the rules in .chaperone.json
   baseline    Record existing violations, so check fails only on new ones
   version     Show the version that runs here
   help        Show this help message
@@ -43,7 +43,6 @@ COMMANDS:
 CHECK OPTIONS:
   --config, -c <path>   Config file path (default: .chaperone.json)
   --cwd <path>          Working directory (default: current directory)
-  --fix                 Auto-fix issues where possible
   --format, -f <type>   Output format: text, json, ai (default: text)
   --quiet, -q           List only errors (all formats)
   --no-warnings         Hide warnings, show only errors
@@ -73,8 +72,7 @@ VERSIONS:
 EXAMPLES:
   chaperone init
   chaperone check
-  chaperone check --fix                  Auto-fix what's possible
-  chaperone check --fix --copy           Fix and copy remaining to clipboard
+  chaperone check --copy                 Copy the errors to clipboard
   chaperone check --format ai            AI-friendly output
   chaperone check --format json          JSON output for CI/CD
   chaperone baseline                     Record legacy violations (only shrinks after that)
@@ -83,6 +81,9 @@ EXAMPLES:
 
 const ANALYZE_REMOVED = `chaperone analyze was removed in 0.14.0: Chaperone no longer calls AI APIs.
 Ask your coding agent to write rules into .chaperone.json; the README lists every rule type.`;
+
+const FIX_REMOVED = `chaperone check --fix was removed in 0.15.0: it only fixed through ESLint and Prettier, which Chaperone no longer runs.
+Run them yourself before the check, such as: eslint --fix . && prettier --write .`;
 
 const CHECK_HELP_TEXT = `
 chaperone check - Check codebase for convention violations
@@ -93,7 +94,6 @@ USAGE:
 OPTIONS:
   --config, -c <path>   Config file path (default: .chaperone.json)
   --cwd <path>          Working directory (default: current directory)
-  --fix                 Auto-fix issues where possible
   --format, -f <type>   Output format: text, json, ai (default: text)
   --quiet, -q           List only errors (all formats)
   --no-warnings         Hide warnings, show only errors
@@ -101,8 +101,7 @@ OPTIONS:
   --no-progress         Disable progress spinner
   --debug               Show detailed rule execution info (stderr)
   --since <git-ref>     Custom rules only check files changed since <git-ref>
-                        (merge base with HEAD, plus uncommitted and untracked files);
-                        TypeScript, ESLint and Prettier still check the whole project
+                        (merge base with HEAD, plus uncommitted and untracked files)
   --no-baseline         Ignore ${BASELINE_FILENAME} and report every violation
   --help, -h            Show this help message
 
@@ -123,9 +122,8 @@ EXIT CODES:
 
 EXAMPLES:
   chaperone check
-  chaperone check --fix
   chaperone check --format json
-  chaperone check --fix --copy
+  chaperone check --copy
   chaperone check --debug
 `;
 
@@ -169,7 +167,7 @@ OPTIONS:
 EXIT CODES:
   0  the baseline was written, or is up to date
   1  violations that are not in the baseline remain (they were not added)
-  2  configuration error, invalid baseline, a tool or rule that could not
+  2  configuration error, invalid baseline, a rule that could not
      check (nothing is written then), usage error or internal error
 
 EXAMPLES:
@@ -234,13 +232,21 @@ async function runCheck(args: string[]): Promise<number> {
     return EXIT.OK;
   }
 
+  // Ignoring it would let a script think its files were fixed
+  if (parsedArgs.fix) {
+    console.error(`Error: ${FIX_REMOVED}`);
+    if (parsedArgs.format === "json") {
+      console.log(JSON.stringify({ success: false, error: "usage", exitCode: EXIT.ERROR, message: FIX_REMOVED }, null, 2));
+    }
+    return EXIT.ERROR;
+  }
+
   // SAFETY: parseArgs has rejected a --format outside OUTPUT_FORMATS, the OutputFormats.
   const format = (parsedArgs.format ?? "text") as OutputFormat;
   const interactive = Boolean(process.stdout.isTTY) && Boolean(process.stderr.isTTY);
   const showProgress = format === "text" && interactive && !parsedArgs.noProgress && !parsedArgs.quiet;
   const stderrColors = createPalette(shouldUseColor(process.stderr));
 
-  // Steps overlap (tools and rules run concurrently): show every active step
   const activeSteps: string[] = [];
   const completedSteps = new Set<string>();
   const spinner = createSpinner("", { enabled: showProgress });
@@ -256,7 +262,6 @@ async function runCheck(args: string[]): Promise<number> {
   const options = createCheckOptions({
     cwd: parsedArgs.cwd ?? process.cwd(),
     configPath: parsedArgs.config,
-    fix: parsedArgs.fix ?? false,
     format,
     quiet: parsedArgs.quiet ?? false,
     noWarnings: parsedArgs.noWarnings ?? false,
@@ -383,16 +388,6 @@ async function runBaseline(args: string[]): Promise<number> {
     }
     const summary = await check(createCheckOptions({ cwd, configPath: parsedArgs.config, useBaseline: false }));
 
-    // A tool that could not run reports no violations: its entries would look fixed
-    const broken = (summary.runners ?? []).filter((runner) => runner.status === "error");
-    if (broken.length > 0) {
-      for (const runner of broken) {
-        console.error(`Error: ${runner.label} could not run: ${runner.reason ?? "unknown error"}`);
-      }
-      console.error(`${BASELINE_FILENAME} was not changed. Fix the tool and run again (exit code 2).`);
-      return EXIT.ERROR;
-    }
-
     // A rule that could not check would record its own error, or make its entries look fixed
     const ruleErrors = summary.results.filter(isRuleError);
     if (ruleErrors.length > 0) {
@@ -408,7 +403,7 @@ async function runBaseline(args: string[]): Promise<number> {
       fingerprintResults(summary.results, (file) => readTextFile(joinPath(cwd, file))),
       {
         allowGrowth: parsedArgs.allowGrowth ?? false,
-        isVerifiable: verifiableIn({ runners: summary.runners, unreadable: summary.unreadable }),
+        isVerifiable: verifiableIn({ unreadable: summary.unreadable }),
       }
     );
     // Restoring the committed file is a change even when its entries are unchanged

@@ -4,12 +4,13 @@ import {
   baselinedByRule,
   describeBaselined,
   describeDiagnostic,
-  describeRunner,
+  describeRetired,
   describeSkipped,
   formatDuration,
   formatLocation,
   groupBySource,
   orderedSources,
+  splitStale,
   statusLine,
 } from "./shared.ts";
 
@@ -27,12 +28,6 @@ const DEFAULT_MAX_PER_RULE = 20;
  */
 function getSourceHeading(source: string): string {
   switch (source) {
-    case "typescript":
-      return "TypeScript Errors";
-    case "eslint":
-      return "ESLint Issues";
-    case "prettier":
-      return "Prettier Formatting";
     case "custom":
       return "Custom Rule Violations";
     case "ai-instructions":
@@ -114,18 +109,8 @@ export function formatAI(summary: CheckSummary, options: AIFormatOptions = {}): 
   lines.push(`**Duration:** ${formatDuration(summary.duration)}`);
   lines.push("");
 
-  const runners = summary.runners ?? [];
-  if (runners.length > 0) {
-    lines.push("### Tools");
-    lines.push("");
-    for (const runner of runners) {
-      lines.push(`- ${runner.label}: ${describeRunner(runner)}`);
-    }
-    lines.push("");
-  }
-
   // Everything that was not (fully) checked, so a pass is never over-trusted
-  const skipped = describeSkipped(summary).filter((line) => !line.startsWith("Tool "));
+  const skipped = describeSkipped(summary);
   if (skipped.length > 0) {
     lines.push("### Not Fully Checked");
     lines.push("");
@@ -213,20 +198,6 @@ export function formatAI(summary: CheckSummary, options: AIFormatOptions = {}): 
       actions.push(`Fix ${summary.totalErrors} error(s) - these must be resolved before proceeding`);
     }
 
-    const fixableCount = summary.results.filter((result) => result.fixable).length;
-    if (fixableCount > 0) {
-      actions.push(`Run \`chaperone check --fix\` to auto-fix ${fixableCount} issue(s)`);
-    }
-
-    if ((grouped["typescript"]?.length ?? 0) > 0) {
-      actions.push("Review TypeScript errors - check type annotations and assignments");
-    }
-
-    const eslintFixable = (grouped["eslint"] ?? []).filter((result) => result.fixable).length;
-    if (eslintFixable > 0) {
-      actions.push(`Run \`eslint --fix\` to auto-fix ${eslintFixable} ESLint issue(s)`);
-    }
-
     const stale = summary.baseline?.stale.length ?? 0;
     if (stale > 0) {
       actions.push(`Run \`chaperone baseline\` to remove ${stale} stale baseline entr${stale === 1 ? "y" : "ies"}`);
@@ -276,14 +247,19 @@ function formatBaselineSection(summary: CheckSummary): string[] {
   for (const { rule, count } of baselinedByRule(summary)) {
     lines.push(`- ${code(rule)}: ${count} baselined`);
   }
-  if (report.stale.length > 0) {
+  const { gone, retired } = splitStale(summary);
+  if (gone.length > 0) {
     lines.push("");
     lines.push(
-      `${report.stale.length} stale entr${report.stale.length === 1 ? "y no longer occurs" : "ies no longer occur"}; run \`chaperone baseline\` to remove ${report.stale.length === 1 ? "it" : "them"}:`
+      `${gone.length} stale entr${gone.length === 1 ? "y no longer occurs" : "ies no longer occur"}; run \`chaperone baseline\` to remove ${gone.length === 1 ? "it" : "them"}:`
     );
-    for (const entry of report.stale) {
+    for (const entry of gone) {
       lines.push(`- ${code(describeEntry(entry))}`);
     }
+  }
+  if (retired.length > 0) {
+    lines.push("");
+    lines.push(`${describeRetired(retired)}; run \`chaperone baseline\` to remove ${retired.length === 1 ? "it" : "them"}.`);
   }
   const unsized = report.unsized ?? [];
   if (unsized.length > 0) {
@@ -298,7 +274,7 @@ function formatBaselineSection(summary: CheckSummary): string[] {
   if (report.unverified.length > 0) {
     lines.push("");
     lines.push(
-      `${report.unverified.length} entr${report.unverified.length === 1 ? "y was" : "ies were"} not verified: the tool or file was not checked in this run.`
+      `${report.unverified.length} entr${report.unverified.length === 1 ? "y was" : "ies were"} not verified: ${report.unverified.length === 1 ? "its" : "their"} file was not checked in this run.`
     );
   }
   lines.push("");

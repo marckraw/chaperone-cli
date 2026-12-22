@@ -392,6 +392,9 @@ export const RULE_SCHEMAS = {
   }),
 } satisfies Record<RuleType, z.ZodObject>;
 
+/** The tools `chaperone check` ran before 0.15.0: `rules.<tool>` settings still load, and do nothing. */
+const RETIRED_TOOL_SETTINGS = { typescript: "TypeScript", eslint: "ESLint", prettier: "Prettier" } as const;
+
 const toolConfigSchema = z.object({
   enabled: z.boolean().optional(),
   extensions: stringList.optional(),
@@ -1048,6 +1051,19 @@ export function validateConfigShape(raw: unknown, source: string): ConfigDiagnos
       source,
       path: formatPath(unknown.path),
       message: `unknown field "${formatPath(unknown.path)}" is ignored${suggestion ? ` (did you mean "${suggestion}"?)` : ""}`,
+    });
+  }
+
+  // Switched off already is what it does now, so only a tool someone may count on is worth a warning.
+  const settings = isPlainObject(raw["rules"]) ? raw["rules"] : {};
+  for (const [tool, label] of Object.entries(RETIRED_TOOL_SETTINGS)) {
+    const setting = settings[tool];
+    if (!isPlainObject(setting) || setting["enabled"] === false) continue;
+    diagnostics.push({
+      level: "warning",
+      source,
+      path: formatPath(["rules", tool]),
+      message: `Chaperone no longer runs ${label} (since 0.15.0), so this setting does nothing: run ${label} in the project's own scripts and CI, then remove it`,
     });
   }
 

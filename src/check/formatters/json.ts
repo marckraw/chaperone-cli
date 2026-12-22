@@ -1,5 +1,5 @@
 import type { BaselineEntry } from "../baseline/baseline.ts";
-import type { CheckResult, CheckSummary, ConfigDiagnostic, RuleSummary, RunnerSummary } from "../types.ts";
+import type { CheckResult, CheckSummary, ConfigDiagnostic, RuleSummary } from "../types.ts";
 import { baselinedCounts, describeGaps } from "./shared.ts";
 
 export interface JsonFormatOptions {
@@ -14,7 +14,7 @@ export interface JsonOutput {
   success: boolean;
   /** "passed", "passed-with-gaps" (something was skipped) or "failed" */
   status: "passed" | "passed-with-gaps" | "failed";
-  /** What was not checked (skipped tools, ...), so a pass is never mistaken for a full pass */
+  /** What was not checked (rules without files, ...), so a pass is never mistaken for a full pass */
   gaps: string[];
   summary: {
     totalFiles: number;
@@ -38,8 +38,6 @@ export interface JsonOutput {
   >;
   /** Configuration warnings */
   diagnostics: ConfigDiagnostic[];
-  /** What each tool runner did, including why it was skipped */
-  runners: RunnerSummary[];
   /** What each custom rule did; status "no-files" means its globs matched nothing */
   rules: RuleSummary[];
   /** Rules switched off with `disabled: true` */
@@ -55,7 +53,7 @@ export interface JsonOutput {
     baselined: { errors: number; warnings: number; results: JsonResult[] };
     /** Entries that no longer occur: `chaperone baseline` removes them */
     stale: BaselineEntry[];
-    /** Entries that did not occur, but whose tool or file was not checked in this run */
+    /** Entries that did not occur, but whose file was not checked in this run */
     unverified: BaselineEntry[];
     /**
      * Entries written by Chaperone 0.14.2 or older for a count rule with a custom message: they do
@@ -73,7 +71,6 @@ export interface JsonResult {
   column?: number;
   severity: "error" | "warning";
   source?: string;
-  fixable?: boolean;
   suggestion?: string;
   context?: Record<string, unknown>;
 }
@@ -87,7 +84,6 @@ function toJsonResult(r: CheckResult): JsonResult {
     column: r.column,
     severity: r.severity,
     source: r.source,
-    fixable: r.fixable,
     suggestion: r.suggestion,
     context: r.context,
   };
@@ -114,7 +110,6 @@ export function formatJson(summary: CheckSummary, options: JsonFormatOptions = {
     results: listed.map(toJsonResult),
     bySource: {},
     diagnostics: summary.diagnostics ?? [],
-    runners: summary.runners ?? [],
     rules: summary.rules ?? [],
     disabledRules: summary.disabledRules ?? [],
     since: summary.since,
