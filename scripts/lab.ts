@@ -105,7 +105,7 @@ export function newlyReportedBy(before: readonly Finding[], after: readonly Find
   return [...rules].sort();
 }
 
-/** What is different from the run before, one line each. Timing counts from a quarter and 50 ms. */
+/** What is different from the run before, one line each. Timing counts from a quarter and 150 ms: less is noise. */
 export function changesSince(before: LabRun, now: LabRun): string[] {
   const changes: string[] = [];
   if (before.commit !== now.commit) changes.push("the app is at another commit");
@@ -128,7 +128,7 @@ export function changesSince(before: LabRun, now: LabRun): string[] {
     if (!names.has(old.name)) changes.push(`case removed: ${old.name}`);
   }
   const difference = now.milliseconds - before.milliseconds;
-  if (Math.abs(difference) > Math.max(50, before.milliseconds / 4)) {
+  if (Math.abs(difference) > Math.max(150, before.milliseconds / 4)) {
     changes.push(`${difference < 0 ? "faster" : "SLOWER"}: ${seconds(before.milliseconds)} → ${seconds(now.milliseconds)}`);
   }
   return changes;

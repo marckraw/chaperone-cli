@@ -51,7 +51,7 @@ test("newlyReportedBy counts per rule and file, and ignores what was there befor
 
 describe("changesSince", () => {
   test("says nothing when nothing changed, or when only the timing wobbled", () => {
-    assert.deepEqual(changesSince(run, { ...run, milliseconds: 140 }), []);
+    assert.deepEqual(changesSince(run, { ...run, milliseconds: 230 }), []);
   });
 
   test("names what got better and what got worse", () => {
