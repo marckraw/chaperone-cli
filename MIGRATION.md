@@ -280,6 +280,10 @@ The built-in presets use the new types, and their rules keep their ids. If you r
 
 In both, `preset/feature-public-api` is gone: that rule checks it now. If you switched it off, `check` warns that there's nothing to switch off.
 
+**`chaperone init` suggests presets, and `init --yes` adds every one that fits.** Before, it wrote a config without rules. Only a script that runs `init --yes` in new projects needs a look: what it writes can now find something.
+
+There are new presets that can take the place of rules you copied between projects: `chaperone/cli`, `chaperone/npm-package` and `chaperone/no-comments`. Nothing changes until you add them.
+
 ## Comments are skipped
 
 **Rules that look for code (`only-in`, and `has` in `files`) skip comments** in JavaScript and TypeScript files. Before, `// don't call fetch() here` broke a rule against `fetch(`.
