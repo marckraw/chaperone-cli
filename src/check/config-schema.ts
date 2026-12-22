@@ -149,6 +149,10 @@ const baseRuleShape = {
 
 const caseTransform = z.enum(CASE_TRANSFORMS).describe("Case a capture is converted to: fan-stack → FanStack, fanStack, fan-stack, fan_stack");
 
+const patternScope = z
+  .enum(["code", "file"])
+  .describe('Where the pattern looks: "code" (default) skips comments in JavaScript and TypeScript files, "file" does not');
+
 const pairShape = z.object({
   from: nonEmpty.describe("Regex applied to the file path"),
   to: z.string().describe("Replacement producing the companion path"),
@@ -181,6 +185,7 @@ export const RULE_SCHEMAS = {
     files: nonEmpty.describe("Glob for files to scan"),
     message: z.string().describe("Violation message"),
     mustMatch: z.boolean().optional().describe("true: pattern must be present; false (default): must be absent"),
+    in: patternScope.optional(),
     reportOnce: z.boolean().optional().describe("Report only the first match per file"),
     flags: z
       .string()
@@ -311,6 +316,7 @@ export const RULE_SCHEMAS = {
       .array(
         z.object({
           pattern: nonEmpty,
+          in: patternScope.optional(),
           allowedIn: stringList.optional(),
           message: z.string().optional(),
         })
@@ -623,6 +629,20 @@ interface RuleIssueSink {
   warning(message: string, path?: PathSegment[]): void;
 }
 
+/** A pattern that starts with what only a comment holds: `//`, `/*`, TODO, @ts-ignore, eslint-disable. */
+const STARTS_WITH_COMMENT =
+  /^(?:\^|\\s[*+]|\\b|\(\?:|\()*(?:\/\/|\\\/\\\/|\\?\/\\\*|TODO\b|FIXME\b|HACK\b|XXX\b|@ts-(?:ignore|expect-error|nocheck)|(?:eslint|oxlint|biome|prettier|stylelint)-(?:disable|ignore))/;
+
+/** Such a rule would check nothing, and never say so. */
+function warnWhenOnlyInComments(entry: Record<string, unknown>, path: PathSegment[], sink: RuleIssueSink): void {
+  const pattern = entry["pattern"];
+  if (typeof pattern !== "string" || entry["in"] !== undefined || !STARTS_WITH_COMMENT.test(pattern)) return;
+  sink.warning(
+    `"pattern" /${pattern}/ looks for a comment, and comments are skipped; add "in": "file" to find it there (or "in": "code" if it is meant for code)`,
+    [...path, "pattern"]
+  );
+}
+
 /**
  * Checks the zod shapes cannot express: regex and glob syntax, cross-field requirements.
  */
@@ -668,6 +688,7 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
       const effectiveFlags = typeof flags === "string" ? flags.replace(/[gy]/g, "") : "m";
       regex(["pattern"], effectiveFlags);
       const pattern = rule["pattern"];
+      warnWhenOnlyInComments(rule, [], sink);
       if (typeof pattern === "string" && compileCheck(pattern, effectiveFlags) === null) {
         if (new RegExp(pattern, effectiveFlags).test("")) {
           sink.warning(
@@ -795,8 +816,9 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
         regex(["restrictions", index, "source"]);
         globList(["restrictions", index, "allowedIn"]);
       });
-      checkPatterns.forEach((_, index) => {
+      checkPatterns.forEach((entry: unknown, index) => {
         regex(["checkPatterns", index, "pattern"]);
+        if (isPlainObject(entry)) warnWhenOnlyInComments(entry, ["checkPatterns", index], sink);
         globList(["checkPatterns", index, "allowedIn"]);
       });
       if (restrictions.length === 0 && checkPatterns.length === 0) {

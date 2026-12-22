@@ -168,6 +168,26 @@ describe("forbidden-import", () => {
     assert.strictEqual((await runForbiddenImportRule({ ...FORBIDDEN, includeTypeImports: true }, { cwd, ...OPTIONS })).results.length, 2);
   });
 
+  test("checkPatterns skip comments, unless in is \"file\"", async () => {
+    const cwd = makeProject({ "src/a.ts": "// invoke(1)\ninvoke(2); // invoke(2)\n", "src/b.ts": "/** never invoke() here */\n" });
+    const run = async (scope?: "code" | "file") => {
+      const { results } = await runForbiddenImportRule(
+        {
+          type: "forbidden-import",
+          id: "invoke",
+          severity: "error",
+          files: "src/**/*.ts",
+          checkPatterns: [{ pattern: "\\binvoke\\(", ...(scope && { in: scope }) }],
+        },
+        { cwd, include: [], exclude: [] }
+      );
+      return results.map((result) => `${result.file}:${result.line}`);
+    };
+    assert.deepEqual(await run(), ["src/a.ts:2"]);
+    assert.deepEqual(await run("code"), ["src/a.ts:2"]);
+    assert.deepEqual(await run("file"), ["src/a.ts:1", "src/b.ts:1"]);
+  });
+
   test("checkPatterns flag code usage outside allowedIn", async () => {
     const cwd = makeProject({
       "src/a.api.ts": "invoke('x');\n",

@@ -1,6 +1,8 @@
 import { matchGlob } from "../../utils/glob.ts";
+import { regexMatches } from "../../utils/text.ts";
 import type { CheckResult, ForbiddenImportRule } from "../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { codeMatches } from "./utils/code-matches.ts";
 import { getRuleContext } from "./utils/rule-context.ts";
 
 function compileRegex(pattern: string): RegExp | null {
@@ -100,37 +102,32 @@ export async function runForbiddenImportRule(
           };
         }
 
-        // Use global flag to find all occurrences
+        const isAllowed = (checkPattern.allowedIn ?? []).some((glob) => matchGlob(file, glob));
+        if (isAllowed) continue;
+
+        // Only the first match per file and pattern is reported, to avoid noise
         const globalRegex = new RegExp(checkPattern.pattern, "g");
-        let patternMatch: RegExpExecArray | null;
+        const matches =
+          checkPattern.in === "file"
+            ? regexMatches(content, globalRegex, { includeEmpty: true })
+            : codeMatches(content, globalRegex, () => context.comments(file), { includeEmpty: true });
+        const first = matches.next();
+        if (first.done) continue;
 
-        while ((patternMatch = globalRegex.exec(content)) !== null) {
-          const isAllowed = (checkPattern.allowedIn ?? []).some((glob) =>
-            matchGlob(file, glob)
-          );
-          if (!isAllowed) {
-            // Calculate line number
-            const before = content.slice(0, patternMatch.index);
-            const line = before.split("\n").length;
-
-            results.push({
-              file,
-              rule: `forbidden-import/${rule.id}`,
-              message:
-                checkPattern.message ||
-                rule.message ||
-                `Pattern "${checkPattern.pattern}" is not allowed in this file`,
-              severity: rule.severity,
-              source: "custom",
-              line,
-              context: {
-                matchedText: patternMatch[0],
-              },
-            });
-          }
-          // Break after first match per file per pattern to avoid noise
-          break;
-        }
+        results.push({
+          file,
+          rule: `forbidden-import/${rule.id}`,
+          message:
+            checkPattern.message ||
+            rule.message ||
+            `Pattern "${checkPattern.pattern}" is not allowed in this file`,
+          severity: rule.severity,
+          source: "custom",
+          line: content.slice(0, first.value.index).split("\n").length,
+          context: {
+            matchedText: first.value[0],
+          },
+        });
       }
     }
   }

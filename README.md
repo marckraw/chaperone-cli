@@ -314,10 +314,25 @@ Forbid (default) or require a pattern in files.
 | `message` | Yes | Violation message. |
 | `mustMatch` | No | `false` (default): the pattern must not appear. `true`: every file must contain it. |
 | `flags` | No | RegExp flags. **Default `"m"`**, so `^` and `$` match at every line start and end. Setting `flags` replaces the default: `""` makes `^`/`$` match only the start/end of the file, `"im"` adds case-insensitive matching. `g` is always added; supported: `d`, `i`, `m`, `s`, `u`, `v`. |
+| `in` | No | `"code"` (default): matches in comments don't count. `"file"`: they do. See below. |
 | `reportOnce` | No | Report only the first match per file. |
 | `forbidden` | No | **Deprecated** alias: `forbidden: true` means `mustMatch: false` (a warning suggests the replacement). |
 
 Each violation points at the first non-whitespace character of the match and includes the matched text and the surrounding lines. A pattern that can match an empty string, such as `TODO|`, would match everywhere: validation warns about it and its zero-length matches are ignored, so only real `TODO`s are reported. Lookaheads such as `(?=console\.log)` work normally.
+
+**Comments are skipped**, so a comment may name what the rule forbids, and a commented-out line doesn't satisfy `mustMatch`:
+
+```ts
+// Don't call fetch() here.           not reported
+const user = load(id); // no fetch()  not reported
+const user = fetch(url);              reported
+```
+
+- For a rule *about* comments (`TODO`, `@ts-ignore`, a license header), set `"in": "file"`. Validation warns when a pattern starts with one of these and `in` isn't set.
+- What counts is where the match starts, so start the pattern at what you look for: `^.*fetch\(` starts at the line, not at `fetch`. The pattern still sees the whole file, so a lookbehind can ask for a comment.
+- A match that starts in a block comment and runs past its end is reported.
+- Text in quotes counts as code.
+- This works in JavaScript and TypeScript files (JSX included). In any other file, such as CSS or YAML, the pattern sees everything.
 
 ### `file-pairing`
 
@@ -566,6 +581,7 @@ Restrict which files may import a module or use a code pattern.
 ```
 
 - At least one `restrictions` or `checkPatterns` entry is required. `allowedIn` defaults to `[]` (allowed nowhere) and supports braces.
+- `checkPatterns` skip comments, as [`regex`](#regex) does. Set `"in": "file"` on an entry to look in comments too.
 - `source` is a regex matched against the import specifier as written. Static imports, side-effect imports (`import "x"`), re-exports (`export * from`, `export { x } from`), dynamic `import("x")` and `require("x")` are all checked; imports in comments, strings and template literals are not.
 - `includeTypeImports` (default `false`): type-only imports (`import type`, `export type { X } from`, `import { type X }` when every specifier is a type, `typeof import("x")`) are ignored unless enabled.
 

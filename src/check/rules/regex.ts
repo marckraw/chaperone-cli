@@ -1,6 +1,7 @@
 import { createLineIndex, matchesEmptyString, regexMatches, truncate } from "../../utils/text.ts";
 import type { CheckResult, RegexRule } from "../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "./types.ts";
+import { codeMatches, matchOffset } from "./utils/code-matches.ts";
 import { getRuleContext } from "./utils/rule-context.ts";
 
 /**
@@ -66,9 +67,14 @@ export async function runRegexRule(
       continue;
     }
 
+    const matches =
+      rule.in === "file"
+        ? regexMatches(content, regex, { includeEmpty })
+        : codeMatches(content, regex, () => context.comments(file), { includeEmpty });
+
     if (mustMatch) {
       // Pattern MUST be present
-      const first = regexMatches(content, regex, { includeEmpty }).next();
+      const first = matches.next();
       if (first.done) {
         results.push({
           file,
@@ -87,11 +93,9 @@ export async function runRegexRule(
 
     // Pattern must NOT be present (default)
     const lines = createLineIndex(content);
-    for (const match of regexMatches(content, regex, { includeEmpty })) {
-      // Point at the first non-whitespace character: with `^\s*...` the match can start on a blank line
+    for (const match of matches) {
       const text = match[0];
-      const leading = text.length - text.trimStart().length;
-      const offset = leading < text.length ? match.index + leading : match.index;
+      const offset = matchOffset(match);
       const lineNumber = lines.lineAt(offset);
 
       // Surrounding lines for context

@@ -231,6 +231,8 @@ export interface RegexRule extends BaseRule, AIGeneratedMetadata {
   files: string; // Glob for files
   message: string;
   mustMatch?: boolean; // true = must exist, false = must NOT exist (default)
+  /** "code" (default): skip matches in comments. "file": the whole file, comments included. */
+  in?: "code" | "file";
   reportOnce?: boolean; // true = report only first match per file (useful for file-level rules like "must use .tsx")
   /** RegExp flags (default "m": ^ and $ match per line). "g" is always added. */
   flags?: string;
@@ -333,6 +335,7 @@ export interface ForbiddenImportRule extends BaseRule, AIGeneratedMetadata {
   }>;
   checkPatterns?: Array<{
     pattern: string; // Regex matching code usage (e.g., "\\binvoke\\(")
+    in?: "code" | "file"; // default: "code", which skips matches in comments
     allowedIn?: string[]; // default: nowhere
     message?: string;
   }>;
