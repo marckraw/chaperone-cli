@@ -75,7 +75,7 @@ npx --no -- chaperone init
 npx --no -- chaperone check
 ```
 
-The `init` command scans your project, detects existing tools (TypeScript, ESLint, Prettier, package manager), and creates a `.chaperone.json` config file.
+The `init` command scans your project, detects the tools it has (TypeScript, ESLint, typescript-eslint, Prettier, Biome, oxlint, oxfmt and the package manager), and creates a `.chaperone.json` config file. It looks for each tool's config file, or its package in `package.json`, and runs none of them.
 
 `chaperone check` runs the rules in that file and nothing else, so run it next to your other checks, for example in `package.json`:
 

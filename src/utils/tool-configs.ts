@@ -43,3 +43,19 @@ export const PRETTIER_CONFIG_FILES = [
   "prettier.config.mts",
   "prettier.config.cts",
 ] as const;
+
+export const BIOME_CONFIG_FILES = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"] as const;
+
+export const OXLINT_CONFIG_FILES = [
+  ".oxlintrc.json",
+  ".oxlintrc.jsonc",
+  "oxlint.config.ts",
+  "oxlint.config.mts",
+] as const;
+
+export const OXFMT_CONFIG_FILES = [
+  ".oxfmtrc.json",
+  ".oxfmtrc.jsonc",
+  "oxfmt.config.ts",
+  "oxfmt.config.mts",
+] as const;

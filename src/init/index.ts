@@ -10,6 +10,7 @@ import type {
   ChaperoneConfig,
   DetectionResult,
   InitOptions,
+  ToolDetection,
 } from "./types.ts";
 
 const CONFIG_VERSION = "1.0.0";
@@ -19,46 +20,43 @@ const DEFAULT_INCLUDE = ["src/**/*"];
 const DEFAULT_EXCLUDE: string[] = [];
 
 /**
- * Print detection results to console
+ * What was found, one line per tool, and nothing about the tools that were not.
  */
+export function describeDetection(detection: DetectionResult): string[] {
+  const { typescript, eslint, typescriptEslint, prettier, biome, oxlint, oxfmt, packageManager } = detection;
+  const lines: string[] = [];
+  const add = (label: string, tool: ToolDetection, details: string[] = []) => {
+    if (!tool.detected) return;
+    lines.push(`✓ ${label} (${tool.configPath})${details.length > 0 ? ` - ${details.join(", ")}` : ""}`);
+  };
+
+  add("TypeScript", typescript, [
+    ...(typescript.settings?.strict ? ["strict mode"] : []),
+    ...(typescript.settings?.target ? [`target: ${typescript.settings.target}`] : []),
+  ]);
+  add("ESLint", eslint, [eslint.configFormat === "flat" ? "flat config" : "legacy config"]);
+  add("typescript-eslint", typescriptEslint);
+  add("Prettier", prettier);
+  add("Biome", biome);
+  add("oxlint", oxlint);
+  add("oxfmt", oxfmt);
+  if (packageManager) {
+    lines.push(`✓ Package Manager: ${packageManager.name}`);
+  }
+  return lines;
+}
+
 function printDetectionResults(detection: DetectionResult): void {
+  const lines = describeDetection(detection);
   console.log("");
-  console.log("Detected tools:");
-
-  // TypeScript
-  if (detection.typescript.detected) {
-    const settings = detection.typescript.settings;
-    const details: string[] = [];
-    if (settings?.strict) details.push("strict mode");
-    if (settings?.target) details.push(`target: ${settings.target}`);
-    const detailStr = details.length > 0 ? ` - ${details.join(", ")}` : "";
-    console.log(`  ✓ TypeScript (${detection.typescript.configPath})${detailStr}`);
+  if (lines.length === 0) {
+    console.log("Detected tools: none");
   } else {
-    console.log("  ✗ TypeScript (not found)");
+    console.log("Detected tools (Chaperone does not run them):");
+    for (const line of lines) {
+      console.log(`  ${line}`);
+    }
   }
-
-  // ESLint
-  if (detection.eslint.detected) {
-    const format = detection.eslint.configFormat === "flat" ? "flat config" : "legacy config";
-    console.log(`  ✓ ESLint (${detection.eslint.configPath}) - ${format}`);
-  } else {
-    console.log("  ✗ ESLint (not found)");
-  }
-
-  // Prettier
-  if (detection.prettier.detected) {
-    console.log(`  ✓ Prettier (${detection.prettier.configPath})`);
-  } else {
-    console.log("  ✗ Prettier (not found)");
-  }
-
-  // Package Manager
-  if (detection.packageManager) {
-    console.log(`  ✓ Package Manager: ${detection.packageManager.name}`);
-  } else {
-    console.log("  ✗ Package Manager (not detected)");
-  }
-
   console.log("");
 }
 
@@ -70,12 +68,17 @@ function buildConfig(
   include: string[],
   exclude: string[]
 ): ChaperoneConfig {
+  const { typescriptEslint, biome, oxlint, oxfmt } = detection;
   return {
     version: CONFIG_VERSION,
     project: {
       typescript: detection.typescript,
       eslint: detection.eslint,
       prettier: detection.prettier,
+      ...(typescriptEslint.detected && { typescriptEslint }),
+      ...(biome.detected && { biome }),
+      ...(oxlint.detected && { oxlint }),
+      ...(oxfmt.detected && { oxfmt }),
       packageManager: detection.packageManager,
     },
     rules: {},
@@ -209,4 +212,5 @@ export type {
   ESLintDetection,
   PrettierDetection,
   PackageManagerDetection,
+  ToolDetection,
 } from "./types.ts";

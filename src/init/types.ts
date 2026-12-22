@@ -26,6 +26,12 @@ export interface PrettierDetection {
   configPath?: string;
 }
 
+/** A tool found by its config file or, without one, by its package in package.json (`configPath` is then "package.json"). */
+export interface ToolDetection {
+  detected: boolean;
+  configPath?: string;
+}
+
 export type PackageManagerName = "bun" | "pnpm" | "yarn" | "npm";
 
 export interface PackageManagerDetection {
@@ -36,7 +42,11 @@ export interface PackageManagerDetection {
 export interface DetectionResult {
   typescript: TypeScriptDetection;
   eslint: ESLintDetection;
+  typescriptEslint: ToolDetection;
   prettier: PrettierDetection;
+  biome: ToolDetection;
+  oxlint: ToolDetection;
+  oxfmt: ToolDetection;
   packageManager: PackageManagerDetection | null;
 }
 
@@ -44,6 +54,11 @@ export interface ProjectConfig {
   typescript: TypeScriptDetection;
   eslint: ESLintDetection;
   prettier: PrettierDetection;
+  /** This one and the next three are written only when they were found */
+  typescriptEslint?: ToolDetection;
+  biome?: ToolDetection;
+  oxlint?: ToolDetection;
+  oxfmt?: ToolDetection;
   packageManager: PackageManagerDetection | null;
 }
 
