@@ -4,6 +4,9 @@ export const reactLayeredPreset: ChaperonePreset = {
   name: "react-layered",
   description:
     "Enforces a layered React architecture with Feature-Sliced Design conventions",
+  settings: {
+    root: { description: "The folder that holds the layers", default: "src" },
+  },
   rules: {
     custom: [
       {
@@ -23,29 +26,29 @@ export const reactLayeredPreset: ChaperonePreset = {
         severity: "error",
         layers: {
           shared: {
-            files: "src/shared/**/*.{ts,tsx}",
+            files: "{{root}}/shared/**/*.{ts,tsx}",
             mayUse: [],
           },
           entities: {
-            files: "src/entities/**/*.{ts,tsx}",
+            files: "{{root}}/entities/**/*.{ts,tsx}",
             mayUse: ["shared"],
           },
           // Without "features" in mayUse, one feature can't import another
           features: {
-            files: "src/features/**/*.{ts,tsx}",
-            modules: "src/features/*",
+            files: "{{root}}/features/**/*.{ts,tsx}",
+            modules: "{{root}}/features/*",
             mayUse: ["shared", "entities"],
           },
           widgets: {
-            files: "src/widgets/**/*.{ts,tsx}",
+            files: "{{root}}/widgets/**/*.{ts,tsx}",
             mayUse: ["shared", "entities", "features"],
           },
           app: {
-            files: "src/app/**/*.{ts,tsx}",
+            files: "{{root}}/app/**/*.{ts,tsx}",
             mayUse: ["shared", "entities", "features", "widgets"],
           },
         },
-        files: "src/**/*.{ts,tsx}",
+        files: "{{root}}/**/*.{ts,tsx}",
       },
       {
         type: "files",
@@ -60,9 +63,9 @@ export const reactLayeredPreset: ChaperonePreset = {
         },
         severity: "error",
         gone: {
-          "src/components/**/*": "Put it in src/features/<feature>/ui/",
-          "src/hooks/**/*": "Put it in src/features/<feature>/model/",
-          "src/lib/**/*": "Put it in src/shared/lib/",
+          "{{root}}/components/**/*": "Put it in {{root}}/features/<feature>/ui/",
+          "{{root}}/hooks/**/*": "Put it in {{root}}/features/<feature>/model/",
+          "{{root}}/lib/**/*": "Put it in {{root}}/shared/lib/",
         },
       },
       {
@@ -77,7 +80,7 @@ export const reactLayeredPreset: ChaperonePreset = {
           ],
         },
         severity: "error",
-        files: "src/**/*.presentational.tsx",
+        files: "{{root}}/**/*.presentational.tsx",
         code: [
           "\\buseEffect\\s*\\(",
           "\\buseState\\s*\\(",
@@ -98,7 +101,7 @@ export const reactLayeredPreset: ChaperonePreset = {
           ],
         },
         severity: "error",
-        files: "src/**/*.pure.ts",
+        files: "{{root}}/**/*.pure.ts",
         code: [
           "\\buseEffect\\s*\\(",
           "\\buseState\\s*\\(",
@@ -120,7 +123,7 @@ export const reactLayeredPreset: ChaperonePreset = {
           ],
         },
         severity: "warning",
-        files: "src/**/*.pure.ts",
+        files: "{{root}}/**/*.pure.ts",
         needs: "*.pure.test.ts",
       },
     ],

@@ -4,6 +4,9 @@ export const layeredArchitecturePreset: ChaperonePreset = {
   name: "layered-architecture",
   description:
     "Enforces FSD-style layered architecture with import boundaries, public APIs, and legacy directory retirement",
+  settings: {
+    root: { description: "The folder that holds the layers", default: "src" },
+  },
   rules: {
     custom: [
       // ── Layer import boundaries ──────────────────────────────────
@@ -24,29 +27,29 @@ export const layeredArchitecturePreset: ChaperonePreset = {
         severity: "error",
         layers: {
           shared: {
-            files: "src/shared/**/*.{ts,tsx}",
+            files: "{{root}}/shared/**/*.{ts,tsx}",
             mayUse: [],
           },
           entities: {
-            files: "src/entities/**/*.{ts,tsx}",
+            files: "{{root}}/entities/**/*.{ts,tsx}",
             mayUse: ["shared"],
           },
           // Without "features" in mayUse, one feature can't import another
           features: {
-            files: "src/features/**/*.{ts,tsx}",
-            modules: "src/features/*",
+            files: "{{root}}/features/**/*.{ts,tsx}",
+            modules: "{{root}}/features/*",
             mayUse: ["shared", "entities"],
           },
           widgets: {
-            files: "src/widgets/**/*.{ts,tsx}",
+            files: "{{root}}/widgets/**/*.{ts,tsx}",
             mayUse: ["shared", "entities", "features"],
           },
           app: {
-            files: "src/app/**/*.{ts,tsx}",
+            files: "{{root}}/app/**/*.{ts,tsx}",
             mayUse: ["shared", "entities", "features", "widgets"],
           },
         },
-        files: "src/**/*.{ts,tsx}",
+        files: "{{root}}/**/*.{ts,tsx}",
       },
 
       // ── Public API enforcement for entities ──────────────────────
@@ -62,8 +65,8 @@ export const layeredArchitecturePreset: ChaperonePreset = {
           ],
         },
         severity: "error",
-        layers: { entities: { modules: "src/entities/*" } },
-        files: "src/**/*.{ts,tsx}",
+        layers: { entities: { modules: "{{root}}/entities/*" } },
+        files: "{{root}}/**/*.{ts,tsx}",
       },
 
       // ── Block legacy directories ─────────────────────────────────
@@ -80,9 +83,9 @@ export const layeredArchitecturePreset: ChaperonePreset = {
         },
         severity: "error",
         gone: {
-          "src/components/**/*": "Put it in src/shared/ui/ or src/features/<feature>/ui/",
-          "src/hooks/**/*": "Put it in src/shared/hooks/ or src/features/<feature>/model/",
-          "src/lib/**/*": "Put it in src/shared/lib/",
+          "{{root}}/components/**/*": "Put it in {{root}}/shared/ui/ or {{root}}/features/<feature>/ui/",
+          "{{root}}/hooks/**/*": "Put it in {{root}}/shared/hooks/ or {{root}}/features/<feature>/model/",
+          "{{root}}/lib/**/*": "Put it in {{root}}/shared/lib/",
         },
       },
     ],

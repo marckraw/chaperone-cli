@@ -1,13 +1,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { PIN_FIELD, VERSION_HOME } from "../launcher/pin.ts";
-import { getBuiltInPreset, listBuiltInPresets } from "../presets/index.ts";
+import { getBuiltInPreset, listBuiltInPresets, type ChaperonePreset } from "../presets/index.ts";
 import {
   formatDiagnostic,
   formatPath,
   validateConfigShape,
   validateRule,
 } from "./config-schema.ts";
+import { didYouMean } from "../utils/suggest.ts";
+import { fillPreset } from "./preset-settings.ts";
 import {
   DEFAULT_CONFIG,
   DEFAULT_EXCLUDE,
@@ -69,8 +71,8 @@ interface LoadState {
   sources: ConfigSource[];
   /** Rule ids defined by sources loaded so far (used for override hints) */
   knownIds: Set<string>;
-  /** Presets already loaded (built-in names and absolute paths): each is applied once */
-  loadedPresets: Set<string>;
+  /** Presets already loaded (built-in names and absolute paths) and their settings: each is applied once */
+  loadedPresets: Map<string, { raw: Record<string, unknown> | undefined; settings: string; from: string }>;
 }
 
 function displayPath(cwd: string, absolutePath: string): string {
@@ -115,7 +117,8 @@ function addSource(
   label: string,
   baseDir: string | null,
   ancestry: string[],
-  state: LoadState
+  state: LoadState,
+  exampleRules: ReadonlyMap<string, unknown> = new Map()
 ): void {
   state.diagnostics.push(...validateConfigShape(raw, label));
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -133,22 +136,26 @@ function addSource(
     });
   }
 
+  if (!isPreset && "settings" in raw) {
+    state.diagnostics.push({
+      level: "error",
+      source: label,
+      path: "settings",
+      message: 'only a preset has "settings". Give a preset its values in "extends": { "preset": "...", "settings": { ... } }',
+    });
+  }
+
   // SAFETY: compatibility: kept as in 1.x; the input is not validated here. validateConfigShape
   // above records a field of the wrong shape as an error, and the loader throws on any error before
   // sources are merged. Until then only `extends` and `rules.custom` are read, and both are checked
   // again below.
-  const config = raw as Partial<ChaperoneConfig> & { extends?: string | string[] };
-  const extendsList =
-    typeof config.extends === "string"
-      ? [config.extends]
-      : Array.isArray(config.extends)
-        ? config.extends
-        : [];
+  const config = raw as Partial<ChaperoneConfig>;
+  const extendsList: unknown[] = Array.isArray(config.extends) ? config.extends : [config.extends ?? []].flat();
 
-  extendsList.forEach((specifier, index) => {
-    if (typeof specifier === "string") {
-      resolveExtends(specifier, label, `extends[${index}]`, baseDir, ancestry, state);
-    }
+  extendsList.forEach((entry, index) => {
+    const path = `extends[${index}]`;
+    const reference = readReference(entry, label, path, state);
+    if (reference) resolveExtends(reference, label, path, baseDir, ancestry, state);
   });
 
   const rules: CustomRule[] = [];
@@ -186,7 +193,11 @@ function addSource(
         });
       }
       if (id) seenInSource.add(id);
-      if (validation.rule) rules.push(validation.rule);
+      if (validation.rule) {
+        const forExamples = id === null ? undefined : exampleRules.get(id);
+        const exampleRule = forExamples === undefined ? undefined : validateRule(forExamples, label, path).rule;
+        rules.push(exampleRule ? { ...validation.rule, exampleRule } : validation.rule);
+      }
     });
   }
 
@@ -196,8 +207,28 @@ function addSource(
   state.sources.push({ label, config, rules });
 }
 
+interface Reference {
+  specifier: string;
+  settings: Record<string, unknown>;
+}
+
+/** One entry of `extends`; undefined when the config's own check already says what is wrong with it. */
+function readReference(entry: unknown, source: string, path: string, state: LoadState): Reference | undefined {
+  if (typeof entry === "string") return { specifier: entry, settings: {} };
+  if (typeof entry !== "object" || entry === null || !("preset" in entry) || typeof entry.preset !== "string") return undefined;
+
+  const { preset: specifier, settings = {}, ...others }: { preset: string; settings?: unknown } = { ...entry, preset: entry.preset };
+  const problems = Object.keys(others).map(
+    (key) => `unknown field "${key}"${didYouMean(key, ["preset", "settings"])}: an entry has "preset" and "settings"`
+  );
+  const values = typeof settings === "object" && settings !== null && !Array.isArray(settings) ? { ...settings } : undefined;
+  if (values === undefined) problems.push('"settings" must be an object, with a value for each setting');
+  for (const message of problems) state.diagnostics.push({ level: "error", source, path, message });
+  return values === undefined || problems.length > 0 ? undefined : { specifier, settings: values };
+}
+
 function resolveExtends(
-  specifier: string,
+  { specifier, settings }: Reference,
   fromLabel: string,
   path: string,
   baseDir: string | null,
@@ -206,6 +237,36 @@ function resolveExtends(
 ): void {
   const fail = (message: string) =>
     state.diagnostics.push({ level: "error", source: fromLabel, path, message });
+
+  // A preset reached through several `extends` paths is applied once, at its first position, so a
+  // later copy cannot undo overrides made in between. With other settings it would be another
+  // preset with the same rule ids, and one of the two would be lost.
+  const apply = (key: string, label: string, folder: string | null, builtIn?: ChaperonePreset): void => {
+    const loaded = state.loadedPresets.get(key);
+    if (loaded) {
+      // What is wrong with the preset itself was said the first time
+      if (loaded.raw === undefined) return;
+      const again = fillPreset(loaded.raw, settings, label);
+      again.errors.forEach(fail);
+      if (again.errors.length === 0 && loaded.settings !== JSON.stringify(again.values)) {
+        fail(`${label} is already used with other settings, by ${loaded.from}: use it once, with the settings of both`);
+      }
+      return;
+    }
+
+    const value = builtIn ?? parseJsonFile(key, label, state);
+    const raw = typeof value === "object" && value !== null && !Array.isArray(value) ? { ...value } : undefined;
+    if (raw === undefined) {
+      state.loadedPresets.set(key, { raw, settings: "", from: fromLabel });
+      if (value !== undefined) addSource(value, label, folder, [...ancestry, key], state);
+      return;
+    }
+    const filled = fillPreset(raw, settings, label);
+    filled.errors.forEach(fail);
+    state.loadedPresets.set(key, { raw, settings: JSON.stringify(filled.values), from: fromLabel });
+    for (const message of filled.presetErrors) state.diagnostics.push({ level: "error", source: label, message });
+    if (filled.preset) addSource(filled.preset, label, folder, [...ancestry, key], state, rulesById(filled.forExamples));
+  };
 
   if (specifier.startsWith("chaperone/")) {
     const name = specifier.slice("chaperone/".length);
@@ -222,11 +283,7 @@ function resolveExtends(
       fail(`circular preset dependency: ${[...ancestry, specifier].join(" → ")}`);
       return;
     }
-    // A preset reached through several `extends` paths is applied once, at its first
-    // position, so a later copy cannot undo overrides made in between.
-    if (state.loadedPresets.has(specifier)) return;
-    state.loadedPresets.add(specifier);
-    addSource(preset, specifier, null, [...ancestry, specifier], state);
+    apply(specifier, specifier, null, preset);
     return;
   }
 
@@ -258,12 +315,19 @@ function resolveExtends(
     fail(`preset file not found: ${label}`);
     return;
   }
-  if (state.loadedPresets.has(absolutePath)) return;
-  state.loadedPresets.add(absolutePath);
+  apply(absolutePath, label, dirname(absolutePath));
+}
 
-  const raw = parseJsonFile(absolutePath, label, state);
-  if (raw === undefined) return;
-  addSource(raw, label, dirname(absolutePath), [...ancestry, absolutePath], state);
+/** The rules of a preset that hasn't been checked, by id */
+function rulesById(preset: Record<string, unknown> | undefined): Map<string, unknown> {
+  const rules = preset?.["rules"];
+  const custom: unknown = typeof rules === "object" && rules !== null && "custom" in rules ? rules.custom : [];
+  const byId = new Map<string, unknown>();
+  const list: unknown[] = Array.isArray(custom) ? custom : [];
+  for (const rule of list) {
+    if (typeof rule === "object" && rule !== null && "id" in rule && typeof rule.id === "string") byId.set(rule.id, rule);
+  }
+  return byId;
 }
 
 /**
@@ -338,7 +402,7 @@ function mergeSources(sources: ConfigSource[]): {
  */
 export function loadConfigWithDiagnostics(cwd: string, configPath?: string): LoadedConfig {
   const resolvedPath = configPath ? resolve(cwd, configPath) : join(cwd, CONFIG_FILENAME);
-  const state: LoadState = { cwd, diagnostics: [], sources: [], knownIds: new Set(), loadedPresets: new Set() };
+  const state: LoadState = { cwd, diagnostics: [], sources: [], knownIds: new Set(), loadedPresets: new Map() };
 
   if (!existsSync(resolvedPath)) {
     if (configPath) {

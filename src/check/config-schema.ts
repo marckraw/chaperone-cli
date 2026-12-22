@@ -407,14 +407,18 @@ const toolConfigSchema = z.object({
  * Top-level shape of a config file or local preset file.
  * `rules.custom` entries are validated individually by {@link validateRule}.
  */
+const presetWithSettings = z.looseObject({ preset: z.string() });
+
 export const configFileSchema = z.object({
   $schema: z.string().optional(),
   // Validated by checkPinValue (exact version, "did you mean" suggestions), not by zod.
   [PIN_FIELD]: z.unknown().optional().describe("The Chaperone version this project runs, e.g. \"0.10.0\""),
   name: z.string().optional(),
   description: z.string().optional(),
+  settings: z.record(z.string(), z.unknown()).optional().describe("In a preset: what a project can fill in"),
   version: z.string().optional(),
-  extends: z.union([z.string(), stringList]).optional(),
+  // The loader says what is wrong inside an entry; it knows the preset and its settings
+  extends: z.union([z.string(), presetWithSettings, z.array(z.union([z.string(), presetWithSettings]))]).optional(),
   project: z.looseObject({}).optional(),
   rules: z
     .object({

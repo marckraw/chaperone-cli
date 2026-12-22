@@ -158,6 +158,8 @@ export interface BaseRule {
   exclude?: string[]; // Glob patterns to exclude from this rule (e.g., ["**/*.test.ts", "src/generated/**"])
   disabled?: boolean; // Override a preset rule to disable it
   examples?: RuleExamples;
+  /** Set by the loader: this rule with the settings its preset's examples are written for */
+  exampleRule?: CustomRule;
 }
 
 /** One file a rule is tried on, and what is beside it. Paths are relative to the project root. */
@@ -489,6 +491,9 @@ export interface ProjectConfig {
   };
 }
 
+/** A preset by its name or path, with the project's settings for it when it takes any */
+export type PresetReference = string | { preset: string; settings?: Record<string, unknown> };
+
 /**
  * Full chaperone configuration
  */
@@ -496,7 +501,8 @@ export interface ChaperoneConfig {
   /** The Chaperone version this project runs (read by the launcher; only in the project's own config) */
   chaperoneVersion?: string;
   version: string;
-  extends?: string[]; // Preset specifiers (e.g., "chaperone/react-layered", "./local-preset.json")
+  /** Presets: "chaperone/react-layered", "./local-preset.json", or one of them with its settings */
+  extends?: PresetReference | PresetReference[];
   project?: ProjectConfig;
   rules?: RulesConfig;
   include?: string[];
