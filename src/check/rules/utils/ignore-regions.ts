@@ -17,7 +17,7 @@ export interface IgnoreMarkers {
 
 export const CHAPERONE_IGNORE: IgnoreMarkers = { start: "chaperone-ignore-start", end: "chaperone-ignore-end" };
 
-/** jscpd's own markers, honoured by duplicate-code so a jscpd setup moves over unchanged */
+/** jscpd's own markers, honoured by no-repeats of code so a jscpd setup moves over unchanged */
 export const JSCPD_IGNORE: IgnoreMarkers = { start: "jscpd:ignore-start", end: "jscpd:ignore-end" };
 
 /** A half-open offset range [start, end) */

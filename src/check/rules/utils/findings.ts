@@ -1,8 +1,7 @@
 import type { CheckResult } from "../../types.ts";
 
 /**
- * How the rules that report what they found (comment-integrity, unique-capture, repeated-literal,
- * duplicate-code) word a result: the rule's own `message` with the finding in parentheses, or the
+ * How the rules that report what they found (comment-integrity, no-repeats) word a result: the rule's own `message` with the finding in parentheses, or the
  * finding alone. Every place a finding involves goes in `context.locations`.
  */
 export function findingMessage(custom: string | undefined, finding: string): string {

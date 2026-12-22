@@ -159,7 +159,7 @@ describe("partly checked rules", () => {
 describe("locations", () => {
   test("every place of a repeated literal or a copy is listed in text and ai output, and kept in json", () => {
     const repeated = result({
-      rule: "repeated-literal/classes",
+      rule: "no-repeats/classes",
       message: '"a b c d" appears 3 times; at most 2 allowed',
       context: { matchedText: "a b c d", locations: ["src/a.tsx:1:42", "src/b.tsx:4:9", "src/c.tsx:7:3"] },
     });

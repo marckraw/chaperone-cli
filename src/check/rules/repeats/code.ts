@@ -1,29 +1,29 @@
-import { compileGlob } from "../../utils/glob.ts";
-import type { CheckResult, DuplicateCodeRule } from "../types.ts";
-import type { RuleResult, RuleRunnerOptions } from "./types.ts";
-import { findClones, type Clone, type CloneLocation } from "./utils/clones.ts";
-import { findingMessage } from "./utils/findings.ts";
-import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "./utils/ignore-regions.ts";
-import { getRuleContext } from "./utils/rule-context.ts";
+import { compileGlob } from "../../../utils/glob.ts";
+import type { CheckResult, RepeatedCodeRule } from "../../types.ts";
+import type { RuleResult, RuleRunnerOptions } from "../types.ts";
+import { findClones, type Clone, type CloneLocation } from "../utils/clones.ts";
+import { findingMessage } from "../utils/findings.ts";
+import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "../utils/ignore-regions.ts";
+import { getRuleContext } from "../utils/rule-context.ts";
 
-export const DUPLICATE_CODE_DEFAULTS = { minTokens: 100, minLines: 5 } as const;
+export const REPEATED_CODE_DEFAULTS = { minTokens: 100, minLines: 5 } as const;
 
 function place(location: CloneLocation): string {
   return `${location.file}:${location.startLine}-${location.endLine}`;
 }
 
 /**
- * Run a duplicate-code rule: no block of `minTokens` tokens (spanning `minLines` lines)
+ * no-repeats of code: no block of `minTokens` tokens (spanning `minLines` lines)
  * may appear twice across the matched files, unless the rule allows that pair of files.
  * Each copy is reported once, against the first place the block appears.
  */
-export async function runDuplicateCodeRule(rule: DuplicateCodeRule, options: RuleRunnerOptions): Promise<RuleResult> {
+export async function findRepeatedCode(rule: RepeatedCodeRule, options: RuleRunnerOptions): Promise<RuleResult> {
   const context = getRuleContext(options);
   const { index } = context;
   const files = index.glob(rule.files, rule.exclude ?? []);
-  const minTokens = rule.minTokens ?? DUPLICATE_CODE_DEFAULTS.minTokens;
-  const minLines = rule.minLines ?? DUPLICATE_CODE_DEFAULTS.minLines;
-  const ruleName = `duplicate-code/${rule.id}`;
+  const minTokens = rule.minTokens ?? REPEATED_CODE_DEFAULTS.minTokens;
+  const minLines = rule.minLines ?? REPEATED_CODE_DEFAULTS.minLines;
+  const ruleName = `no-repeats/${rule.id}`;
 
   const sources = files.flatMap((file) => {
     const content = index.read(file);
@@ -95,13 +95,4 @@ export async function runDuplicateCodeRule(rule: DuplicateCodeRule, options: Rul
   });
 
   return { ruleId: rule.id, results, filesChecked: files.length };
-}
-
-/**
- * Check if a rule is a DuplicateCodeRule
- */
-export function isDuplicateCodeRule(rule: unknown): rule is DuplicateCodeRule {
-  // SAFETY: reads `type` of the non-null object checked just before, to compare it; a missing
-  // `type` is undefined, which fails the comparison.
-  return typeof rule === "object" && rule !== null && (rule as DuplicateCodeRule).type === "duplicate-code";
 }

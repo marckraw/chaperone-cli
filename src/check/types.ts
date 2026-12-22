@@ -42,7 +42,7 @@ export interface CheckResult {
     exitCode?: number; // For command: actual exit code
     commandOutput?: string; // For command: stderr/stdout details
     detectedPatterns?: string[]; // What patterns were detected (e.g., hooks found)
-    locations?: string[]; // For repeated-literal and duplicate-code: every place involved, "path:line" or "path:start-end"
+    locations?: string[]; // For no-repeats: every place involved, "path:line" or "path:start-end"
   };
 }
 
@@ -331,39 +331,54 @@ export interface DirectiveExportPatternRule extends BaseRule, AIGeneratedMetadat
   message?: string;
 }
 
-/**
- * Repeated literal rule - the same string literal may appear at most maxOccurrences times
- */
-export interface RepeatedLiteralRule extends BaseRule, AIGeneratedMetadata {
-  type: "repeated-literal";
-  files: string; // Glob for files to scan
-  literalPattern?: string; // Regex the whole (whitespace-normalized) literal must match
-  minTokens?: number; // Fewest whitespace-separated tokens a literal needs to count (default: 1)
-  contextPattern?: string; // Regex on the code: only literals in its contexts count (default: every literal)
-  contextFiles?: string[]; // Globs for files where every literal counts, whatever contextPattern says
-  ignoreOrder?: boolean; // Literals with the same tokens in any order are the same (default: false)
-  maxOccurrences?: number; // Most occurrences allowed (default: 2)
-  allow?: Array<{
-    literal: string; // A literal allowed to repeat (compared like the literals)
-    reason: string; // Why
-  }>;
+interface NoRepeats extends BaseRule, AIGeneratedMetadata {
+  type: "no-repeats";
+  files: string; // Glob for the files to compare
   message?: string;
 }
 
 /**
- * Duplicate code rule - copied blocks of at least minTokens tokens
+ * Repeated code - copied blocks of at least minTokens tokens
  */
-export interface DuplicateCodeRule extends BaseRule, AIGeneratedMetadata {
-  type: "duplicate-code";
-  files: string; // Glob for files to compare
+export interface RepeatedCodeRule extends NoRepeats {
+  of: "code";
   minTokens?: number; // Fewest tokens a copy has (default: 100)
   minLines?: number; // Fewest lines a copy spans (default: 5)
   allow?: Array<{
     files: [string, string]; // Paths or globs of two files whose copies are kept on purpose
     reason: string; // Why
   }>;
-  message?: string;
 }
+
+/**
+ * Repeated strings - the same string literal may appear at most max times
+ */
+export interface RepeatedStringsRule extends NoRepeats {
+  of: "strings";
+  max?: number; // Most times a string may appear (default: 2)
+  matching?: string; // Regex the whole (whitespace-normalized) string must match
+  minTokens?: number; // Fewest whitespace-separated tokens a string needs to count (default: 1)
+  within?: string; // Regex on the code: only strings in the places it finds count (default: every string)
+  withinFiles?: string[]; // Globs for files where every string counts, whatever within says
+  ignoreOrder?: boolean; // Strings with the same tokens in any order are the same (default: false)
+  allow?: Array<{
+    string: string; // A string allowed to repeat (compared like the strings)
+    reason: string; // Why
+  }>;
+}
+
+/**
+ * Repeated names - no two files may have the same key in their names
+ */
+export interface RepeatedNamesRule extends NoRepeats {
+  of: "names";
+  key: string; // Regex on the file's name: the key is its first group, or all it matched
+}
+
+/**
+ * No-repeats rule - this must not be there twice
+ */
+export type NoRepeatsRule = RepeatedCodeRule | RepeatedStringsRule | RepeatedNamesRule;
 
 /**
  * Comment integrity rule - block comments a merge broke (a lost opener or closer)
@@ -371,20 +386,6 @@ export interface DuplicateCodeRule extends BaseRule, AIGeneratedMetadata {
 export interface CommentIntegrityRule extends BaseRule, AIGeneratedMetadata {
   type: "comment-integrity";
   files: string; // Glob for JavaScript / TypeScript files to scan
-  message?: string;
-}
-
-/**
- * Unique capture rule - no two files may capture the same key from their paths
- */
-export interface UniqueCaptureRule extends BaseRule, AIGeneratedMetadata {
-  type: "unique-capture";
-  files: string; // Glob for the files whose keys must be unique
-  capture: {
-    pattern: string; // Regex applied to the path (or basename)
-    group?: number; // Capture group holding the key (default 1)
-    source?: "path" | "basename"; // What the pattern is applied to (default "path")
-  };
   message?: string;
 }
 
@@ -430,9 +431,7 @@ export type CustomRule =
   | LayersRule
   | DirectiveExportPatternRule
   | CommentIntegrityRule
-  | UniqueCaptureRule
-  | RepeatedLiteralRule
-  | DuplicateCodeRule;
+  | NoRepeatsRule;
 
 /**
  * Settings for a tool `chaperone check` ran before 0.15.0.

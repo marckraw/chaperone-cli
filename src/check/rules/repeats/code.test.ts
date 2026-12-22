@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import { assertMatchObject } from "../../testing/assert.ts";
-import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
-import { validateRule } from "../config-schema.ts";
-import type { DuplicateCodeRule } from "../types.ts";
-import { runDuplicateCodeRule } from "./duplicate-code.ts";
-import { findClones } from "./utils/clones.ts";
-import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "./utils/ignore-regions.ts";
-import { createRuleContext } from "./utils/rule-context.ts";
+import { assertMatchObject } from "../../../testing/assert.ts";
+import { cleanupProjects, makeProject } from "../../../testing/fixtures.ts";
+import { validateRule } from "../../config-schema.ts";
+import type { RepeatedCodeRule } from "../../types.ts";
+import { findRepeatedCode } from "./code.ts";
+import { findClones } from "../utils/clones.ts";
+import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "../utils/ignore-regions.ts";
+import { createRuleContext } from "../utils/rule-context.ts";
 
 afterEach(cleanupProjects);
 
 const OPTIONS = { include: [], exclude: [] };
 
-function rule(overrides: Partial<DuplicateCodeRule> = {}): DuplicateCodeRule {
-  return { type: "duplicate-code", id: "copies", severity: "error", files: "src/**/*.{ts,tsx}", minTokens: 50, ...overrides };
+function rule(overrides: Partial<RepeatedCodeRule> = {}): RepeatedCodeRule {
+  return { type: "no-repeats", of: "code", id: "copies", severity: "error", files: "src/**/*.{ts,tsx}", minTokens: 50, ...overrides };
 }
 
 /** A component of 145 tokens over 21 lines (after its name): a tab header */
@@ -53,12 +53,12 @@ const stats = (name: string) => `export function ${name}(items: number[]) {
 }
 `;
 
-async function run(files: Record<string, string>, overrides: Partial<DuplicateCodeRule> = {}) {
+async function run(files: Record<string, string>, overrides: Partial<RepeatedCodeRule> = {}) {
   const cwd = makeProject(files);
-  return runDuplicateCodeRule(rule(overrides), { cwd, ...OPTIONS });
+  return findRepeatedCode(rule(overrides), { cwd, ...OPTIONS });
 }
 
-describe("runDuplicateCodeRule", () => {
+describe("findRepeatedCode", () => {
   test("reports a pasted component, renamed, with both places and their line ranges", async () => {
     const result = await run(
       { "src/issues.tsx": header("IssuesHeader"), "src/errors.tsx": header("ErrorsHeader") },
@@ -68,7 +68,7 @@ describe("runDuplicateCodeRule", () => {
     assert.strictEqual(result.results.length, 1);
     const [copy] = result.results;
     // Files are read in path order: errors.tsx comes first, so issues.tsx holds the copy
-    assertMatchObject(copy, { file: "src/issues.tsx", line: 3, rule: "duplicate-code/copies", severity: "error" });
+    assertMatchObject(copy, { file: "src/issues.tsx", line: 3, rule: "no-repeats/copies", severity: "error" });
     assert.strictEqual(copy!.message, "Lines 3-23 repeat src/errors.tsx:3-23, 145 tokens");
     assert.deepStrictEqual(copy!.context?.locations, ["src/errors.tsx:3-23", "src/issues.tsx:3-23"]);
     assert.strictEqual(result.filesChecked, 2);
@@ -163,7 +163,7 @@ describe("runDuplicateCodeRule", () => {
   });
 });
 
-describe("duplicate-code allow list", () => {
+describe("repeated code allow list", () => {
   const files = { "src/a.ts": stats("a"), "src/b.ts": stats("b"), "src/c.ts": stats("c") };
 
   test("an allowed pair is not reported, in either order and by glob", async () => {
@@ -190,16 +190,16 @@ describe("duplicate-code allow list", () => {
   });
 });
 
-describe("duplicate-code with --since", () => {
+describe("repeated code with --since", () => {
   test("reports a copy only when one of its files changed, but compares every file", async () => {
     const cwd = makeProject({ "src/a.ts": stats("a"), "src/b.ts": stats("b"), "src/c.tsx": header("C"), "src/d.tsx": header("D") });
     const context = createRuleContext(cwd, [], { changedFiles: new Set(["src/b.ts"]) });
-    const result = await runDuplicateCodeRule(rule(), { cwd, ...OPTIONS, context });
+    const result = await findRepeatedCode(rule(), { cwd, ...OPTIONS, context });
     assert.deepStrictEqual(result.results.map((entry) => entry.context?.locations), [["src/a.ts:1-7", "src/b.ts:1-7"]]);
   });
 });
 
-describe("duplicate-code performance", () => {
+describe("repeated code performance", () => {
   test("2,000 files of 30 lines are compared in well under a few seconds", () => {
     const sources: Array<{ path: string; content: string }> = [];
     for (let index = 0; index < 2000; index++) {
@@ -228,8 +228,8 @@ describe("duplicate-code performance", () => {
   });
 });
 
-describe("duplicate-code validation", () => {
-  const base = { type: "duplicate-code", id: "d", severity: "error", files: "src/**" };
+describe("repeated code validation", () => {
+  const base = { type: "no-repeats", of: "code", id: "d", severity: "error", files: "src/**" };
   const diagnostics = (extra: Record<string, unknown>) => validateRule({ ...base, ...extra }, "c", []).diagnostics;
 
   test("a valid rule has no diagnostics", () => {

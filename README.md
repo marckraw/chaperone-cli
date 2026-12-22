@@ -180,7 +180,7 @@ chaperone baseline --allow-growth  # Adds new violations too, on purpose, and li
 
 - **What is recorded.** One entry per violation: the rule id, the file and a fingerprint. The fingerprint is a hash of the offending text (the regex match and the source line the result points at) and the message, with whitespace collapsed and line references (`line 12`, `lines 3-10`, `src/a.ts:4`) left out. A [command rule with `"output": "results"`](#command) lists its violations one by one, and each is recorded like a native rule's. A result's own `fingerprint` replaces the hash. Line numbers are not part of it, so a violation that moves stays baselined. Edit the offending line and it is new: replacing a baselined `console.log(a)` with `console.log(secretToken)` fails. Identical violations in one file share an entry with a `count`: one more than recorded is new. Each entry also keeps the message, so the file reads well in review. Creating a baseline prints every entry it records.
 - **Counts are part of the message.** "has 312 lines" turning into "has 340 lines", or "4 components" into "6", is a new violation. So is a count that got better but still breaks the rule: run `chaperone baseline --allow-growth` to record the new count, and the diff shows the old entry replaced. Strict on purpose: a legacy violation that gets worse must not pass silently.
-- **A custom `message` does not hide the count.** For the rules whose own message has a count (`files` with `maxLines`, and `react-component-count`), the fingerprint is computed from that message, with the count, even when the rule has its own `message`. `check` still shows the custom message, and the entry keeps both: `"Split this file (File exceeds maximum of 300 lines (has 312))"`. Rewording the custom message does not change the fingerprint. The rules that add what they found to a custom message (`repeated-literal`, `duplicate-code`, `unique-capture`, `comment-integrity`) keep the count in it already.
+- **A custom `message` does not hide the count.** For the rules whose own message has a count (`files` with `maxLines`, and `react-component-count`), the fingerprint is computed from that message, with the count, even when the rule has its own `message`. `check` still shows the custom message, and the entry keeps both: `"Split this file (File exceeds maximum of 300 lines (has 312))"`. Rewording the custom message does not change the fingerprint. The rules that add what they found to a custom message (`no-repeats`, `comment-integrity`) keep the count in it already.
 - **Baselines from Chaperone 0.14.2 or older.** There, an entry for one of those rules with a custom message recorded the message without the count, so it covered the violation at any size. Such an entry still matches, so an unchanged file does not start failing after an upgrade, but it is reported as not recording its count (`baseline.unsized` in JSON), with the advice to run `chaperone baseline`. That replaces it with an entry that records today's count: it narrows the baseline, so it needs no `--allow-growth`, and it lists each entry it rewrote. From then on, a file that gets worse fails. Chaperone 0.14.2 and older do not recognise the entries it writes, so upgrade it wherever the check runs (CI, hooks) before committing them.
 - **`check` with a baseline.** When `.chaperone-baseline.json` exists in the project root, only the violations it does not cover count: they are the results, the error and warning counts, and the exit code. Every format reports the rest apart. Text and ai output give a "Baselined" count and a count per rule, never the list, so an agent works on what it introduced. `--format json` puts them under `baseline.baselined` (counts and the full `results`), and keeps `results` and `summary` to the new ones. `--no-baseline` shows everything.
 - **Stale entries.** An entry that no longer occurs is reported as stale (`baseline.stale` in JSON). It never fails the check. Run `chaperone baseline` to remove it.
@@ -275,6 +275,9 @@ A config that uses one of these fails with exit code 2:
 | `forbidden-import` (0.16) | [`only-in`](#only-in): `source` becomes `import`, a `checkPatterns` entry's `pattern` becomes `code`, and each `allowedIn` with its message is a rule of its own |
 | `import-boundary` (0.16) | [`layers`](#layers): rename `allowImportsFrom` to `mayUse` |
 | `public-api` (0.16) | [`layers`](#layers): `modules` goes in a layer, and `barrelFile` is its `entry` |
+| `duplicate-code` (0.16) | [`no-repeats`](#no-repeats) with `"of": "code"`: the options are the same |
+| `repeated-literal` (0.16) | [`no-repeats`](#no-repeats) with `"of": "strings"` |
+| `unique-capture` (0.16) | [`no-repeats`](#no-repeats) with `"of": "names"`: `capture` becomes `key` |
 | `relationship` | [`files`](#files): `needs` for companion files, `has` and `maxLines` for content. [`only-in`](#only-in) for what a file must not hold |
 | `file-naming` | [`files`](#files): rename `pattern` to `files`, and say what must be next to it in `needs` |
 | `file-suffix-content` | [`files`](#files): put the suffix in `files` (`"src/**/*.presentational.tsx"`) and the patterns in `has` |
@@ -288,12 +291,12 @@ Custom rules live in `rules.custom`. Every rule has these common fields:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `type` | `string` | Yes | One of the 15 types below. |
+| `type` | `string` | Yes | One of the 13 types below. |
 | `id` | `string` | Yes | Unique identifier. A rule with the same id as a preset rule replaces it. |
 | `severity` | `"error" \| "warning"` | Yes | Errors make `check` exit with 1; warnings are only reported. |
 | `exclude` | `string[]` | No | Extra exclude patterns for this rule (same semantics as the global `exclude`). |
 | `disabled` | `boolean` | No | `true` switches the rule off (also rules inherited from presets). A disabled entry only needs `id`. |
-| `message` | `string` | No* | Custom violation message (*required for `only-in`). For `comment-integrity`, `unique-capture`, `repeated-literal` and `duplicate-code`, the finding follows in parentheses. |
+| `message` | `string` | No* | Custom violation message (*required for `only-in`). For `comment-integrity` and `no-repeats`, the finding follows in parentheses. |
 | `examples` | `object` | No | Code the rule must flag and code it must let pass. See [Examples](#examples). |
 | `source`, `originalText` | `string` | No | Where a rule came from. Not read; `chaperone analyze` wrote them before 0.14. |
 
@@ -695,7 +698,7 @@ Schemas it lists pass. A missing file, invalid JSON, or a reason that is not a s
 
 Both rules support the normal `message`, JSON and `--format ai` output and committed baselines. A “Cannot check…” error is never baselined: existing entries stay unverified, and `baseline` exits 2 without writing, including with `--allow-growth`. Under `--since`, `reserved-names` reports changed project files; `registered-in-map` checks all matching schemas because a changed map or imported spread can remove a registration for an unchanged schema.
 
-The next four types catch what review lets through: what a merge breaks (`comment-integrity`, `unique-capture`) and copies (`repeated-literal`, `duplicate-code`). They report the same way: each finding once, with every place it involves under "Locations" (`context.locations` in JSON), and a `message` comes first with the finding in parentheses after it.
+The next two types catch what review lets through: comments a merge broke, and copies. They report each finding once, with every place it involves under "Locations" (`context.locations` in JSON). A `message` comes first, with the finding in parentheses after it.
 
 ### `comment-integrity`
 
@@ -719,81 +722,30 @@ Block comments a merge broke, in JavaScript and TypeScript files: a doc comment 
 - **Reports:** each problem at its line (`A comment opens inside the comment from line 4: a merge may have dropped that one's */`). Under `--since`, only changed files are read.
 - **Limits:** it reads the file as a tokenizer does, not as a compiler: it finds comments a merge broke, not every syntax error.
 
-### `unique-capture`
+### `no-repeats`
 
-No two files may capture the same key from their paths: numbered files that two branches add at once, such as migrations (two `0016_*.sql` after a merge) or ADRs.
+This must not be there twice. `of` says what:
 
-```json
-{
-  "type": "unique-capture",
-  "id": "migration-numbers",
-  "severity": "error",
-  "files": "packages/db/drizzle/*.sql",
-  "capture": { "pattern": "^(\\d{4})_[a-z0-9_]+\\.sql$", "source": "basename" },
-  "message": "Two migrations share a number: generate yours again after the other branch's"
-}
-```
+| `of` | What must not repeat | Such as |
+|------|----------------------|---------|
+| [`"code"`](#of-code) | A copied block of code | A component pasted into another folder |
+| [`"strings"`](#of-strings) | The same text, more than `max` times | A class string's third copy |
+| [`"names"`](#of-names) | A key in the names of files | Two migrations numbered `0016` |
 
-| Field | Required | Description |
-|-------|----------|-------------|
-| `files` | Yes | Glob for the files whose keys must be unique. |
-| `capture.pattern` | Yes | Regex applied to each path (or file name) that captures the key. Files it doesn't match are ignored. |
-| `capture.group` | No | The capture group holding the key (default `1`). |
-| `capture.source` | No | `"path"` (default) or `"basename"`: what the pattern is applied to. |
+`files` says where to look. The other options depend on `of`, and one that belongs to another kind is an error.
 
-- **Reports:** each shared key once, at its first file in path order (`2 files share the key "0016"`), with every file that shares it under "Locations". Under `--since`, a key is reported when one of its files changed; every file still counts.
-- **Limits:** it compares paths, not contents. A migration tool's other invariants (a journal's order, a snapshot chain, a migration that lost its statements) need their own checks.
-
-### `repeated-literal`
-
-The same string literal may appear at most `maxOccurrences` times across the matched files: "duplicate on purpose up to twice; extract on the third use". Made for Tailwind class strings, and as useful for error messages, route paths or any magic string.
-
-```json
-{
-  "type": "repeated-literal",
-  "id": "repeated-classes",
-  "severity": "error",
-  "files": "{apps,packages}/*/src/**/*.{ts,tsx}",
-  "exclude": ["**/*.test.{ts,tsx}", "**/*.stories.tsx"],
-  "minTokens": 4,
-  "contextPattern": "\\bclassName\\s*=|(?:^|[^\\w$.])(?:cn|cva)\\s*\\(",
-  "contextFiles": ["**/*.styles.ts"],
-  "ignoreOrder": true,
-  "maxOccurrences": 2,
-  "allow": [
-    { "literal": "flex min-w-0 flex-1 flex-col", "reason": "A text column in four unrelated parts: layout, not a look" }
-  ],
-  "message": "A class string of 4+ utilities appears more than twice: make it a part, a variant or a shared constant"
-}
-```
-
-| Field | Required | Description |
-|-------|----------|-------------|
-| `files` | Yes | Glob for files to scan. |
-| `literalPattern` | No | Regex the whole literal must match (it is anchored for you), after whitespace is normalized. Default: every literal. |
-| `minTokens` | No | Fewest whitespace-separated tokens a literal needs to count (default `1`). With `4`, `"flex items-center"` repeats freely. |
-| `contextPattern` | No | Where literals count (default: everywhere). See below. |
-| `contextFiles` | No | Globs for files where every literal counts, whatever `contextPattern` says (e.g. `**/*.styles.ts`). |
-| `ignoreOrder` | No | `true`: literals with the same tokens in any order are the same (`"b a"` is `"a b"`), and a token repeated inside a literal counts once. Default `false`. |
-| `maxOccurrences` | No | Most occurrences allowed (default `2`): the third fails. |
-| `allow` | No | `[{ "literal": "...", "reason": "..." }]`: literals kept on purpose. The reason is required. Entries are compared like the literals (normalized, and in any order with `ignoreOrder`); an entry that no longer excuses anything is reported, so the list can't outlive its reasons. |
-
-- **What counts:** quoted strings, JSX attribute strings (`className="..."`) and template literals without `${...}`, compared after trimming and collapsing whitespace. **Never:** comments, templates with `${...}` (what they hold is known only when they run), module specifiers (`from "x"`, `import("x")`, `require("x")`, `declare module "x"`), directives (`"use client"`), and anything between `chaperone-ignore-start` and `chaperone-ignore-end` comments.
-- **`contextPattern`** is a regex (flags `m`) matched against the code with comments, the text of every literal and JSX text blanked out, so it only ever finds code. A match that ends with `(`, `[` or `{`, or is followed by one, opens a context up to the matching bracket, and every literal inside counts (`cn(...)`, `cva(...)`, `className={...}`, with their ternaries and objects). Any other match counts the literal right after it (`className="..."`). Only where a match ends matters, so consume a character rather than use a lookbehind, which is slower: `(?:^|[^\w$.])cn\s*\(` rather than `(?<![\w$.])cn\s*\(`. A `contextPattern` that matches nowhere is reported as a notice.
-- Each literal over the limit is reported once, at its first place, with every place as `path:line:column` (listed under "Locations"). Under `--since`, a literal is reported when one of its copies is in a changed file; every file is still counted, and an unused allow entry is reported either way.
-- **Limits:** literals are read with Chaperone's JavaScript/TypeScript tokenizer (JSX included). Other C-family files work (`"..."`, `'...'`, `` `...` ``, `//` and `/* */` comments), but not syntaxes with other strings or comments (Python's `#` and triple quotes, for one). It compares text, not values: `"a b" + " c d"` is two literals, and a string built at runtime is none.
-
-### `duplicate-code`
+#### `"of": "code"`
 
 Copied code: a block of at least `minTokens` tokens that appears twice across the matched files. Renaming a variable breaks a copy where the name changes; reformatting, re-indenting and re-commenting do not hide one.
 
 ```json
 {
-  "type": "duplicate-code",
+  "type": "no-repeats",
   "id": "copied-code",
   "severity": "error",
   "files": "{apps/*/src,packages/ui/src}/**/*.{ts,tsx}",
   "exclude": ["**/*.test.{ts,tsx}", "**/*.stories.tsx"],
+  "of": "code",
   "minTokens": 100,
   "minLines": 5,
   "allow": [
@@ -807,7 +759,6 @@ Copied code: a block of at least `minTokens` tokens that appears twice across th
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `files` | Yes | Glob for files to compare. |
 | `minTokens` | No | Fewest tokens a copy has (default `100`). A pasted 30-line component is about 120 tokens; a few props or an import list stay under. |
 | `minLines` | No | Fewest lines a copy spans, in either place (default `5`), so long one-line data does not count. |
 | `allow` | No | `[{ "files": ["a", "b"], "reason": "..." }]`: copies kept on purpose between two files (paths or globs, in either order; the same file twice for a copy inside one file). The reason is required, and an entry that matches no copy is reported. |
@@ -818,6 +769,65 @@ Copied code: a block of at least `minTokens` tokens that appears twice across th
 - Under `--since`, a copy is reported when either of its files changed; every file is still compared, and an unused allow entry is reported either way.
 - **Speed:** a rolling hash (Rabin–Karp) over the tokens, with no dependency: about 0.2 s of work for 1,200 TypeScript files.
 - **Unlike jscpd:** a copy between a `.ts` and a `.tsx` file counts (jscpd compares files of one format only); re-indented JSX is still a copy; a copy's last line is the line of its last token; and there is no `threshold` on the overall share of copied lines.
+
+#### `"of": "strings"`
+
+The same string literal may appear at most `max` times across the matched files: "duplicate on purpose up to twice; extract on the third use". Made for Tailwind class strings, and as useful for error messages, route paths or any magic string.
+
+```json
+{
+  "type": "no-repeats",
+  "id": "repeated-classes",
+  "severity": "error",
+  "files": "{apps,packages}/*/src/**/*.{ts,tsx}",
+  "exclude": ["**/*.test.{ts,tsx}", "**/*.stories.tsx"],
+  "of": "strings",
+  "minTokens": 4,
+  "within": "\\bclassName\\s*=|(?:^|[^\\w$.])(?:cn|cva)\\s*\\(",
+  "withinFiles": ["**/*.styles.ts"],
+  "ignoreOrder": true,
+  "max": 2,
+  "allow": [
+    { "string": "flex min-w-0 flex-1 flex-col", "reason": "A text column in four unrelated parts: layout, not a look" }
+  ],
+  "message": "A class string of 4+ utilities appears more than twice: make it a part, a variant or a shared constant"
+}
+```
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `matching` | No | Regex the whole literal must match (it is anchored for you), after whitespace is normalized. Default: every literal. |
+| `minTokens` | No | Fewest whitespace-separated tokens a literal needs to count (default `1`). With `4`, `"flex items-center"` repeats freely. |
+| `within` | No | Where literals count (default: everywhere). See below. |
+| `withinFiles` | No | Globs for files where every literal counts, whatever `within` says (e.g. `**/*.styles.ts`). |
+| `ignoreOrder` | No | `true`: literals with the same tokens in any order are the same (`"b a"` is `"a b"`), and a token repeated inside a literal counts once. Default `false`. |
+| `max` | No | Most occurrences allowed (default `2`): the third fails. |
+| `allow` | No | `[{ "string": "...", "reason": "..." }]`: literals kept on purpose. The reason is required. Entries are compared like the literals (normalized, and in any order with `ignoreOrder`); an entry that no longer excuses anything is reported, so the list can't outlive its reasons. |
+
+- **What counts:** quoted strings, JSX attribute strings (`className="..."`) and template literals without `${...}`, compared after trimming and collapsing whitespace. **Never:** comments, templates with `${...}` (what they hold is known only when they run), module specifiers (`from "x"`, `import("x")`, `require("x")`, `declare module "x"`), directives (`"use client"`), and anything between `chaperone-ignore-start` and `chaperone-ignore-end` comments.
+- **`within`** is a regex (flags `m`) matched against the code with comments, the text of every literal and JSX text blanked out, so it only ever finds code. A match that ends with `(`, `[` or `{`, or is followed by one, opens a context up to the matching bracket, and every literal inside counts (`cn(...)`, `cva(...)`, `className={...}`, with their ternaries and objects). Any other match counts the literal right after it (`className="..."`). Only where a match ends matters, so consume a character rather than use a lookbehind, which is slower: `(?:^|[^\w$.])cn\s*\(` rather than `(?<![\w$.])cn\s*\(`. A `within` that matches nowhere is reported as a notice.
+- Each literal over the limit is reported once, at its first place, with every place as `path:line:column` (listed under "Locations"). Under `--since`, a literal is reported when one of its copies is in a changed file; every file is still counted, and an unused allow entry is reported either way.
+- **Limits:** literals are read with Chaperone's JavaScript/TypeScript tokenizer (JSX included). Other C-family files work (`"..."`, `'...'`, `` `...` ``, `//` and `/* */` comments), but not syntaxes with other strings or comments (Python's `#` and triple quotes, for one). It compares text, not values: `"a b" + " c d"` is two literals, and a string built at runtime is none.
+
+#### `"of": "names"`
+
+No two files may have the same key in their names: numbered files that two branches add at once, such as migrations (two `0016_*.sql` after a merge) or ADRs.
+
+```json
+{
+  "type": "no-repeats",
+  "id": "migration-numbers",
+  "severity": "error",
+  "files": "packages/db/drizzle/*.sql",
+  "of": "names",
+  "key": "^\\d{4}",
+  "message": "Two migrations share a number: generate yours again after the other branch's"
+}
+```
+
+- **`key`** (required) is a regex on the file's name, without its folder. The key is its first group, or all it matched when it has none. Files it doesn't match are ignored.
+- **Reports:** each shared key once, at its first file in path order (`2 files share the key "0016"`). Under `--since`, a key is reported when one of its files changed; every file still counts.
+- **Limits:** it compares names, not contents. A migration tool's other invariants (a journal's order, a snapshot chain, a migration that lost its statements) need their own checks.
 
 ## Recipes
 
@@ -841,8 +851,8 @@ accent., a team chat, keeps its features from building by hand what its design s
    }
    ```
 
-2. **`repeated-literal`: a class string's third copy** is a part, a variant or a shared constant (the [`repeated-literal`](#repeated-literal) example above). A pattern sees only what is written where it looks, so a look kept in a `*.styles.ts` constant passes the `only-in` rules; `contextFiles` is what catches that constant's third copy.
-3. **`duplicate-code`: a pasted component** fails on its second copy (the [`duplicate-code`](#duplicate-code) example above): a hundred identical tokens are never a coincidence of style, where two short class strings may be.
+2. **`no-repeats` of `strings`: a class string's third copy** is a part, a variant or a shared constant (the [example above](#of-strings)). A pattern sees only what is written where it looks, so a look kept in a `*.styles.ts` constant passes the `only-in` rules; `withinFiles` is what catches that constant's third copy.
+3. **`no-repeats` of `code`: a pasted component** fails on its second copy (the [example above](#of-code)): a hundred identical tokens are never a coincidence of style, where two short class strings may be.
 
 Roll each rule out as a `"warning"`, fix what it finds, put what stays on purpose in `allow` with a reason, and make it an `"error"` once it passes. The allow lists stay honest on their own: an entry that no longer excuses anything fails the check.
 
@@ -860,10 +870,11 @@ Agents resolving merge conflicts in accent. broke doc comments twice in one day 
   },
   {
     "id": "migration-numbers",
-    "type": "unique-capture",
+    "type": "no-repeats",
     "severity": "error",
     "files": "packages/db/drizzle/*.sql",
-    "capture": { "pattern": "^(\\d{4})_[a-z0-9_]+\\.sql$", "source": "basename" },
+    "of": "names",
+    "key": "^\\d{4}",
     "message": "Two migrations share a number: the branch that merged later generates its migration again"
   }
 ]

@@ -66,6 +66,20 @@ const FilePairingSchema = z.looseObject({
   requireTransformMatch: z.boolean().default(true),
 });
 
+const RepeatedLiteralSchema = z.looseObject({
+  files: z.string(),
+  literalPattern: z.string().optional(),
+  contextPattern: z.string().optional(),
+  contextFiles: strings.optional(),
+  maxOccurrences: z.number().optional(),
+  allow: z.array(z.object({ literal: z.string(), reason: z.string() })).optional(),
+});
+
+const UniqueCaptureSchema = z.looseObject({
+  files: z.string(),
+  capture: z.object({ pattern: z.string(), group: z.number().default(1), source: z.string().default("path") }),
+});
+
 const RetiredPathSchema = z.looseObject({
   paths: z.array(z.object({ pattern: z.string(), reason: z.string().optional(), migratedTo: z.string().optional() })),
 });
@@ -99,7 +113,7 @@ function importOf(source: string): string[] {
 
 const oneOrList = (values: string[]): string | string[] => (values.length === 1 && values[0] !== undefined ? values[0] : values);
 
-const FIRST = ["id", "type", "severity", "layers", "files", "exclude", "needs", "has", "maxLines", "gone", "code", "import", "in", "flags", "allowedIn", "includeTypeImports", "message"];
+const FIRST = ["id", "type", "severity", "layers", "files", "exclude", "needs", "has", "maxLines", "gone", "of", "key", "max", "matching", "within", "withinFiles", "minTokens", "minLines", "ignoreOrder", "code", "import", "in", "flags", "allowedIn", "includeTypeImports", "message"];
 
 /** In the order a rule reads best, without the keys that are undefined. */
 function defined(rule: Rule): Rule {
@@ -195,6 +209,37 @@ function convertFilePairing(rule: Rule): Converted {
       ? [`${rule.id}: a file that needs.from doesn't match is skipped now; it was reported`]
       : [];
   return { rules: [defined({ ...rest, id: rule.id, type: "files", files, needs: simple ?? pair })], notes };
+}
+
+function convertDuplicateCode(rule: Rule): Converted {
+  const { files, ...rest } = z.looseObject({ files: z.string() }).parse(rule);
+  return { rules: [defined({ ...rest, id: rule.id, type: "no-repeats", files, of: "code" })], notes: [] };
+}
+
+function convertRepeatedLiteral(rule: Rule): Converted {
+  const { files, literalPattern, contextPattern, contextFiles, maxOccurrences, allow, ...rest } = RepeatedLiteralSchema.parse(rule);
+  const converted = defined({
+    ...rest,
+    id: rule.id,
+    type: "no-repeats",
+    files,
+    of: "strings",
+    max: maxOccurrences,
+    matching: literalPattern,
+    within: contextPattern,
+    withinFiles: contextFiles,
+    allow: allow?.map(({ literal, reason }) => ({ string: literal, reason })),
+  });
+  return { rules: [converted], notes: [] };
+}
+
+function convertUniqueCapture(rule: Rule): Converted {
+  const { files, capture, ...rest } = UniqueCaptureSchema.parse(rule);
+  // On the whole path, a regex says the same as on the file's name when it can't reach a folder
+  const withoutClasses = capture.pattern.replaceAll("[^/]", "").replace(/\\./g, "");
+  const aboutName = capture.source === "basename" || (capture.pattern.endsWith("$") && !/[/^.]/.test(withoutClasses));
+  if (!aboutName || capture.group !== 1) return byHand(rule, '"key" is the first group of a regex on the file\'s name');
+  return { rules: [defined({ ...rest, id: rule.id, type: "no-repeats", files, of: "names", key: capture.pattern })], notes: [] };
 }
 
 function convertRetiredPath(rule: Rule): Converted {
@@ -302,6 +347,9 @@ const RENAMED = new Map([
   ["public-api", "layers"],
   ["file-pairing", "files"],
   ["retired-path", "files"],
+  ["duplicate-code", "no-repeats"],
+  ["repeated-literal", "no-repeats"],
+  ["unique-capture", "no-repeats"],
 ]);
 
 export function convertRule(rule: Rule): Converted {
@@ -321,6 +369,12 @@ export function convertRule(rule: Rule): Converted {
       return convertFilePairing(rule);
     case "retired-path":
       return convertRetiredPath(rule);
+    case "duplicate-code":
+      return convertDuplicateCode(rule);
+    case "repeated-literal":
+      return convertRepeatedLiteral(rule);
+    case "unique-capture":
+      return convertUniqueCapture(rule);
     case "import-boundary":
       return convertImportBoundary(rule);
     case "public-api":

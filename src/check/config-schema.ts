@@ -28,9 +28,7 @@ export const RULE_TYPES = [
   "layers",
   "directive-export-pattern",
   "comment-integrity",
-  "unique-capture",
-  "repeated-literal",
-  "duplicate-code",
+  "no-repeats",
   "reserved-names",
   "registered-in-map",
 ] as const;
@@ -69,6 +67,13 @@ export const REMOVED_RULE_TYPES: Readonly<Record<string, string>> = {
   "public-api":
     'was removed in chaperone 0.16.0. Use "layers": "modules" goes in a layer, as in ' +
     '"layers": { "features": { "modules": "src/features/*" } }, with "barrelFile" as its "entry". "files" stays on the rule.',
+  "duplicate-code": 'was removed in chaperone 0.16.0. Use "no-repeats" with "of": "code". The options are the same.',
+  "repeated-literal":
+    'was removed in chaperone 0.16.0. Use "no-repeats" with "of": "strings". "maxOccurrences" becomes "max", ' +
+    '"literalPattern" "matching", "contextPattern" "within", "contextFiles" "withinFiles", and in "allow" "literal" becomes "string".',
+  "unique-capture":
+    'was removed in chaperone 0.16.0. Use "no-repeats" with "of": "names". "capture" becomes "key", a regex on the ' +
+    'file\'s name: "key": "^(\\\\d{4})_".',
   relationship:
     'was removed in chaperone 0.5.0. Use "files" with "needs" for a file that must be next to it, "has" for what it must ' +
     'have and "maxLines", and "only-in" for what it must not have.',
@@ -191,6 +196,48 @@ const pairShape = z.object({
   from: nonEmpty.describe("Regex applied to the file path"),
   to: z.string().describe("Replacement producing the companion path"),
 });
+
+const noRepeatsShape = {
+  ...baseRuleShape,
+  type: z.literal("no-repeats"),
+  files: nonEmpty.describe("Glob for the files to compare"),
+};
+
+const atLeastOne = integer.check(z.gte(1, "must be at least 1"));
+
+/** The options of each kind of no-repeats rule. */
+const NO_REPEATS_SCHEMAS = {
+  code: z.object({
+    ...noRepeatsShape,
+    of: z.literal("code"),
+    minTokens: atLeastOne.optional().describe("Fewest tokens a copy has (default 100)"),
+    minLines: atLeastOne.optional().describe("Fewest lines a copy spans (default 5)"),
+    allow: z
+      .array(
+        z.object({
+          files: sizedArray(nonEmpty, { exact: 2 }, "must name exactly two files"),
+          reason: nonEmpty.describe("Why the copy is kept"),
+        })
+      )
+      .optional(),
+  }),
+  strings: z.object({
+    ...noRepeatsShape,
+    of: z.literal("strings"),
+    max: atLeastOne.optional().describe("Most times a string may appear (default 2)"),
+    matching: nonEmpty.optional().describe("Regex the whole string must match to count"),
+    minTokens: atLeastOne.optional().describe("Fewest whitespace-separated tokens a string needs to count"),
+    within: nonEmpty.optional().describe("Regex on the code: only strings in the places it finds count"),
+    withinFiles: stringList.optional().describe("Globs for files where every string counts"),
+    ignoreOrder: z.boolean().optional().describe("The same tokens in any order are the same string"),
+    allow: z.array(z.object({ string: nonEmpty, reason: nonEmpty.describe("Why this string may repeat") })).optional(),
+  }),
+  names: z.object({
+    ...noRepeatsShape,
+    of: z.literal("names"),
+    key: nonEmpty.describe("Regex on the file's name: the key is its first group, or all it matched"),
+  }),
+};
 
 export const RULE_SCHEMAS = {
   "reserved-names": z.object({
@@ -337,44 +384,10 @@ export const RULE_SCHEMAS = {
     type: z.literal("comment-integrity"),
     files: nonEmpty.describe("Glob for JavaScript and TypeScript files to scan"),
   }),
-  "unique-capture": z.object({
-    ...baseRuleShape,
-    type: z.literal("unique-capture"),
-    files: nonEmpty.describe("Glob for the files whose keys must be unique"),
-    capture: z.object({
-      pattern: nonEmpty.describe("Regex applied to the path (or basename) that captures the key"),
-      group: integer.check(z.gte(0)).optional().describe("Capture group holding the key (default 1)"),
-      source: z.enum(["path", "basename"]).optional().describe('What the pattern is applied to (default "path")'),
-    }),
-  }),
-  "repeated-literal": z.object({
-    ...baseRuleShape,
-    type: z.literal("repeated-literal"),
-    files: nonEmpty.describe("Glob for files to scan"),
-    literalPattern: nonEmpty.optional().describe("Regex the whole literal must match to count"),
-    minTokens: integer.check(z.gte(1, "must be at least 1")).optional().describe("Fewest whitespace-separated tokens"),
-    contextPattern: nonEmpty.optional().describe("Regex on the code: only literals in its contexts count"),
-    contextFiles: stringList.optional().describe("Globs for files where every literal counts"),
-    ignoreOrder: z.boolean().optional().describe("The same tokens in any order are the same literal"),
-    maxOccurrences: integer.check(z.gte(1, "must be at least 1")).optional().describe("Most occurrences allowed"),
-    allow: z
-      .array(z.object({ literal: nonEmpty, reason: nonEmpty.describe("Why this literal may repeat") }))
-      .optional(),
-  }),
-  "duplicate-code": z.object({
-    ...baseRuleShape,
-    type: z.literal("duplicate-code"),
-    files: nonEmpty.describe("Glob for files to compare"),
-    minTokens: integer.check(z.gte(1, "must be at least 1")).optional().describe("Fewest tokens a copy has"),
-    minLines: integer.check(z.gte(1, "must be at least 1")).optional().describe("Fewest lines a copy spans"),
-    allow: z
-      .array(
-        z.object({
-          files: sizedArray(nonEmpty, { exact: 2 }, "must name exactly two files"),
-          reason: nonEmpty.describe("Why the copy is kept"),
-        })
-      )
-      .optional(),
+  // Which of NO_REPEATS_SCHEMAS a rule has to follow depends on its `of`: see schemaOf
+  "no-repeats": z.object({
+    ...noRepeatsShape,
+    of: z.enum(["code", "strings", "names"]).describe("What must not be there twice"),
   }),
 } satisfies Record<RuleType, z.ZodObject>;
 
@@ -852,48 +865,50 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
     case "comment-integrity":
       glob(["files"]);
       break;
-    case "unique-capture":
+    case "no-repeats": {
       glob(["files"]);
-      regex(["capture", "pattern"]);
-      break;
-    case "repeated-literal": {
-      glob(["files"]);
-      globList(["contextFiles"]);
-      regex(["literalPattern"]);
-      regex(["contextPattern"], "m");
-      const context = rule["contextPattern"];
-      if (typeof context === "string" && compileCheck(context, "m") === null && new RegExp(context, "m").test("")) {
-        sink.warning(
-          `"contextPattern" /${context}/ can match an empty string, so it would match everywhere; its zero-length matches are ignored`,
-          ["contextPattern"]
-        );
+      regex(["key"]);
+      globList(["withinFiles"]);
+      regex(["matching"]);
+      regex(["within"], "m");
+      const { within, withinFiles } = rule;
+      if (typeof within === "string" && compileCheck(within, "m") === null && new RegExp(within, "m").test("")) {
+        sink.warning(`"within" /${within}/ can match an empty string, so it would match everywhere; its zero-length matches are ignored`, ["within"]);
       }
-      if (Array.isArray(rule["contextFiles"]) && rule["contextFiles"].length > 0 && context === undefined) {
-        sink.warning('"contextFiles" has no effect without "contextPattern": every literal counts already', [
-          "contextFiles",
-        ]);
+      if (Array.isArray(withinFiles) && withinFiles.length > 0 && within === undefined) {
+        sink.warning('"withinFiles" has no effect without "within": every string counts already', ["withinFiles"]);
       }
       const seen = new Map<string, number>();
       const allow = Array.isArray(rule["allow"]) ? rule["allow"] : [];
       allow.forEach((entry, index) => {
-        const literal = isPlainObject(entry) && typeof entry["literal"] === "string" ? entry["literal"].trim() : null;
-        if (literal === null) return;
-        const first = seen.get(literal);
-        if (first !== undefined) {
-          sink.warning(`"allow[${index}]" repeats "allow[${first}]" ("${literal}")`, ["allow", index]);
-        } else {
-          seen.set(literal, index);
-        }
+        if (!isPlainObject(entry)) return;
+        if (entry["files"] !== undefined) globList(["allow", index, "files"]);
+        if (typeof entry["string"] !== "string") return;
+        const text = entry["string"].trim();
+        const first = seen.get(text);
+        if (first === undefined) seen.set(text, index);
+        else sink.warning(`"allow[${index}]" repeats "allow[${first}]" ("${text}")`, ["allow", index]);
       });
       break;
     }
-    case "duplicate-code": {
-      glob(["files"]);
-      const allow = Array.isArray(rule["allow"]) ? rule["allow"] : [];
-      allow.forEach((_, index) => globList(["allow", index, "files"]));
-      break;
-    }
   }
+}
+
+type NoRepeatsKind = keyof typeof NO_REPEATS_SCHEMAS;
+
+function isNoRepeatsKind(value: unknown): value is NoRepeatsKind {
+  return typeof value === "string" && Object.hasOwn(NO_REPEATS_SCHEMAS, value);
+}
+
+/** The kinds of no-repeats rule that have this option. */
+function kindsWith(option: string): string[] {
+  return Object.entries(NO_REPEATS_SCHEMAS).flatMap(([kind, schema]) => (Object.hasOwn(schema.shape, option) ? [kind] : []));
+}
+
+/** The fields a rule may have: for no-repeats they depend on what must not repeat. */
+function schemaOf(type: RuleType, rule: Record<string, unknown>): z.ZodObject {
+  if (type === "no-repeats" && isNoRepeatsKind(rule["of"])) return NO_REPEATS_SCHEMAS[rule["of"]];
+  return RULE_SCHEMAS[type];
 }
 
 export interface RuleValidation {
@@ -972,7 +987,7 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
 
   // SAFETY: the `includes` check above returned unless `type` is one of RULE_TYPES.
   const ruleType = type as RuleType;
-  const schema: z.ZodObject = RULE_SCHEMAS[ruleType];
+  const schema = schemaOf(ruleType, raw);
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
@@ -983,6 +998,11 @@ export function validateRule(raw: unknown, source: string, path: PathSegment[]):
   const unknownKeys: UnknownKey[] = [];
   collectUnknownKeys(schema, raw, [], unknownKeys);
   for (const unknown of unknownKeys) {
+    const kinds = ruleType === "no-repeats" && unknown.path.length === 1 ? kindsWith(unknown.key) : [];
+    if (kinds.length > 0) {
+      add("error", `"${unknown.key}" is only for "of": "${kinds.join('" or "')}"`, unknown.path);
+      continue;
+    }
     const suggestion = closestMatch(unknown.key, unknown.known);
     add(
       "warning",

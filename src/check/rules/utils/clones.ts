@@ -1,5 +1,5 @@
 /**
- * Copied code, found by tokens: the engine of the duplicate-code rule.
+ * Copied code, found by tokens: the engine of no-repeats of code.
  *
  * Each file is read with Chaperone's JavaScript / TypeScript tokenizer, including what is
  * inside JSX. Identifiers, literals and punctuation are kept as they are, so renaming a

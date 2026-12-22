@@ -1,5 +1,5 @@
 /**
- * String literals in JavaScript / TypeScript source, for the repeated-literal rule.
+ * String literals in JavaScript / TypeScript source, for no-repeats of strings.
  *
  * A literal is a quoted string, a JSX attribute string (`className="..."`) or a template
  * literal without `${...}` (what one with substitutions holds is not known until it runs).
