@@ -31,3 +31,6 @@ yarn-error.log*
 
 # npm pack
 *.tgz
+
+# The lab's private apps (AGENTS.md)
+lab/private/

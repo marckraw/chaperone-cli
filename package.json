@@ -42,6 +42,7 @@
     "chaperone": "node src/cli.ts check",
     "check": "npm run typecheck && npm run chaperone",
     "smoke:pack": "node scripts/pack-smoke.ts",
+    "lab": "node scripts/lab.ts",
     "changeset": "changeset",
     "version-packages": "changeset version && npm install --package-lock-only"
   },

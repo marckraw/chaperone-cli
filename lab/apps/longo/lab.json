@@ -1,0 +1,143 @@
+{
+  "repo": "https://github.com/marckraw/longo.git",
+  "commit": "a678979b884965ad1cdda643131d86d1a74c11c6",
+  "cases": [
+    {
+      "mistake": "shared-is-plain",
+      "name": "a shared rule that reads a file",
+      "file": "src/shared/groups.ts",
+      "edit": {
+        "prepend": "import { readFileSync } from 'node:fs';"
+      }
+    },
+    {
+      "mistake": "shared-is-plain",
+      "name": "a shared rule that uses the main process",
+      "file": "src/shared/split.ts",
+      "edit": {
+        "prepend": "import { log } from '../main/logger.ts';"
+      }
+    },
+    {
+      "mistake": "window-asks-the-preload",
+      "name": "Electron in a component",
+      "file": "src/renderer/src/components/Sidebar.tsx",
+      "edit": {
+        "prepend": "import { shell } from 'electron';"
+      }
+    },
+    {
+      "mistake": "window-asks-the-preload",
+      "name": "the main process in a window action",
+      "file": "src/renderer/src/lib/actions.ts",
+      "edit": {
+        "prepend": "import { log } from '../../../main/logger.ts';"
+      }
+    },
+    {
+      "mistake": "database-only-in-db",
+      "name": "a query in the groups store",
+      "file": "src/main/groups-store.ts",
+      "edit": {
+        "prepend": "import { eq } from 'drizzle-orm';"
+      }
+    },
+    {
+      "mistake": "shells-only-in-session-manager",
+      "name": "a shell started by the toolkit",
+      "file": "src/main/toolkit/run.ts",
+      "edit": {
+        "prepend": "import { spawn as spawnPty } from 'node-pty';"
+      }
+    },
+    {
+      "mistake": "links-open-in-one-place",
+      "name": "a link opened from the menu",
+      "file": "src/main/menu.ts",
+      "edit": {
+        "append": "void shell.openExternal('https://example.test');"
+      }
+    },
+    {
+      "mistake": "log-through-the-logger",
+      "name": "a line printed by the updates",
+      "file": "src/main/updates.ts",
+      "edit": {
+        "append": "process.stderr.write('no update');"
+      }
+    },
+    {
+      "mistake": "window-stays-locked",
+      "name": "the sandbox turned off",
+      "file": "src/main/index.ts",
+      "edit": {
+        "replace": "sandbox: true",
+        "with": "sandbox: false"
+      }
+    },
+    {
+      "mistake": "colours-come-from-tokens",
+      "name": "a colour typed into a component",
+      "file": "src/renderer/src/components/SessionRow.tsx",
+      "edit": {
+        "append": "export const warning = '#ff8800';"
+      }
+    },
+    {
+      "mistake": "colours-come-from-tokens",
+      "name": "a short colour typed into a component",
+      "file": "src/renderer/src/components/SessionRow.tsx",
+      "edit": {
+        "append": "export const danger = '#f00';"
+      }
+    },
+    {
+      "mistake": "shared-rules-have-tests",
+      "name": "a shared rule without a test",
+      "file": "src/shared/quiet-hours.ts",
+      "edit": {
+        "create": "export const isQuiet = (hour: number): boolean => hour < 7;\n"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a comment about opening links",
+      "file": "src/main/menu.ts",
+      "edit": {
+        "prepend": "// Links never go through shell.openExternal() here: see links.ts."
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a comment about the sandbox",
+      "file": "src/main/index.ts",
+      "edit": {
+        "prepend": "// With sandbox: false the preload could use Node. It can't."
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a comment with an import in it",
+      "file": "src/shared/groups.ts",
+      "edit": {
+        "prepend": "// Not here: import { readFileSync } from 'node:fs';"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a test that reads a file",
+      "file": "src/shared/groups.test.ts",
+      "edit": {
+        "prepend": "import { readFileSync } from 'node:fs';"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a shared rule with its test",
+      "file": "src/shared/groups.ts",
+      "edit": {
+        "append": "export const noGroup = '';"
+      }
+    }
+  ]
+}

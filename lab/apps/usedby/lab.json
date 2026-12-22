@@ -1,0 +1,145 @@
+{
+  "repo": "https://github.com/marckraw/usedby.git",
+  "commit": "f4aad374b41f1bb0b45fa5c0e79586952d1548a5",
+  "cases": [
+    {
+      "mistake": "network-only-in-github",
+      "name": "a request outside github.ts",
+      "file": "src/sync.ts",
+      "edit": {
+        "prepend": "export const ping = () => fetch('https://example.test');"
+      }
+    },
+    {
+      "mistake": "terminal-only-in-cli",
+      "name": "console.log in a query",
+      "file": "src/query.ts",
+      "edit": {
+        "prepend": "console.log('hi');"
+      }
+    },
+    {
+      "mistake": "terminal-only-in-cli",
+      "name": "a write to stderr in the sync",
+      "file": "src/sync.ts",
+      "edit": {
+        "prepend": "process.stderr.write('hi');"
+      }
+    },
+    {
+      "mistake": "exit-only-in-cli",
+      "name": "process.exit while reading arguments",
+      "file": "src/args.ts",
+      "edit": {
+        "prepend": "process.exit(1);"
+      }
+    },
+    {
+      "mistake": "env-only-where-listed",
+      "name": "an environment variable in the sync",
+      "file": "src/sync.ts",
+      "edit": {
+        "prepend": "const debug = process.env['DEBUG'];"
+      }
+    },
+    {
+      "mistake": "env-only-where-listed",
+      "name": "the environment taken out of process",
+      "file": "src/sync.ts",
+      "edit": {
+        "prepend": "const { env } = process;"
+      }
+    },
+    {
+      "mistake": "xdg-through-xdg-folder",
+      "name": "an XDG folder used as it is",
+      "file": "src/index-file.ts",
+      "edit": {
+        "replace": "xdgFolder(process.env['XDG_CACHE_HOME'], join(homedir(), '.cache'))",
+        "with": "process.env['XDG_CACHE_HOME'] ?? ''"
+      }
+    },
+    {
+      "mistake": "disk-writes-only-in-index-file",
+      "name": "a file written by the sync",
+      "file": "src/sync.ts",
+      "edit": {
+        "prepend": "import { writeFile } from 'node:fs/promises';"
+      }
+    },
+    {
+      "mistake": "processes-only-in-github",
+      "name": "a program started by the sync",
+      "file": "src/sync.ts",
+      "edit": {
+        "prepend": "import { execFile } from 'node:child_process';"
+      }
+    },
+    {
+      "mistake": "processes-only-in-github",
+      "name": "a program started through import()",
+      "file": "src/sync.ts",
+      "edit": {
+        "prepend": "const { execFile } = await import('node:child_process');"
+      }
+    },
+    {
+      "mistake": "sync-loads-lazily",
+      "name": "the sync loaded with the command line",
+      "file": "src/cli.ts",
+      "edit": {
+        "replace": "import { z } from 'zod';",
+        "with": "import { z } from 'zod';\nimport { sync } from './sync.ts';"
+      }
+    },
+    {
+      "mistake": "sync-loads-lazily",
+      "name": "yaml loaded to format an answer",
+      "file": "src/format.ts",
+      "edit": {
+        "prepend": "import { parse } from 'yaml';"
+      }
+    },
+    {
+      "mistake": "package-ships-dist",
+      "name": "a dependency that isn't pinned",
+      "file": "package.json",
+      "edit": {
+        "replace": "\"zod\": \"4.6.7\"",
+        "with": "\"zod\": \"^4.6.7\""
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a comment that names what's forbidden",
+      "file": "src/query.ts",
+      "edit": {
+        "prepend": "// never call fetch() or console.log here; process.env is read elsewhere"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a text that names what's forbidden",
+      "file": "src/args.ts",
+      "edit": {
+        "prepend": "export const tip = 'process.exit(1) and fetch(x)';"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a type from the sync",
+      "file": "src/format.ts",
+      "edit": {
+        "prepend": "import type { SyncOptions } from './sync.ts';"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "console.log in the command line",
+      "file": "src/cli.ts",
+      "edit": {
+        "append": "console.log('hi');"
+      }
+    }
+  ]
+}
