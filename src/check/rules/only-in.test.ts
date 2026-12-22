@@ -248,9 +248,63 @@ describe("import", () => {
   test("validation: needs code or import, and a regex that compiles", () => {
     const errors = (raw: Record<string, unknown>): string[] =>
       validateRule({ type: "only-in", id: "r", severity: "error", files: "a", message: "m", ...raw }, "c", []).diagnostics.map((one) => one.message);
-    assert.match(errors({})[0] ?? "", /add "code" or "import"/);
-    assert.match(errors({ code: [] })[0] ?? "", /add "code" or "import"/);
+    assert.match(errors({})[0] ?? "", /add "code", "import" or "comments"/);
+    assert.match(errors({ code: [] })[0] ?? "", /add "code", "import" or "comments"/);
     assert.match(errors({ import: "/(/" })[0] ?? "", /invalid regex/);
     assert.deepEqual(errors({ import: ["zod", "/^zod/"] }), []);
+  });
+});
+
+describe("comments", () => {
+  const found = async (files: Record<string, string>, overrides: Partial<OnlyInRule> = {}) => {
+    const only = rule({ files: "src/**", comments: true, message: "No comments", ...overrides });
+    delete only.code;
+    const result = await runOnlyInRule(only, { cwd: makeProject(files), ...OPTIONS });
+    return { ...result, places: result.results.map((one) => `${one.file}:${one.line} ${one.context?.matchedText}`) };
+  };
+
+  test("every comment is one mistake, and lines of // under each other are one comment", async () => {
+    const { places } = await found({
+      "src/a.ts": "// one\n// still one\n\n// two\nconst a = 1; // three\n// four\n/* five */\n/**\n * six\n */\nconst b = /* seven */ 2;\n",
+      "src/b.tsx": "const b = <p>{/* eight */}not // one</p>;\n",
+    });
+    assert.deepEqual(places, [
+      "src/a.ts:1 // one", "src/a.ts:4 // two", "src/a.ts:5 // three", "src/a.ts:6 // four",
+      "src/a.ts:7 /* five */", "src/a.ts:8 /**", "src/a.ts:11 /* seven */ 2;", "src/b.tsx:1 /* eight */}not // one</p>;",
+    ]);
+  });
+
+  test("text that only looks like a comment isn't one", async () => {
+    const { places } = await found({
+      "src/a.ts": "#!/usr/bin/env node\nconst a = 'http://x.y/*z*/';\nconst b = `// ${a} /* no */`;\nconst c = /[/*]\\/\\//;\n",
+    });
+    assert.deepEqual(places, []);
+  });
+
+  test("allowedIn and allowedComments let comments through; a line above one isn't covered", async () => {
+    const { places } = await found(
+      {
+        "src/free/a.ts": "// fine here\n",
+        "src/a.ts": "// SAFETY: checked above,\n// as the parser says\nlet a;\n/**\n * SAFETY: also\n */\nlet b;\n// Why not\n// SAFETY: no\nlet c; // not SAFETY: either\n",
+      },
+      { allowedIn: ["src/free/**"], allowedComments: ["^SAFETY:"] }
+    );
+    assert.deepEqual(places, ["src/a.ts:8 // Why not", "src/a.ts:10 // not SAFETY: either"]);
+  });
+
+  test("other languages aren't read, and the rule says so", async () => {
+    const { places, notices } = await found({ "src/a.css": "/* red */\n", "src/a.ts": "let a;\n" });
+    assert.deepEqual(places, []);
+    assert.deepEqual(notices, ["comments are found in JavaScript and TypeScript only: 1 other file(s) not checked for them, such as src/a.css"]);
+  });
+
+  test("validation", () => {
+    const messages = (entry: object) =>
+      validateRule({ type: "only-in", id: "c", severity: "error", files: "**", message: "m", ...entry }, "c", []).diagnostics.map((one) => one.message);
+    assert.deepEqual(messages({ comments: true, allowedComments: ["^SAFETY:"] }), []);
+    assert.match(messages({ comments: true, allowedComments: ["("] })[0] ?? "", /^invalid regex \(/);
+    assert.match(messages({ comments: true, allowedComments: ["x|"] })[0] ?? "", /matches any comment/);
+    assert.match(messages({ import: "a", allowedComments: ["a"] })[0] ?? "", /has no effect without "comments"/);
+    assert.match(messages({ comments: false })[0] ?? "", /add "code", "import" or "comments"/);
   });
 });

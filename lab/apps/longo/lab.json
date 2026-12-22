@@ -100,6 +100,46 @@
       }
     },
     {
+      "mistake": "preset/no-comments",
+      "name": "a comment that explains",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "// Renders the input\nexport const one = 1;"
+      }
+    },
+    {
+      "mistake": "preset/no-comments",
+      "name": "a JSDoc comment",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "/**\n * Renders the input.\n */\nexport const one = 1;"
+      }
+    },
+    {
+      "mistake": "preset/no-comments",
+      "name": "a comment at the end of a line",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "export const one = 1; // the first"
+      }
+    },
+    {
+      "mistake": "preset/no-comments",
+      "name": "a comment in JSX",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "export const row = <p>{/* the row */}</p>;"
+      }
+    },
+    {
+      "mistake": "preset/no-comments",
+      "name": "a comment above one for a tool",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "// The old one\n// @ts-expect-error no types\nexport const one: string = 1;"
+      }
+    },
+    {
       "harmless": true,
       "name": "a comment about opening links",
       "file": "src/main/menu.ts",
@@ -137,6 +177,30 @@
       "file": "src/shared/groups.ts",
       "edit": {
         "append": "export const noGroup = '';"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a comment that TypeScript reads",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "// @ts-expect-error no types\nexport const one: string = 1;"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a comment the project allows",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "// WHY: the design has no zero\nexport const one = 1;"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "text that looks like a comment",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "export const link = <a href=\"https://example.com/*\">// not one</a>;\nexport const slashes = /[/*]\\/\\//;"
       }
     }
   ]

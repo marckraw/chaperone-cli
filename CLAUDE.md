@@ -31,6 +31,7 @@ npm run smoke:pack       # Pack, install the tarball into a fresh folder, run it
 # Real apps
 npm run lab              # Run Chaperone from source on real apps, and measure it (-- usedby for one)
 npm run lab:compare -- origin/master   # Do two versions find the same?
+npm run lab:comments     # Does Chaperone see the comments TypeScript's parser sees?
 npm run lab:history      # What the lab measured over time
 ```
 
@@ -51,6 +52,7 @@ Use npm, and no other package manager or runtime: `npm install`, `npm run`, `npx
   ```
 
 - `lab:compare` runs two versions of Chaperone on the same rules with every exception taken out, plus the rules in `lab/compare.json`, so they fire everywhere. Explain each difference in the pull request. The rules in `lab/compare.json` stay in the types of 0.15: each version's converter rewrites them. Add one for an option that has none.
+- After a change to how code is read (`src/utils/js-lexer.ts`), run `npm run lab:comments -- --record "#98: ..."` too: it should say 0 missed and 0 extra.
 - To try the source in any project by hand: `CHAPERONE_IGNORE_PIN=1 node <this folder>/src/cli.ts check`.
 
 ## Linting

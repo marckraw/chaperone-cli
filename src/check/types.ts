@@ -223,6 +223,10 @@ export interface OnlyInRule extends BaseRule, AIGeneratedMetadata {
   code?: string | string[];
   /** Module, or several: a name ("lodash", "@tauri-apps/*") or a regex between slashes ("/^lodash/") */
   import?: string | string[];
+  /** true: every comment, in JavaScript and TypeScript files */
+  comments?: boolean;
+  /** Regexes for comments that are fine anywhere, tested on the comment's first line without its signs */
+  allowedComments?: string[];
   allowedIn?: string[]; // Globs for the files it belongs in (default: none)
   message: string;
   /** Where `code` looks. "code" (default): outside comments. "file": the whole file. */

@@ -265,7 +265,7 @@ export function historyFolder(appFolder: string): string {
 }
 
 /** Adds a line to a history file: what is there is never changed. */
-export function record(appFolder: string, file: "runs.jsonl" | "comparisons.jsonl", entry: object): void {
+export function record(appFolder: string, file: "runs.jsonl" | "comparisons.jsonl" | "comments.jsonl", entry: object): void {
   const folder = historyFolder(appFolder);
   mkdirSync(folder, { recursive: true });
   appendFileSync(join(folder, file), `${JSON.stringify(entry)}\n`);

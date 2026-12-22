@@ -6,6 +6,11 @@ export type PatternScope = "code" | "file";
 
 const JAVASCRIPT = /\.[cm]?[jt]sx?$/i;
 
+/** Whether comments can be found in this file: in JavaScript and TypeScript. */
+export function hasReadableComments(filePath: string): boolean {
+  return JAVASCRIPT.test(filePath);
+}
+
 /** The comments of a JavaScript or TypeScript file, in order. None for any other language. */
 export function commentsOf(content: string, filePath: string): Comment[] {
   const comments: Comment[] = [];
