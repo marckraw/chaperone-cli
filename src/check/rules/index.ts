@@ -18,9 +18,7 @@ import {
   isDirectiveExportPatternRule,
 } from "./directive-export-pattern.ts";
 import { runCommentIntegrityRule, isCommentIntegrityRule } from "./comment-integrity.ts";
-import { runUniqueCaptureRule, isUniqueCaptureRule } from "./unique-capture.ts";
-import { runRepeatedLiteralRule, isRepeatedLiteralRule } from "./repeated-literal.ts";
-import { runDuplicateCodeRule, isDuplicateCodeRule } from "./duplicate-code.ts";
+import { runNoRepeatsRule, isNoRepeatsRule } from "./no-repeats.ts";
 import { runReservedNamesRule, isReservedNamesRule } from "./reserved-names.ts";
 import { runRegisteredInMapRule, isRegisteredInMapRule } from "./registered-in-map.ts";
 
@@ -43,9 +41,7 @@ export {
   isDirectiveExportPatternRule,
 } from "./directive-export-pattern.ts";
 export { runCommentIntegrityRule, isCommentIntegrityRule, findCommentProblems } from "./comment-integrity.ts";
-export { runUniqueCaptureRule, isUniqueCaptureRule, findDuplicateCaptures } from "./unique-capture.ts";
-export { runRepeatedLiteralRule, isRepeatedLiteralRule } from "./repeated-literal.ts";
-export { runDuplicateCodeRule, isDuplicateCodeRule } from "./duplicate-code.ts";
+export { runNoRepeatsRule, isNoRepeatsRule } from "./no-repeats.ts";
 
 /**
  * Result from running all custom rules
@@ -115,17 +111,9 @@ async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebu
     debug(`checking block comments in "${rule.files}"`);
     return runCommentIntegrityRule(rule, options);
   }
-  if (isUniqueCaptureRule(rule)) {
-    debug(`checking that /${rule.capture.pattern}/ captures a different key from each of "${rule.files}"`);
-    return runUniqueCaptureRule(rule, options);
-  }
-  if (isRepeatedLiteralRule(rule)) {
-    debug(`allowing each literal at most ${rule.maxOccurrences ?? 2} times in "${rule.files}"`);
-    return runRepeatedLiteralRule(rule, options);
-  }
-  if (isDuplicateCodeRule(rule)) {
-    debug(`looking for copies of ${rule.minTokens ?? 100}+ tokens in "${rule.files}"`);
-    return runDuplicateCodeRule(rule, options);
+  if (isNoRepeatsRule(rule)) {
+    debug(`looking for repeated ${rule.of} in "${rule.files}"`);
+    return runNoRepeatsRule(rule, options);
   }
 
   // Unreachable for validated configs; never skip a rule silently.

@@ -81,7 +81,7 @@ describe("validateRule", () => {
   });
 
   test("reports nested missing fields", () => {
-    const errors = errorsOf({ ...VALID_RULES["duplicate-code"], allow: [{ files: ["a.ts", "b.ts"] }] });
+    const errors = errorsOf({ ...VALID_RULES["no-repeats"], allow: [{ files: ["a.ts", "b.ts"] }] });
     assert.ok(errors.map((error) => error.message).includes('missing required field "allow[0].reason"'));
   });
 
@@ -237,7 +237,7 @@ describe("validateRule: the wording of shape errors", () => {
     ],
     [
       "a negative fraction: both the integer and the range are reported",
-      { ...VALID_RULES["duplicate-code"], minLines: -0.5 },
+      { ...VALID_RULES["no-repeats"], minLines: -0.5 },
       [
         ["rules.custom[0].minLines", `"minLines" must be a integer (got number)`],
         ["rules.custom[0].minLines", `"minLines" must be at least 1`],
@@ -270,12 +270,12 @@ describe("validateRule: the wording of shape errors", () => {
     ],
     [
       "an array shorter than its exact length",
-      { ...VALID_RULES["duplicate-code"], allow: [{ files: ["a.ts"], reason: "r" }] },
+      { ...VALID_RULES["no-repeats"], allow: [{ files: ["a.ts"], reason: "r" }] },
       [["rules.custom[0].allow[0].files", `"allow[0].files" must name exactly two files`]],
     ],
     [
       "an array longer than its exact length",
-      { ...VALID_RULES["duplicate-code"], allow: [{ files: ["a.ts", "b.ts", "c.ts"], reason: "r" }] },
+      { ...VALID_RULES["no-repeats"], allow: [{ files: ["a.ts", "b.ts", "c.ts"], reason: "r" }] },
       [["rules.custom[0].allow[0].files", `"allow[0].files": must name exactly two files`]],
     ],
     [
@@ -285,7 +285,7 @@ describe("validateRule: the wording of shape errors", () => {
     ],
     [
       "an array's length comes before its items",
-      { ...VALID_RULES["duplicate-code"], allow: [{ files: [1], reason: "r" }] },
+      { ...VALID_RULES["no-repeats"], allow: [{ files: [1], reason: "r" }] },
       [
         ["rules.custom[0].allow[0].files", `"allow[0].files" must name exactly two files`],
         ["rules.custom[0].allow[0].files[0]", `"allow[0].files[0]" must be a string (got number)`],

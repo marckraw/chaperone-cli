@@ -1,21 +1,21 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import { assertMatchObject } from "../../testing/assert.ts";
-import { cleanupProjects, makeProject } from "../../testing/fixtures.ts";
-import { validateRule } from "../config-schema.ts";
-import type { RepeatedLiteralRule } from "../types.ts";
-import { runRepeatedLiteralRule } from "./repeated-literal.ts";
-import { findLiterals } from "./utils/literals.ts";
-import { createRuleContext } from "./utils/rule-context.ts";
+import { assertMatchObject } from "../../../testing/assert.ts";
+import { cleanupProjects, makeProject } from "../../../testing/fixtures.ts";
+import { validateRule } from "../../config-schema.ts";
+import type { RepeatedStringsRule } from "../../types.ts";
+import { findRepeatedStrings } from "./strings.ts";
+import { findLiterals } from "../utils/literals.ts";
+import { createRuleContext } from "../utils/rule-context.ts";
 
 afterEach(cleanupProjects);
 
 const OPTIONS = { include: [], exclude: [] };
 const CLASS_CONTEXT = "\\bclassName\\s*=|(?<![\\w$.])(?:cn|cva)\\s*\\(";
 
-function rule(overrides: Partial<RepeatedLiteralRule> = {}): RepeatedLiteralRule {
+function rule(overrides: Partial<RepeatedStringsRule> = {}): RepeatedStringsRule {
   return {
-    type: "repeated-literal",
+    type: "no-repeats", of: "strings",
     id: "classes",
     severity: "error",
     files: "src/**/*.{ts,tsx}",
@@ -26,12 +26,12 @@ function rule(overrides: Partial<RepeatedLiteralRule> = {}): RepeatedLiteralRule
 
 const card = (classes: string) => `export const Card = () => <div className="${classes}" />;\n`;
 
-async function run(files: Record<string, string>, overrides: Partial<RepeatedLiteralRule> = {}) {
+async function run(files: Record<string, string>, overrides: Partial<RepeatedStringsRule> = {}) {
   const cwd = makeProject(files);
-  return runRepeatedLiteralRule(rule(overrides), { cwd, ...OPTIONS });
+  return findRepeatedStrings(rule(overrides), { cwd, ...OPTIONS });
 }
 
-describe("runRepeatedLiteralRule", () => {
+describe("findRepeatedStrings", () => {
   test("reports a literal's third copy once, at its first place, with every location", async () => {
     const result = await run({
       "src/a.tsx": card("flex items-center gap-2 px-4"),
@@ -41,7 +41,7 @@ describe("runRepeatedLiteralRule", () => {
 
     assert.strictEqual(result.results.length, 1);
     const [found] = result.results;
-    assertMatchObject(found, { file: "src/a.tsx", line: 1, rule: "repeated-literal/classes", severity: "error" });
+    assertMatchObject(found, { file: "src/a.tsx", line: 1, rule: "no-repeats/classes", severity: "error" });
     assert.strictEqual(found!.message, '"flex items-center gap-2 px-4" appears 3 times, at most 2 allowed');
     assert.deepStrictEqual(found!.context?.locations, ["src/a.tsx:1:42", "src/b.tsx:1:42", "src/c.tsx:2:16"]);
     assert.strictEqual(result.filesChecked, 3);
@@ -52,21 +52,21 @@ describe("runRepeatedLiteralRule", () => {
     assert.strictEqual((await run(files, { message: "Extract it" })).results[0]!.message, 'Extract it ("a b c d" appears 3 times, at most 2 allowed)');
   });
 
-  test("two copies pass, and maxOccurrences moves the limit", async () => {
+  test("two copies pass, and max moves the limit", async () => {
     const files = { "src/a.tsx": card("a b c d"), "src/b.tsx": card("a b c d") };
     assert.deepStrictEqual((await run(files)).results, []);
-    assert.strictEqual((await run(files, { maxOccurrences: 1 })).results.length, 1);
+    assert.strictEqual((await run(files, { max: 1 })).results.length, 1);
   });
 
-  test("short literals and literals that do not match literalPattern never count", async () => {
+  test("short literals and literals that do not match matching never count", async () => {
     const files = {
       "src/a.ts": 'export const a = ["one two", "one two", "one two", "x-1 y z w", "x-1 y z w", "x-1 y z w"];\n',
     };
     assert.deepStrictEqual((await run(files, { minTokens: 3 })).results.map((entry) => entry.context?.matchedText), [
       "x-1 y z w",
     ]);
-    assert.strictEqual((await run(files, { minTokens: 1, literalPattern: "one \\w+" })).results.length, 1);
-    assert.deepStrictEqual((await run(files, { minTokens: 1, literalPattern: "one" })).results, []);
+    assert.strictEqual((await run(files, { minTokens: 1, matching: "one \\w+" })).results.length, 1);
+    assert.deepStrictEqual((await run(files, { minTokens: 1, matching: "one" })).results, []);
   });
 
   test("whitespace is normalized; with ignoreOrder, so is the order of the tokens", async () => {
@@ -106,7 +106,7 @@ describe("runRepeatedLiteralRule", () => {
         ].join("\n"),
         "src/b.ts": '"use client client client";\nconst t = `a b c d`;\n',
       },
-      { maxOccurrences: 1 }
+      { max: 1 }
     );
     assert.deepStrictEqual(result.results.map((entry) => entry.context?.locations), [["src/a.ts:10:14", "src/b.ts:2:11"]]);
   });
@@ -125,7 +125,7 @@ describe("runRepeatedLiteralRule", () => {
   });
 });
 
-describe("repeated-literal contexts", () => {
+describe("repeated strings contexts", () => {
   const scan = (content: string, path = "src/a.tsx") =>
     findLiterals(content, { path, context: new RegExp(CLASS_CONTEXT, "mg") }).literals.map((entry) => entry.value);
 
@@ -149,26 +149,26 @@ describe("repeated-literal contexts", () => {
     assert.deepStrictEqual(scan('const a = tools.cn("no"); const b = cn("yes");', "src/a.ts"), ["yes"]);
   });
 
-  test("contextFiles count every literal in the files they match", async () => {
+  test("withinFiles count every literal in the files they match", async () => {
     const result = await run(
       {
         "src/a.tsx": card("a b c d"),
         "src/b.tsx": 'export const B = () => <div title="a b c d" className={cn("a b c d")} />;\n',
         "src/c.styles.ts": 'export const c = "a b c d";\n',
       },
-      { contextPattern: CLASS_CONTEXT, contextFiles: ["**/*.styles.ts"] }
+      { within: CLASS_CONTEXT, withinFiles: ["**/*.styles.ts"] }
     );
     assert.deepStrictEqual(result.results[0]!.context?.locations, ["src/a.tsx:1:42", "src/b.tsx:1:59", "src/c.styles.ts:1:18"]);
   });
 
-  test("a contextPattern that matches nowhere is a notice, not a silent pass", async () => {
-    const result = await run({ "src/a.ts": 'export const a = "a b c d";\n' }, { contextPattern: "\\bclasName=" });
+  test("a within that matches nowhere is a notice, not a silent pass", async () => {
+    const result = await run({ "src/a.ts": 'export const a = "a b c d";\n' }, { within: "\\bclasName=" });
     assert.deepStrictEqual(result.results, []);
-    assert.ok(result.notices?.[0]!.includes('"contextPattern" /\\bclasName=/ matched nowhere in 1 file(s)'));
+    assert.ok(result.notices?.[0]!.includes('"within" /\\bclasName=/ matched nowhere in 1 file(s)'));
   });
 });
 
-describe("repeated-literal allow list", () => {
+describe("repeated strings allow list", () => {
   const files = {
     "src/a.tsx": card("flex min-w-0 flex-1 flex-col"),
     "src/b.tsx": card("flex min-w-0 flex-1 flex-col"),
@@ -178,7 +178,7 @@ describe("repeated-literal allow list", () => {
   test("an allowed literal is not reported, compared like the literals", async () => {
     const result = await run(files, {
       ignoreOrder: true,
-      allow: [{ literal: "flex-1 flex flex-col min-w-0", reason: "A text column in unrelated parts" }],
+      allow: [{ string: "flex-1 flex flex-col min-w-0", reason: "A text column in unrelated parts" }],
     });
     assert.deepStrictEqual(result.results, []);
   });
@@ -187,8 +187,8 @@ describe("repeated-literal allow list", () => {
     const result = await run(files, {
       ignoreOrder: true,
       allow: [
-        { literal: "flex min-w-0 flex-1 flex-col", reason: "used" },
-        { literal: "grid gap-4 p-2 m-1", reason: "gone" },
+        { string: "flex min-w-0 flex-1 flex-col", reason: "used" },
+        { string: "grid gap-4 p-2 m-1", reason: "gone" },
       ],
     });
     assert.strictEqual(result.results.length, 1);
@@ -197,7 +197,7 @@ describe("repeated-literal allow list", () => {
   });
 });
 
-describe("repeated-literal with --since", () => {
+describe("repeated strings with --since", () => {
   test("reports a repeat only when one of its copies changed, but still counts every file", async () => {
     const cwd = makeProject({
       "src/a.ts": 'export const a = "a b c d";\n',
@@ -206,12 +206,12 @@ describe("repeated-literal with --since", () => {
       "src/d.ts": 'export const e = "w x y z";\nexport const f = "w x y z";\n',
     });
     const context = createRuleContext(cwd, [], { changedFiles: new Set(["src/a.ts"]) });
-    const result = await runRepeatedLiteralRule(rule(), { cwd, ...OPTIONS, context });
+    const result = await findRepeatedStrings(rule(), { cwd, ...OPTIONS, context });
     assert.deepStrictEqual(result.results.map((entry) => entry.context?.matchedText), ["a b c d"]);
   });
 });
 
-describe("repeated-literal performance", () => {
+describe("repeated strings performance", () => {
   test("reading the literals of 2,000 files takes well under a few seconds", () => {
     const context = new RegExp(CLASS_CONTEXT, "mg");
     let literals = 0;
@@ -238,44 +238,44 @@ describe("repeated-literal performance", () => {
   });
 });
 
-describe("repeated-literal validation", () => {
-  const base = { type: "repeated-literal", id: "r", severity: "error", files: "src/**" };
+describe("repeated strings validation", () => {
+  const base = { type: "no-repeats", of: "strings", id: "r", severity: "error", files: "src/**" };
   const diagnostics = (extra: Record<string, unknown>) => validateRule({ ...base, ...extra }, "c", []).diagnostics;
 
   test("a valid rule has no diagnostics", () => {
     assert.deepStrictEqual(diagnostics({
         minTokens: 4,
-        contextPattern: CLASS_CONTEXT,
-        contextFiles: ["**/*.styles.ts"],
+        within: CLASS_CONTEXT,
+        withinFiles: ["**/*.styles.ts"],
         ignoreOrder: true,
-        allow: [{ literal: "a b c d", reason: "why" }],
+        allow: [{ string: "a b c d", reason: "why" }],
       }), []);
   });
 
   test("an allow entry needs a reason", () => {
-    const [missing] = diagnostics({ allow: [{ literal: "a b" }] });
+    const [missing] = diagnostics({ allow: [{ string: "a b" }] });
     assertMatchObject(missing, { level: "error", message: 'missing required field "allow[0].reason"' });
-    const [empty] = diagnostics({ allow: [{ literal: "a b", reason: "" }] });
+    const [empty] = diagnostics({ allow: [{ string: "a b", reason: "" }] });
     assertMatchObject(empty, { level: "error", message: '"allow[0].reason" must not be empty' });
   });
 
   test("unknown fields are warnings with a suggestion", () => {
-    const [warning] = diagnostics({ maxOccurences: 3 });
+    const [warning] = diagnostics({ maxx: 3 });
     assertMatchObject(warning, { level: "warning" });
-    assert.ok(warning!.message.includes('did you mean "maxOccurrences"?'));
+    assert.ok(warning!.message.includes('did you mean "max"?'));
   });
 
   test("invalid patterns and limits are errors", () => {
-    assert.ok(diagnostics({ contextPattern: "cn(" })[0]!.message.includes('"contextPattern" is not a valid regular expression'));
-    assert.ok(diagnostics({ literalPattern: "[" })[0]!.message.includes('"literalPattern" is not a valid regular expression'));
-    assert.strictEqual(diagnostics({ maxOccurrences: 0 })[0]!.message, '"maxOccurrences" must be at least 1');
-    assert.ok(diagnostics({ contextFiles: ["src/{a"] })[0]!.message.includes('"contextFiles[0]" is not a valid glob'));
+    assert.ok(diagnostics({ within: "cn(" })[0]!.message.includes('"within" is not a valid regular expression'));
+    assert.ok(diagnostics({ matching: "[" })[0]!.message.includes('"matching" is not a valid regular expression'));
+    assert.strictEqual(diagnostics({ max: 0 })[0]!.message, '"max" must be at least 1');
+    assert.ok(diagnostics({ withinFiles: ["src/{a"] })[0]!.message.includes('"withinFiles[0]" is not a valid glob'));
   });
 
-  test("warns about contextFiles without contextPattern, empty-matching contexts and repeated allow entries", () => {
-    assert.ok(diagnostics({ contextFiles: ["**/*.styles.ts"] })[0]!.message.includes("has no effect"));
-    assert.ok(diagnostics({ contextPattern: "className=|" })[0]!.message.includes("can match an empty string"));
-    const repeated = diagnostics({ allow: [{ literal: "a b", reason: "x" }, { literal: " a b ", reason: "y" }] });
+  test("warns about withinFiles without within, empty-matching contexts and repeated allow entries", () => {
+    assert.ok(diagnostics({ withinFiles: ["**/*.styles.ts"] })[0]!.message.includes("has no effect"));
+    assert.ok(diagnostics({ within: "className=|" })[0]!.message.includes("can match an empty string"));
+    const repeated = diagnostics({ allow: [{ string: "a b", reason: "x" }, { string: " a b ", reason: "y" }] });
     assertMatchObject(repeated[0], { level: "warning", message: '"allow[1]" repeats "allow[0]" ("a b")' });
   });
 });

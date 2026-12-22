@@ -103,6 +103,24 @@ describe("convertRule", () => {
     }
   });
 
+  test("duplicate-code, repeated-literal and unique-capture", () => {
+    const allow = [{ files: ["a.ts", "b.ts"], reason: "x" }];
+    assert.deepEqual(converted({ type: "duplicate-code", minTokens: 50, allow }).rules, [{ ...base, type: "no-repeats", of: "code", minTokens: 50, allow }]);
+
+    const literal = { literalPattern: "a.*", contextPattern: "cn\\(", contextFiles: ["b"], maxOccurrences: 3, allow: [{ literal: "a b", reason: "x" }] };
+    assert.deepEqual(converted({ type: "repeated-literal", ...literal }).rules, [
+      { ...base, type: "no-repeats", of: "strings", matching: "a.*", within: "cn\\(", withinFiles: ["b"], max: 3, allow: [{ string: "a b", reason: "x" }] },
+    ]);
+
+    const names = (capture: object) => converted({ type: "unique-capture", capture });
+    const key = (pattern: string) => ({ rules: [{ ...base, type: "no-repeats", of: "names", key: pattern }], notes: [] });
+    assert.deepEqual(names({ pattern: "^(\\d{4})_", source: "basename" }), key("^(\\d{4})_"));
+    assert.deepEqual(names({ pattern: "([^/]+)\\.ts$" }), key("([^/]+)\\.ts$"));
+    for (const capture of [{ pattern: "adr/(\\d+)" }, { pattern: "^(\\d+)" }, { pattern: "(.+)\\.ts$" }, { pattern: "((a))$", group: 2 }]) {
+      assert.match(convertRule({ ...base, type: "unique-capture", capture }).notes[0] ?? "", /not converted, write it by hand/, JSON.stringify(capture));
+    }
+  });
+
   test("import-boundary and public-api", () => {
     const layers = { a: { files: "a/**", allowImportsFrom: [] }, b: { files: "b/**", allowImportsFrom: ["a"] } };
     assert.deepEqual(converted({ type: "import-boundary", files: undefined, layers }).rules[0]?.["layers"], {

@@ -171,7 +171,7 @@
             "mayUse": []
           },
           "check-rules": {
-            "files": "src/check/rules/*.ts",
+            "files": "src/check/rules/{*,repeats/*}.ts",
             "mayUse": ["utils", "check-types", "check-rule-types"]
           },
           "check-rule-types": {

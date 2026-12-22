@@ -241,6 +241,20 @@ A config that still has one fails with exit code 2 and says what to write. The s
 
 The rule's name in the report and the baseline is now `files/<id>`.
 
+## `no-repeats` replaces `duplicate-code`, `repeated-literal` and `unique-capture`
+
+A config that still has one fails with exit code 2 and says what to write. The script above converts all three. By hand:
+
+| Before | After (`no-repeats`) |
+|---|---|
+| `duplicate-code` | `"of": "code"`. The options are the same |
+| `repeated-literal` | `"of": "strings"`. `maxOccurrences` becomes `max`, `literalPattern` `matching`, `contextPattern` `within`, `contextFiles` `withinFiles`, and in `allow`, `literal` becomes `string` |
+| `unique-capture`: `"capture": { "pattern": "^(\\d{4})_", "source": "basename" }` | `"of": "names", "key": "^(\\d{4})_"` |
+
+The findings are the same, but the rule's name in the report and the baseline is now `no-repeats/<id>`.
+
+**Gone, without a replacement:** a key from a file's folder (`"source": "path"`, the old default) or from another group than the first. `key` only sees the file's name. The script converts a path pattern that is about the name anyway, and names the ones to write by hand.
+
 ## Presets
 
 The built-in presets use the new types, and their rules keep their ids. If you replace one of their rules by its id, your copy stays as you wrote it: convert it like your own rules.
@@ -436,9 +450,9 @@ If a boundary rule now floods with violations you cannot fix yet, lower its `sev
 
 Optional, and worth it: a check that is config runs in the same pass as the others, honours `--since`, reports in every format, and its config is validated. Replace a script only once the rule finds what the script finds (see [Prove parity before deleting a script](#prove-parity-before-deleting-a-script)).
 
-## From jscpd to `duplicate-code`
+## From jscpd to `no-repeats`
 
-| `.jscpd.json` | `duplicate-code` rule |
+| `.jscpd.json` | `no-repeats` rule with `"of": "code"` |
 |---------------|-----------------------|
 | `path` + `pattern` (+ `format`) | `files`: one glob, e.g. `"{apps/*/src,packages/ui/src}/**/*.{ts,tsx}"` |
 | `ignore` | `exclude` (`.gitignore`-style, merged with the global `exclude`) |
@@ -451,27 +465,28 @@ Optional, and worth it: a check that is config runs in the same pass as the othe
 
 Expect the same copies (on one 1,200-file TypeScript project, the same pairs, line ranges and token counts). The known differences each find more: a copy between a `.ts` and a `.tsx` file counts, re-indented JSX is still a copy, and a copy spanning exactly `minLines` lines counts (jscpd 5 wants one more). A copy's last line is the line of its last token, where jscpd sometimes reports the next one.
 
-## From a class-string script to `repeated-literal`
+## From a class-string script to `no-repeats`
 
 A script that counts copies of class strings in `className`, `cn(...)` and `cva(...)`:
 
 ```json
 {
   "id": "repeated-classes",
-  "type": "repeated-literal",
+  "type": "no-repeats",
   "severity": "error",
   "files": "{apps,packages}/*/src/**/*.{ts,tsx}",
   "exclude": ["**/*.test.{ts,tsx}", "**/*.stories.tsx"],
-  "contextPattern": "\\bclassName\\s*=|(?:^|[^\\w$.])(?:cn|cva)\\s*\\(",
-  "contextFiles": ["**/*.styles.ts"],
+  "of": "strings",
+  "within": "\\bclassName\\s*=|(?:^|[^\\w$.])(?:cn|cva)\\s*\\(",
+  "withinFiles": ["**/*.styles.ts"],
   "ignoreOrder": true,
   "minTokens": 4,
-  "maxOccurrences": 2,
-  "allow": [{ "literal": "flex h-full min-h-0 flex-col", "reason": "A column that fills its pane: layout, not a look" }]
+  "max": 2,
+  "allow": [{ "string": "flex h-full min-h-0 flex-col", "reason": "A column that fills its pane: layout, not a look" }]
 }
 ```
 
-`attributes` and `functions` become one `contextPattern` (an attribute name followed by `=`, a function name followed by `(`), class files become `contextFiles`, "the same utilities in any order" is `ignoreOrder`, and `allowlist: [{ classes, reason }]` becomes `allow: [{ literal, reason }]`. Once parity holds (below), delete the script and its `command` rule.
+`attributes` and `functions` become one `within` (an attribute name followed by `=`, a function name followed by `(`), class files become `withinFiles`, "the same utilities in any order" is `ignoreOrder`, and `allowlist: [{ classes, reason }]` becomes `allow: [{ string, reason }]`. Once parity holds (below), delete the script and its `command` rule.
 
 ## From a doc-comment script to `comment-integrity`
 
@@ -486,19 +501,20 @@ A script that counts copies of class strings in `className`, `cn(...)` and `cva(
 
 Point `files` at what the script walked, and exclude what it skipped (build output, generated files). It reports the same three problems at the same lines: a comment line with no comment open (once per run of lines), a comment opening inside another (with the outer comment's line), and a comment that never closes.
 
-## From a migration-numbering script to `unique-capture`
+## From a migration-numbering script to `no-repeats`
 
 ```json
 {
   "id": "migration-numbers",
-  "type": "unique-capture",
+  "type": "no-repeats",
   "severity": "error",
   "files": "db/migrations/*.sql",
-  "capture": { "pattern": "^(\\d{4})_[a-z0-9_]+\\.sql$", "source": "basename" }
+  "of": "names",
+  "key": "^(\\d{4})_[a-z0-9_]+\\.sql$"
 }
 ```
 
-Copy the script's file-name pattern into `capture.pattern`, with the number as the first group: files the pattern doesn't match are ignored, as a script that skips them would. `unique-capture` only replaces the duplicate-number check. A script that also checks a migration journal (order, dates), a snapshot chain, migrations that run no SQL, or merged migrations that changed keeps doing so: shrink the script to those checks, or keep it whole.
+Copy the script's file-name pattern into `key`, with the number as the first group: files the pattern doesn't match are ignored, as a script that skips them would. This rule only replaces the duplicate-number check. A script that also checks a migration journal (order, dates), a snapshot chain, migrations that run no SQL, or merged migrations that changed keeps doing so: shrink the script to those checks, or keep it whole.
 
 ## Prove parity before deleting a script
 
