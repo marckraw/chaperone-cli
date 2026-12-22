@@ -14,7 +14,11 @@
       "preset": "chaperone/npm-package",
       "settings": {"node": ">=24", "prepack": "npm run build"}
     },
-    "chaperone/no-any"
+    "chaperone/no-any",
+    {
+      "preset": "chaperone/no-type-workarounds",
+      "settings": {"allowedIn": ["src/check/config-schema.ts", "src/check/rules/index.ts", "src/presets/**"]}
+    }
   ],
   "rules": {
     "custom": [

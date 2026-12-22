@@ -164,6 +164,30 @@
       }
     },
     {
+      "mistake": "preset/no-double-cast",
+      "name": "a value cast twice",
+      "file": "src/shared/groups.ts",
+      "edit": {
+        "append": "export const id = (value: { a: 1 }) => (value as unknown as { id: string }).id;"
+      }
+    },
+    {
+      "mistake": "preset/no-cast-to-never",
+      "name": "an argument cast to never",
+      "file": "src/shared/groups.ts",
+      "edit": {
+        "append": "export const size = (value: number) => encodeURIComponent(value as never);"
+      }
+    },
+    {
+      "mistake": "preset/no-ts-ignore",
+      "name": "an error ignored in JSX",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "export const Two = () => (\n  <p>\n    {/* @ts-ignore */}\n    <input size=\"two\" />\n  </p>\n);"
+      }
+    },
+    {
       "harmless": true,
       "name": "a comment about opening links",
       "file": "src/main/menu.ts",
@@ -241,6 +265,22 @@
       "file": "src/renderer/src/components/ui/input.tsx",
       "edit": {
         "append": "export const Hint = () => <p title=\"any\">Type: any</p>;"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a function that never returns",
+      "file": "src/shared/groups.ts",
+      "edit": {
+        "append": "export const fail = (text: string): never => {\n  throw new Error(text);\n};\nexport const text = 'as never before';"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "one cast, of what a call with a cast returns",
+      "file": "src/shared/groups.ts",
+      "edit": {
+        "append": "export const copy = (value: string[]) => structuredClone(value as unknown) as string[];"
       }
     }
   ]
