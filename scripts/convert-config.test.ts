@@ -66,6 +66,20 @@ describe("convertRule", () => {
     assert.deepEqual(converted({ type: "file-contract", forbiddenPatterns: ["b"] }).rules, [{ ...base, type: "only-in", code: "b" }]);
   });
 
+  test("import-boundary and public-api", () => {
+    const layers = { a: { files: "a/**", allowImportsFrom: [] }, b: { files: "b/**", allowImportsFrom: ["a"] } };
+    assert.deepEqual(converted({ type: "import-boundary", files: undefined, layers }).rules[0]?.["layers"], {
+      a: { files: "a/**", mayUse: [] },
+      b: { files: "b/**", mayUse: ["a"] },
+    });
+    const api = { type: "public-api", modules: "src/**/features/*", barrelFile: "index.ts", allowSameModule: true };
+    assert.deepEqual(converted(api), { rules: [{ ...base, type: "layers", layers: { features: { modules: "src/**/features/*" } } }], notes: [] });
+    const other = converted({ ...api, barrelFile: "public.ts", allowSameModule: false });
+    assert.deepEqual(other.rules[0]?.["layers"], { features: { modules: "src/**/features/*", entry: "public.ts" } });
+    assert.equal(other.notes.length, 1);
+    assert.deepEqual(convertRule({ id: "r", type: "public-api", disabled: true }).rules, [{ id: "r", type: "layers", disabled: true }]);
+  });
+
   test("leaves other rules, and converted ones, as they are", () => {
     for (const rule of [{ ...base, type: "file-contract", requiredPatterns: ["a"] }, { ...base, type: "only-in", code: "a" }]) {
       assert.deepEqual(convertRule(rule).rules, [rule]);

@@ -156,37 +156,37 @@
             }
           ]
         },
-        "type": "import-boundary",
+        "type": "layers",
         "severity": "error",
         "exclude": ["**/*.test.ts"],
         "layers": {
           "utils": {
             "files": "src/utils/**/*.ts",
-            "allowImportsFrom": []
+            "mayUse": []
           },
           "presets": {
             "files": "src/presets/**/*.ts",
-            "allowImportsFrom": ["check-types"]
+            "mayUse": ["check-types"]
           },
           "check-types": {
             "files": "src/check/types.ts",
-            "allowImportsFrom": []
+            "mayUse": []
           },
           "check-rules": {
             "files": "src/check/rules/*.ts",
-            "allowImportsFrom": ["utils", "check-types", "check-rule-types"]
+            "mayUse": ["utils", "check-types", "check-rule-types"]
           },
           "check-rule-types": {
             "files": "src/check/rules/types.ts",
-            "allowImportsFrom": ["utils", "check-types"]
+            "mayUse": ["utils", "check-types"]
           },
           "check-formatters": {
             "files": "src/check/formatters/*.ts",
-            "allowImportsFrom": ["utils", "check-types"]
+            "mayUse": ["utils", "check-types"]
           },
           "check": {
             "files": "src/check/index.ts",
-            "allowImportsFrom": ["utils", "check-types", "check-rules", "check-rule-types", "check-formatters"]
+            "mayUse": ["utils", "check-types", "check-rules", "check-rule-types", "check-formatters"]
           }
         }
       },

@@ -252,7 +252,7 @@ Every config source — your file, local presets and built-in presets — is val
 - invalid severities (`"severity" must be one of "error", "warning" (got "eror") (did you mean "error"?)`);
 - missing or mistyped fields, named with the rule id (`.chaperone.json › rules.custom[3].files (rule "no-console"): missing required field "files"`);
 - invalid regular expressions (compiled with the rule's flags) and invalid globs (unbalanced braces or brackets);
-- rules that define nothing to check, and import-boundary layers that allow imports from unknown layers;
+- rules that define nothing to check, and layers that may use a layer that doesn't exist;
 - unknown built-in presets, missing preset files and circular `extends`;
 - a `chaperoneVersion` that is not an exact version (with a suggestion), a misspelled `chaperoneVersion` field, and a `chaperoneVersion` in a preset.
 
@@ -270,6 +270,8 @@ A config that uses one of these fails with exit code 2:
 |--------------|-------------|
 | `regex` (0.16) | [`only-in`](#only-in): rename `pattern` to `code`. With `mustMatch: true`, [`file-contract`](#file-contract) with the pattern in `requiredPatterns` |
 | `forbidden-import` (0.16) | [`only-in`](#only-in): `source` becomes `import`, a `checkPatterns` entry's `pattern` becomes `code`, and each `allowedIn` with its message is a rule of its own |
+| `import-boundary` (0.16) | [`layers`](#layers): rename `allowImportsFrom` to `mayUse` |
+| `public-api` (0.16) | [`layers`](#layers): `modules` goes in a layer, and `barrelFile` is its `entry` |
 | `relationship` | `file-pairing` for companion files (`mustHaveCompanion` → `files` + `pair: { from, to }` + `mustExist: true`), `file-contract` for content (`fileMustContain` → `requiredPatterns`, `maxLines` → `assertions.maxLines`, `mustImport` → `assertions.mustImport`), `only-in` for what a file must not hold |
 | `file-naming` | `file-pairing`: rename `pattern` to `files`, replace `requireCompanion.transform` with `pair: { from, to }` |
 | `file-suffix-content` | `file-contract`: put the suffix in `files` (`"src/**/*.presentational.tsx"`) and use plain regex strings in `requiredPatterns` |
@@ -283,7 +285,7 @@ Custom rules live in `rules.custom`. Every rule has these common fields:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `type` | `string` | Yes | One of the 18 types below. |
+| `type` | `string` | Yes | One of the 17 types below. |
 | `id` | `string` | Yes | Unique identifier. A rule with the same id as a preset rule replaces it. |
 | `severity` | `"error" \| "warning"` | Yes | Errors make `check` exit with 1; warnings are only reported. |
 | `exclude` | `string[]` | No | Extra exclude patterns for this rule (same semantics as the global `exclude`). |
@@ -373,7 +375,7 @@ Every place is reported, in the order of the file, with the matched text and the
 - A name is that module and everything under it: `"lodash"` covers `lodash/fp`, but not `lodash-es`. `*` is any text: `"@tauri-apps/*"`.
 - A Node module is the same with and without `node:`, so `"node:child_process"` also covers `child_process`.
 - Between slashes it's a regex on the import as written: `"/\\.api(\\.ts)?$/"`.
-- Relative imports are compared as written, not resolved: use [`import-boundary`](#import-boundary) for which folder may import which.
+- Relative imports are compared as written, not resolved: use [`layers`](#layers) for which folder may import which.
 - Static imports, side-effect imports (`import "x"`), re-exports, dynamic `import("x")` and `require("x")` all count. Imports in comments and strings don't.
 
 **Comments are skipped**, so a comment may name what the rule forbids:
@@ -615,49 +617,43 @@ Prevent files in deprecated or legacy locations. Catches AI agents that create f
 
 Each `paths` entry needs a `pattern`; `reason` and `migratedTo` are optional. (A retired location with no files is the goal, so this rule never reports "matched no files".)
 
-### `import-boundary`
+### `layers`
 
-Enforce architectural layers.
+These parts of the project may use those parts, and some only through their front door.
 
 ```json
 {
-  "type": "import-boundary",
-  "id": "fsd-layers",
+  "type": "layers",
+  "id": "architecture",
   "severity": "error",
   "layers": {
-    "shared":   { "files": "src/shared/**/*.{ts,tsx}",   "allowImportsFrom": [] },
-    "entities": { "files": "src/entities/**/*.{ts,tsx}", "allowImportsFrom": ["shared"] },
-    "features": { "files": "src/features/**/*.{ts,tsx}", "allowImportsFrom": ["shared", "entities"] },
-    "widgets":  { "files": "src/widgets/**/*.{ts,tsx}",  "allowImportsFrom": ["shared", "entities", "features"] },
-    "app":      { "files": "src/app/**/*.{ts,tsx}",      "allowImportsFrom": ["shared", "entities", "features", "widgets"] }
+    "shared":   { "files": "src/shared/**/*.{ts,tsx}", "mayUse": [] },
+    "features": { "modules": "src/features/*",         "mayUse": ["shared"] },
+    "app":      { "files": "src/app/**/*.{ts,tsx}",    "mayUse": ["shared", "features"] }
   }
 }
 ```
 
-- Each layer needs `files` and `allowImportsFrom` (names of other layers; unknown names are errors). Imports within a layer are always allowed.
+Here `shared` uses nothing else, and `app` may use a feature, but only what its `index.ts` exports: `from "@/features/cart"` passes, `from "@/features/cart/model/total"` doesn't.
+
+| Field of a layer | Description |
+|------------------|-------------|
+| `files` | Glob for the layer's files. Default: everything in its `modules`. A layer needs one of the two. |
+| `mayUse` | The layers it may import from. `[]` is none. Without it, the layer isn't limited. A layer may always use itself. |
+| `modules` | Glob for folders that others import only through their `entry`. `**` works too: `src/**/features/*`. |
+| `entry` | A module's front door. Default `index.ts`, with any extension (`index.tsx`, `index.js`). |
+
+| Field of the rule | Description |
+|-------------------|-------------|
+| `files` | Glob for the files whose imports are checked. Default: the files of the layers, or every JavaScript and TypeScript file when a layer has `modules`. |
+| `includeTypeImports` | `false` leaves type-only imports out. Default `true`. |
+| `includeDynamicImports` | `false` leaves `import("x")` out. Default `true`. |
+
 - Every import that resolves to a project file is checked: relative paths, directory imports (`../features/auth` → `index.ts`), `.js` specifiers for `.ts`/`.tsx` sources, and **tsconfig `paths`/`baseUrl` aliases** such as `@/features/auth` (from the nearest `tsconfig.json`/`jsconfig.json` above the importing file, following `extends` and project `references`). Packages are ignored. Set `integrations.useTypescriptPaths: false` to stop resolving aliases.
-- When a file matches several layers, the layer listed **last** wins. Layers with no files, layers whose files all belong to a later layer, and alias-like imports (`@/…`, `~/…`, `#…`) that no tsconfig `paths` entry resolves are reported as notices.
-- `includeTypeImports` (default `true`) and `includeDynamicImports` (default `true`).
-
-### `public-api`
-
-Modules must be imported through their barrel file, not via deep imports.
-
-```json
-{
-  "type": "public-api",
-  "id": "feature-public-api",
-  "severity": "error",
-  "modules": "src/features/*",
-  "files": "src/**/*.{ts,tsx}",
-  "barrelFile": "index.ts",
-  "allowSameModule": true
-}
-```
-
-- `modules` (glob for module directories, `**` allowed: `src/**/features/*`) and `files` are required. A `modules` glob that matches no directory is reported as checking nothing.
-- `import { login } from "../features/auth"` and `from "@/features/auth"` resolve to the barrel and pass; `from "@/features/auth/model/login"` is a deep import. The barrel may use any extension (`index.ts`, `index.tsx`, `index.js`).
-- `barrelFile` (default `index.ts`), `allowSameModule` (default `true`: deep imports inside the same module are fine).
+- When a file matches several layers, the layer listed **last** wins.
+- A notice names what isn't checked: layers without files, layers whose files all belong to a later layer, `modules` that match no folder, and alias-like imports (`@/…`, `~/…`, `#…`) that no tsconfig `paths` entry resolves.
+- A module may import its own files. Modules of one layer may use each other, through their entry.
+- A `message` replaces the text for both kinds of mistake. For a message each, write two rules.
 
 ### `directive-export-pattern`
 

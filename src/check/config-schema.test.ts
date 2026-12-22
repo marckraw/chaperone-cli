@@ -95,10 +95,10 @@ describe("validateRule", () => {
 
   test("warns about unknown nested fields", () => {
     const warnings = warningsOf({
-      ...VALID_RULES["import-boundary"],
-      layers: { shared: { files: "src/**", allowImportsFrom: [], allowImports: [] } },
+      ...VALID_RULES.layers,
+      layers: { shared: { files: "src/**", mayUse: [], mayuse: [] } },
     });
-    assert.ok(warnings[0]!.message.includes('unknown field "layers.shared.allowImports"'));
+    assert.ok(warnings[0]!.message.includes('unknown field "layers.shared.mayuse"'));
   });
 
   test("rejects invalid regular expressions", () => {
@@ -113,8 +113,8 @@ describe("validateRule", () => {
 
   test("rejects layers that allow imports from unknown layers", () => {
     const errors = errorsOf({
-      ...VALID_RULES["import-boundary"],
-      layers: { shared: { files: "src/shared/**", allowImportsFrom: ["shraed"] } },
+      ...VALID_RULES.layers,
+      layers: { shared: { files: "src/shared/**", mayUse: ["shraed"] } },
     });
     assert.ok(errors[0]!.message.includes('unknown layer "shraed"'));
   });

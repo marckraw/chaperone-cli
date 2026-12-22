@@ -14,8 +14,7 @@ import {
 import { runCommandRule, isCommandRule } from "./command.ts";
 import { runSymbolReferenceRule, isSymbolReferenceRule } from "./symbol-reference.ts";
 import { runRetiredPathRule, isRetiredPathRule } from "./retired-path.ts";
-import { runImportBoundaryRule, isImportBoundaryRule } from "./import-boundary.ts";
-import { runPublicApiRule, isPublicApiRule } from "./public-api.ts";
+import { runLayersRule, isLayersRule } from "./layers.ts";
 import {
   runDirectiveExportPatternRule,
   isDirectiveExportPatternRule,
@@ -42,8 +41,7 @@ export {
 export { runCommandRule, isCommandRule } from "./command.ts";
 export { runSymbolReferenceRule, isSymbolReferenceRule } from "./symbol-reference.ts";
 export { runRetiredPathRule, isRetiredPathRule } from "./retired-path.ts";
-export { runImportBoundaryRule, isImportBoundaryRule } from "./import-boundary.ts";
-export { runPublicApiRule, isPublicApiRule } from "./public-api.ts";
+export { runLayersRule, isLayersRule } from "./layers.ts";
 export {
   runDirectiveExportPatternRule,
   isDirectiveExportPatternRule,
@@ -117,13 +115,9 @@ async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebu
     debug(`checking retired paths (${rule.paths.length} pattern(s))`);
     return runRetiredPathRule(rule, options);
   }
-  if (isImportBoundaryRule(rule)) {
-    debug(`checking import boundaries across layers [${Object.keys(rule.layers).join(", ")}]`);
-    return runImportBoundaryRule(rule, options);
-  }
-  if (isPublicApiRule(rule)) {
-    debug(`checking public API imports for modules "${rule.modules}"`);
-    return runPublicApiRule(rule, options);
+  if (isLayersRule(rule)) {
+    debug(`checking imports across layers [${Object.keys(rule.layers).join(", ")}]`);
+    return runLayersRule(rule, options);
   }
   if (isDirectiveExportPatternRule(rule)) {
     debug(`checking exports in files with "${rule.directive}"`);
@@ -230,7 +224,7 @@ function scopeDescription(rule: CustomRule): string {
   switch (rule.type) {
     case "symbol-reference":
       return `"sourceFiles" glob "${rule.sourceFiles}"`;
-    case "import-boundary":
+    case "layers":
       return "none of its layer globs";
     case "retired-path":
     case "package-fields":
@@ -252,10 +246,10 @@ export function summarizeRules(rules: CustomRule[], byRule: Record<string, RuleR
     const warnings = result?.results.filter((entry) => entry.severity === "warning").length ?? 0;
     const notices = [...(result?.notices ?? [])];
     const noFiles = result?.filesChecked === 0;
-    // Rules that explain their own empty scope (e.g. public-api without modules) keep their notice
+    // Rules that explain their own empty scope (e.g. layers without modules) keep their notice
     if (noFiles && notices.length === 0) {
       notices.unshift(
-        rule.type === "import-boundary"
+        rule.type === "layers"
           ? "none of its layer globs matched any file, so it checked nothing"
           : `${scopeDescription(rule)} matched no files, so it checked nothing`
       );

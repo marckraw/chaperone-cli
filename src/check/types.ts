@@ -341,32 +341,24 @@ export interface RetiredPathRule extends BaseRule, AIGeneratedMetadata {
 }
 
 
-/**
- * Import boundary rule - enforce architectural layer boundaries
- */
-export interface ImportBoundaryRule extends BaseRule, AIGeneratedMetadata {
-  type: "import-boundary";
-  layers: Record<
-    string,
-    {
-      files: string; // Glob for layer files
-      allowImportsFrom: string[]; // Layer names allowed to import from
-    }
-  >;
-  includeTypeImports?: boolean; // default: true
-  includeDynamicImports?: boolean; // default: true
-  message?: string;
+/** One part of the project, in a layers rule */
+export interface Layer {
+  files?: string; // Glob for the layer's files (default: everything in its modules)
+  mayUse?: string[]; // Names of the layers it may import from (default: any)
+  modules?: string; // Glob for folders that others import only through their entry (e.g., "src/features/*")
+  entry?: string; // A module's entry file (default: "index.ts")
 }
 
 /**
- * Public API rule - enforce barrel file imports
+ * Layers rule - which part of the project may import which
  */
-export interface PublicApiRule extends BaseRule, AIGeneratedMetadata {
-  type: "public-api";
-  modules: string; // Glob for module roots (e.g., "src/features/*")
-  files: string; // Glob for files to check
-  barrelFile?: string; // Default: "index.ts"
-  allowSameModule?: boolean; // Default: true
+export interface LayersRule extends BaseRule, AIGeneratedMetadata {
+  type: "layers";
+  layers: Record<string, Layer>;
+  /** Glob for the files whose imports are checked (default: the layers' files; with `modules`, all code) */
+  files?: string;
+  includeTypeImports?: boolean; // default: true
+  includeDynamicImports?: boolean; // default: true
   message?: string;
 }
 
@@ -479,8 +471,7 @@ export type CustomRule =
   | CommandRule
   | SymbolReferenceRule
   | RetiredPathRule
-  | ImportBoundaryRule
-  | PublicApiRule
+  | LayersRule
   | DirectiveExportPatternRule
   | CommentIntegrityRule
   | UniqueCaptureRule

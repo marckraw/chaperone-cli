@@ -140,7 +140,7 @@ describe("partly checked rules", () => {
           rules: [
             {
               id: "layers",
-              type: "import-boundary",
+              type: "layers",
               status: "passed",
               filesChecked: 10,
               errors: 0,

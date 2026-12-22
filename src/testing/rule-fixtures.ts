@@ -81,21 +81,14 @@ export const VALID_RULES: Record<RuleType, Record<string, unknown>> = {
     severity: "error",
     paths: [{ pattern: "src/legacy/**" }],
   },
-  "import-boundary": {
-    type: "import-boundary",
+  layers: {
+    type: "layers",
     id: "layers",
     severity: "error",
     layers: {
-      shared: { files: "src/shared/**", allowImportsFrom: [] },
-      app: { files: "src/app/**", allowImportsFrom: ["shared"] },
+      shared: { files: "src/shared/**", mayUse: [] },
+      app: { files: "src/app/**", mayUse: ["shared"] },
     },
-  },
-  "public-api": {
-    type: "public-api",
-    id: "barrels",
-    severity: "error",
-    modules: "src/features/*",
-    files: "src/**/*.ts",
   },
   "directive-export-pattern": {
     type: "directive-export-pattern",
