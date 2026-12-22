@@ -2,6 +2,8 @@
  * Type definitions for Chaperone init command
  */
 
+import type { PresetReference } from "../check/types.ts";
+
 export interface TypeScriptSettings {
   strict?: boolean;
   target?: string;
@@ -65,8 +67,9 @@ export interface ProjectConfig {
 export interface ChaperoneConfig {
   /** The config format version */
   version: string;
+  extends?: PresetReference[];
   project: ProjectConfig;
-  rules: Record<string, unknown>;
+  rules: { custom?: { id: string; disabled: true }[] };
   include: string[];
   exclude: string[];
 }

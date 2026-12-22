@@ -253,6 +253,29 @@ describe("chaperone init", () => {
     assert.deepStrictEqual(JSON.parse(runCli(["check", "--format", "json"], cwd).stdout).diagnostics, []);
   });
 
+  test("--yes adds the presets that fit, without the rules the linter has, and the first check passes", () => {
+    const cwd = makeProject({
+      "package.json": JSON.stringify({ bin: "dist/cli.js", files: ["dist"], engines: { node: ">=24" }, scripts: { prepack: "tsc" }, dependencies: { expo: "1" } }),
+      ".oxlintrc.json": '{ "rules": { "no-console": "error" } }',
+      "src/cli.ts": "console.log(1);\n",
+      "src/token.ts": "export const token = process.env.TOKEN;\n",
+    });
+    const run = runCli(["init", "--yes"], cwd);
+    assert.strictEqual(run.exitCode, 0);
+    assert.match(run.stdout, /Why: package\.json has a "bin", and src\/cli\.ts runs it/);
+    const config = JSON.parse(readFileSync(join(cwd, ".chaperone.json"), "utf-8"));
+    assert.deepStrictEqual(config.extends, [
+      { preset: "chaperone/cli", settings: { entry: ["src/cli.ts"], readsEnvIn: ["src/token.ts"] } },
+      "chaperone/npm-package",
+      "chaperone/react-native-expo",
+    ]);
+    assert.deepStrictEqual(config.rules, { custom: [{ id: "preset/no-console-log", disabled: true }] });
+
+    const check = runCli(["check", "--format", "json"], cwd);
+    assert.strictEqual(check.exitCode, 0);
+    assert.deepStrictEqual(JSON.parse(check.stdout).diagnostics, []);
+  });
+
   test("writes a config that loads without warnings, and a check that says it has no rules yet", () => {
     const cwd = makeProject({ "tsconfig.json": "{}", "src/a.ts": "export const a = 1;\n" });
     assert.strictEqual(runCli(["init", "--yes"], cwd).exitCode, 0);

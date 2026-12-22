@@ -4,7 +4,9 @@
 
 import { detectProjectTools } from "./detector.ts";
 import { writeConfig, getConfigFilename } from "./config-writer.ts";
-import { inputList } from "./prompts.ts";
+import { confirm, inputList } from "./prompts.ts";
+import { suggestPresets, type Suggestion } from "./suggestions.ts";
+import { getBuiltInPreset } from "../presets/index.ts";
 import { EXIT, parseArgs, UsageError } from "../utils/args.ts";
 import type {
   ChaperoneConfig,
@@ -60,17 +62,49 @@ function printDetectionResults(detection: DetectionResult): void {
   console.log("");
 }
 
+/** A suggestion in a few lines: what it is, why it fits, and what it would say today. */
+export function describeSuggestion({ preset, why, covered, finds }: Suggestion): string[] {
+  return [
+    `${preset}: ${getBuiltInPreset(preset.slice("chaperone/".length))?.description ?? ""}`,
+    `  Why: ${why}`,
+    ...covered.map(({ id, by }) => `  Without ${id}: ${by} has it`),
+    `  Today: ${finds === 0 ? "finds nothing" : `finds ${finds} ${finds === 1 ? "place" : "places"} to fix`}`,
+  ];
+}
+
+/** The presets that got a yes. */
+export async function choosePresets(
+  suggestions: readonly Suggestion[],
+  ask: (question: string) => Promise<boolean>
+): Promise<Suggestion[]> {
+  if (suggestions.length === 0) {
+    console.log("No preset fits by itself. The README lists them all, and how to write your own rules.\n");
+    return [];
+  }
+  console.log("Presets that fit this project:");
+  const chosen: Suggestion[] = [];
+  for (const suggestion of suggestions) {
+    console.log(describeSuggestion(suggestion).map((line) => `  ${line}`).join("\n"));
+    if (await ask(`? Use ${suggestion.preset}`)) chosen.push(suggestion);
+  }
+  console.log("");
+  return chosen;
+}
+
 /**
  * Build the configuration object from detection results
  */
 function buildConfig(
   detection: DetectionResult,
   include: string[],
-  exclude: string[]
+  exclude: string[],
+  presets: readonly Suggestion[]
 ): ChaperoneConfig {
   const { typescriptEslint, biome, oxlint, oxfmt } = detection;
+  const disabled = presets.flatMap((one) => one.covered.map(({ id }) => ({ id, disabled: true as const })));
   return {
     version: CONFIG_VERSION,
+    ...(presets.length > 0 && { extends: presets.map(({ preset, settings }) => (settings ? { preset, settings } : preset)) }),
     project: {
       typescript: detection.typescript,
       eslint: detection.eslint,
@@ -81,7 +115,7 @@ function buildConfig(
       ...(oxfmt.detected && { oxfmt }),
       packageManager: detection.packageManager,
     },
-    rules: {},
+    rules: disabled.length > 0 ? { custom: disabled } : {},
     include,
     exclude,
   };
@@ -115,7 +149,7 @@ USAGE:
   chaperone init [options]
 
 OPTIONS:
-  --yes, -y         Skip prompts, use defaults
+  --yes, -y         Skip prompts: use every preset that fits, and the defaults
   --force, -f       Overwrite existing ${getConfigFilename()}
   --cwd <path>      Target directory (default: current directory)
   --dry-run         Show what would be created without writing
@@ -159,6 +193,8 @@ export async function runInit(args: string[]): Promise<number> {
   // Print results
   printDetectionResults(detection);
 
+  const presets = await choosePresets(await suggestPresets(cwd), options.yes ? async () => true : confirm);
+
   // Get include/exclude paths
   let include = DEFAULT_INCLUDE;
   let exclude = DEFAULT_EXCLUDE;
@@ -174,7 +210,7 @@ export async function runInit(args: string[]): Promise<number> {
   }
 
   // Build configuration
-  const config = buildConfig(detection, include, exclude);
+  const config = buildConfig(detection, include, exclude, presets);
 
   // Show what would be created in dry-run mode
   if (options.dryRun) {
@@ -195,6 +231,7 @@ export async function runInit(args: string[]): Promise<number> {
 
   if (result.success) {
     console.log(`✅ Configuration created!`);
+    console.log("Next: chaperone check");
     return EXIT.OK;
   }
 

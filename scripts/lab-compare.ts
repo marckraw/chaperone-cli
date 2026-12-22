@@ -19,8 +19,7 @@ import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { isMain } from "../tools/is-main.ts";
-import { fillPreset } from "../src/check/preset-settings.ts";
-import { getBuiltInPreset } from "../src/presets/index.ts";
+import { builtInRules } from "../src/check/built-in-rules.ts";
 import type { convertRule } from "./convert-config.ts";
 import { AppSchema, cache, checkOut, chosenApps, git, record, root, ruleId } from "./lab.ts";
 
@@ -151,19 +150,12 @@ async function versionAt(ref: string | undefined): Promise<Version> {
   return { label, folder, convert: ConverterSchema.parse(await import(converter)).convertRule };
 }
 
-/** Both versions run the rules a built-in preset has today: what is compared is how rules work. */
-export function builtInRules(name: string, settings: Record<string, unknown>): Rule[] {
-  const preset = getBuiltInPreset(name.slice("chaperone/".length));
-  const filled = preset && fillPreset({ ...preset }, settings, name);
-  if (!filled?.preset) throw new Error(`can't use the preset ${name}: ${filled?.errors.join("; ") ?? "there is none"}`);
-  return ConfigSchema.parse(filled.preset).rules?.custom ?? [];
-}
-
 function readRules(folder: string, path: string): Rule[] {
   const config = ConfigSchema.parse(JSON.parse(readFileSync(join(folder, path), "utf8")));
   const inherited = [config.extends ?? []].flat().flatMap((one) => {
     const { preset, settings } = typeof one === "string" ? { preset: one, settings: {} } : one;
-    if (preset.startsWith("chaperone/")) return builtInRules(preset, settings ?? {});
+    // Both versions run the rules a preset has today: what is compared is how rules work
+    if (preset.startsWith("chaperone/")) return builtInRules(preset, settings).map((rule) => RuleSchema.parse(rule));
     return readRules(folder, preset);
   });
   return [...inherited, ...(config.rules?.custom ?? [])];

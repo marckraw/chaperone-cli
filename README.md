@@ -75,7 +75,19 @@ npx --no -- chaperone init
 npx --no -- chaperone check
 ```
 
-The `init` command scans your project, detects the tools it has (TypeScript, ESLint, typescript-eslint, Prettier, Biome, oxlint, oxfmt and the package manager), and creates a `.chaperone.json` config file. It looks for each tool's config file, or its package in `package.json`, and runs none of them.
+`init` looks at your project and suggests the [presets](#presets) that fit, each with a reason and what it would say today:
+
+```text
+Presets that fit this project:
+  chaperone/cli: A command-line tool: only the files you name print, exit or read the environment, and the command is built
+    Why: package.json has a "bin", and src/cli.ts runs it
+    Today: finds nothing
+? Use chaperone/cli [Y/n]:
+```
+
+It adds only what you say yes to. `init --yes` takes them all, for scripts. Settings are filled in from how the project is today: the files that print now are the ones that may, and the list is yours to shorten. A rule your linter config already switches on by name is left out. It reads the `package.json` in the folder it runs in, so in a monorepo run it in a package.
+
+It also detects the tools it has (TypeScript, ESLint, typescript-eslint, Prettier, Biome, oxlint, oxfmt and the package manager), and creates a `.chaperone.json` config file with both. It looks for each tool's config file, or its package in `package.json`, and runs none of them.
 
 `chaperone check` runs the rules in that file and nothing else, so run it next to your other checks, for example in `package.json`:
 
@@ -121,7 +133,7 @@ Run `npm ci` and then `npx --no -- chaperone check` to use the version in the lo
 
 ```bash
 chaperone init                 # Create .chaperone.json (interactive)
-chaperone init --yes           # Non-interactive, defaults
+chaperone init --yes           # Non-interactive: every preset that fits, and the defaults
 chaperone init --dry-run       # Preview the config without writing it
 
 chaperone check                # Check the codebase
