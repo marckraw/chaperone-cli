@@ -96,7 +96,7 @@ describe("built-in presets", () => {
         "src/components/Old.tsx": "",
       }), [
       "files/preset/no-legacy-dirs src/components/Old.tsx",
-      "layers/preset/feature-public-api src/app/main.ts",
+      "layers/preset/layer-boundaries src/app/main.ts",
       "layers/preset/layer-boundaries src/shared/lib/format.ts",
     ]);
   });

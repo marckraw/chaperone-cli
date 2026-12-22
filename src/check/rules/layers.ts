@@ -22,6 +22,7 @@ const ALL_CODE = "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 interface Module {
   root: string;
   entry: string;
+  layer: string;
 }
 
 /**
@@ -72,7 +73,7 @@ export async function runLayersRule(rule: LayersRule, options: RuleRunnerOptions
     if (layer.modules !== undefined) {
       const roots = moduleRoots(layer.modules, index, exclude);
       if (roots.length === 0) notices.push(`"modules" of layer "${name}" (${layer.modules}) matched no folders`);
-      modules.push(...roots.map((root) => ({ root, entry: layer.entry ?? DEFAULT_ENTRY })));
+      modules.push(...roots.map((root) => ({ root, entry: layer.entry ?? DEFAULT_ENTRY, layer: name })));
     }
     const files = index.glob(layerFiles(layer), exclude);
     (files.length === 0 ? empty : filled).push(name);
@@ -139,7 +140,17 @@ export async function runLayersRule(rule: LayersRule, options: RuleRunnerOptions
       }
 
       const module = moduleOf(target);
-      if (module !== undefined && module !== ownModule && !isEntry(target, module)) {
+      if (module === undefined || module === ownModule) continue;
+      // `mayUse` lists all a module may use, so its neighbours only when the layer names itself
+      if (mayUse !== undefined && from !== undefined && module.layer === from && ownModule?.layer === from && !mayUse.includes(from)) {
+        report(
+          `"${ownModule.root}" may not use "${module.root}": modules of layer "${from}" stay apart`,
+          `Move what both need to a layer "${from}" may use, or add "${from}" to its own mayUse`,
+          `Imports ${target}`
+        );
+        continue;
+      }
+      if (!isEntry(target, module)) {
         report(
           `Import "${module.root}" through its ${module.entry}, not a file inside it`,
           `Import via ${module.root}/${module.entry}`,

@@ -12,9 +12,12 @@ export const reactLayeredPreset: ChaperonePreset = {
         examples: {
           bad: [
             { file: "src/shared/format-price.ts", code: "import { cart } from \"../features/cart\";\n", with: { "src/features/cart/index.ts": "export const cart = [];\n" } },
+            { file: "src/app/page.tsx", code: "import { total } from \"../features/cart/model/total\";\n", with: { "src/features/cart/index.ts": "export { total } from \"./model/total\";\n", "src/features/cart/model/total.ts": "export const total = 0;\n" } },
+            { file: "src/features/cart/model/total.ts", code: "import { user } from \"../../auth\";\n", with: { "src/features/cart/index.ts": "export {};\n", "src/features/auth/index.ts": "export const user = 1;\n" } },
           ],
           good: [
             { file: "src/features/cart/index.ts", code: "import { formatPrice } from \"../../shared/format-price\";\n", with: { "src/shared/format-price.ts": "export const formatPrice = String;\n" } },
+            { file: "src/app/page.tsx", code: "import { total } from \"../features/cart\";\n", with: { "src/features/cart/index.ts": "export { total } from \"./model/total\";\n", "src/features/cart/model/total.ts": "export const total = 0;\n" } },
           ],
         },
         severity: "error",
@@ -27,8 +30,10 @@ export const reactLayeredPreset: ChaperonePreset = {
             files: "src/entities/**/*.{ts,tsx}",
             mayUse: ["shared"],
           },
+          // Without "features" in mayUse, one feature can't import another
           features: {
             files: "src/features/**/*.{ts,tsx}",
+            modules: "src/features/*",
             mayUse: ["shared", "entities"],
           },
           widgets: {
@@ -40,6 +45,7 @@ export const reactLayeredPreset: ChaperonePreset = {
             mayUse: ["shared", "entities", "features", "widgets"],
           },
         },
+        files: "src/**/*.{ts,tsx}",
       },
       {
         type: "files",
@@ -116,21 +122,6 @@ export const reactLayeredPreset: ChaperonePreset = {
         severity: "warning",
         files: "src/**/*.pure.ts",
         needs: "*.pure.test.ts",
-      },
-      {
-        type: "layers",
-        id: "preset/feature-public-api",
-        examples: {
-          bad: [
-            { file: "src/app/page.tsx", code: "import { total } from \"../features/cart/model/total\";\n", with: { "src/features/cart/index.ts": "export { total } from \"./model/total\";\n", "src/features/cart/model/total.ts": "export const total = 0;\n" } },
-          ],
-          good: [
-            { file: "src/app/page.tsx", code: "import { total } from \"../features/cart\";\n", with: { "src/features/cart/index.ts": "export { total } from \"./model/total\";\n", "src/features/cart/model/total.ts": "export const total = 0;\n" } },
-          ],
-        },
-        severity: "error",
-        layers: { features: { modules: "src/features/*" } },
-        files: "src/**/*.{ts,tsx}",
       },
     ],
   },

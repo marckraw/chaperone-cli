@@ -639,7 +639,7 @@ Here `shared` uses nothing else, and `app` may use a feature, but only what its 
 | Field of a layer | Description |
 |------------------|-------------|
 | `files` | Glob for the layer's files. Default: everything in its `modules`. A layer needs one of the two. |
-| `mayUse` | The layers it may import from. `[]` is none. Without it, the layer isn't limited. A layer may always use itself. |
+| `mayUse` | The layers it may import from. `[]` is none. Without it, the layer isn't limited. A layer may use itself, but [its modules stay apart](#modules-stay-apart). |
 | `modules` | Glob for folders that others import only through their `entry`. `**` works too: `src/**/features/*`. |
 | `entry` | A module's front door. Default `index.ts`, with any extension (`index.tsx`, `index.js`). |
 
@@ -652,8 +652,18 @@ Here `shared` uses nothing else, and `app` may use a feature, but only what its 
 - Every import that resolves to a project file is checked: relative paths, directory imports (`../features/auth` → `index.ts`), `.js` specifiers for `.ts`/`.tsx` sources, and **tsconfig `paths`/`baseUrl` aliases** such as `@/features/auth` (from the nearest `tsconfig.json`/`jsconfig.json` above the importing file, following `extends` and project `references`). Packages are ignored. Set `integrations.useTypescriptPaths: false` to stop resolving aliases.
 - When a file matches several layers, the layer listed **last** wins.
 - A notice names what isn't checked: layers without files, layers whose files all belong to a later layer, `modules` that match no folder, and alias-like imports (`@/…`, `~/…`, `#…`) that no tsconfig `paths` entry resolves.
-- A module may import its own files. Modules of one layer may use each other, through their entry.
+- A module may import its own files.
 - A `message` replaces the text for both kinds of mistake. For a message each, write two rules.
+
+#### Modules stay apart
+
+`mayUse` lists everything a module may use. In the example, `features` may use `shared`, so `src/features/cart` can't import `src/features/auth`, not even through its `index.ts`. To allow that, name the layer in its own list:
+
+```json
+"features": { "modules": "src/features/*", "mayUse": ["shared", "features"] }
+```
+
+A layer without `mayUse` isn't limited, so its modules may use each other through their entry.
 
 ### `directive-export-pattern`
 
@@ -937,8 +947,8 @@ Presets are shareable rule bundles used through `extends`:
 | `chaperone/presentational-components` | `*.presentational.tsx` files use no effects (`useEffect`, `useLayoutEffect`, `useInsertionEffect`, `fetch`, `XMLHttpRequest`) and no stateful hooks (`useState`, `useReducer`, `useContext`, `useImperativeHandle`). |
 | `chaperone/single-react-component-per-file` | At most one top-level React component per `*.tsx`/`*.jsx` file; test, spec, stories and story files are excluded. |
 | `chaperone/package-essentials` | `package.json` has `dev`, `build`, `test` and `lint` scripts. |
-| `chaperone/layered-architecture` | Feature-Sliced layers (`shared` → `entities` → `features` → `widgets` → `app`) under `src/`, public APIs for `src/features/*` and `src/entities/*`, and no files in `src/components`, `src/hooks` or `src/lib`. |
-| `chaperone/react-layered` | The same layers plus presentational purity, pure-file purity, `.pure.test.ts` pairing (warning) and feature public APIs. |
+| `chaperone/layered-architecture` | Feature-Sliced layers (`shared` → `entities` → `features` → `widgets` → `app`) under `src/`, public APIs for `src/features/*` and `src/entities/*`, no feature that uses another feature, and no files in `src/components`, `src/hooks` or `src/lib`. |
+| `chaperone/react-layered` | The same layers plus presentational purity, pure-file purity, `.pure.test.ts` pairing (warning), feature public APIs, and no feature that uses another feature. |
 | `chaperone/react-native-expo` | Files containing JSX use `.tsx`, no `console.log` (warning) and no inline style objects (warning) under `src/`; includes `src/**` and `app/**`, excludes `.expo` and the root `android` and `ios` projects. |
 | `chaperone/react-server-components` | Files starting with `"use client"` export only components (`PascalCase`) and hooks (`useX`). |
 

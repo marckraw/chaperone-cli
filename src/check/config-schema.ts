@@ -364,7 +364,7 @@ export const RULE_SCHEMAS = {
       z.string(),
       z.object({
         files: nonEmpty.optional().describe("Glob for the layer's files (default: everything in its modules)"),
-        mayUse: stringList.optional().describe("Names of the layers it may import from (default: any)"),
+        mayUse: stringList.optional().describe("Names of the layers it may import from (default: any). With modules, its own name lets them use each other"),
         modules: nonEmpty.optional().describe('Glob for folders that others import only through their entry ("src/features/*")'),
         entry: nonEmpty.optional().describe('A module\'s entry file (default "index.ts")'),
       })

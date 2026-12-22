@@ -161,11 +161,30 @@ describe("mayUse and modules in one rule", () => {
       [
         ["src/app/page.ts", 2, 'Import "src/features/cart" through its index.ts, not a file inside it'],
         ["src/features/order/index.ts", 1, 'Layer "features" may not use layer "app". It may use: shared'],
-        ["src/features/order/index.ts", 2, 'Import "src/features/cart" through its index.ts, not a file inside it'],
+        ["src/features/order/index.ts", 2, '"src/features/order" may not use "src/features/cart": modules of layer "features" stay apart'],
         ["src/shared/up.ts", 1, 'Layer "shared" may not use layer "features". It may use: none'],
       ]
     );
     assert.deepEqual(result.notices, []);
+  });
+
+  test("modules of one layer stay apart, unless the layer may use itself", async () => {
+    const cwd = makeProject({
+      "src/features/auth/index.ts": "export const user = 1;\n",
+      "src/features/auth/model.ts": 'import { user } from "./index.ts";\n',
+      "src/features/cart/index.ts": 'import { user } from "../auth";\n',
+      "src/features/registry.ts": 'import { user } from "./auth";\n',
+    });
+    const run = async (mayUse?: string[]) => {
+      const layers = { features: { files: "src/features/**", modules: "src/features/*", ...(mayUse && { mayUse }) } };
+      const { results } = await runLayersRule({ type: "layers", id: "l", severity: "error", layers }, { cwd, ...OPTIONS });
+      return results.map((result) => `${result.file}: ${result.message}`);
+    };
+    assert.deepStrictEqual(await run([]), [
+      'src/features/cart/index.ts: "src/features/cart" may not use "src/features/auth": modules of layer "features" stay apart',
+    ]);
+    assert.deepStrictEqual(await run(["features"]), []);
+    assert.deepStrictEqual(await run(), []);
   });
 
   test("a file outside every layer may not reach into a module either, unless files leaves it out", async () => {

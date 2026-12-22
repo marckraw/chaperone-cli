@@ -276,6 +276,10 @@ The rule's name in the report and the baseline is now `package-json/<id>`.
 
 The built-in presets use the new types, and their rules keep their ids. If you replace one of their rules by its id, your copy stays as you wrote it: convert it like your own rules.
 
+**`chaperone/layered-architecture` and `chaperone/react-layered`: a feature can't import another feature**, not even through its `index.ts`. Expect new findings where one does. Move what both need to a lower layer, or put the features together higher up. To allow it, replace `preset/layer-boundaries` (`preset/fsd-layers` in react-layered) with a copy that has `"features"` in the `mayUse` of `features`.
+
+In both, `preset/feature-public-api` is gone: that rule checks it now. If you switched it off, `check` warns that there's nothing to switch off.
+
 ## Comments are skipped
 
 **Rules that look for code (`only-in`, and `has` in `files`) skip comments** in JavaScript and TypeScript files. Before, `// don't call fetch() here` broke a rule against `fetch(`.
