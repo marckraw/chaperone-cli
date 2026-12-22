@@ -20,7 +20,8 @@
         "node": ">=24.14",
         "prepack": "npm run build"
       }
-    }
+    },
+    "chaperone/no-any"
   ],
   "include": [
     "src/**/*"

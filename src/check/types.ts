@@ -214,7 +214,7 @@ export interface FilesRule extends BaseRule, AIGeneratedMetadata {
 }
 
 /**
- * Only-in rule - code or an import that belongs in some files and nowhere else
+ * Only-in rule - code, an import, a type or comments that belong in some files and nowhere else
  */
 export interface OnlyInRule extends BaseRule, AIGeneratedMetadata {
   type: "only-in";
@@ -223,6 +223,8 @@ export interface OnlyInRule extends BaseRule, AIGeneratedMetadata {
   code?: string | string[];
   /** Module, or several: a name ("lodash", "@tauri-apps/*") or a regex between slashes ("/^lodash/") */
   import?: string | string[];
+  /** Name of a type, or several ("any", "React.FC"), in TypeScript files */
+  types?: string | string[];
   /** true: every comment, in JavaScript and TypeScript files */
   comments?: boolean;
   /** Regexes for comments that are fine anywhere, tested on the comment's first line without its signs */

@@ -106,6 +106,23 @@ describe("built-in presets", () => {
     assert.equal((await found({ forTools: [], files: "src/tools.ts" })).length, 20);
   });
 
+  test("no-any: every written any, and a project can say where it is fine", async () => {
+    const files = {
+      "src/a.ts": "// any\nexport const a = (b: any) => b as any;\n",
+      "src/b.d.ts": "declare const b: any;\n",
+      "src/c.js": "const any = 1;\n",
+      "src/vendor/d.ts": "export type D = any;\n",
+    };
+    const found = async (settings: object) => {
+      const extend = [{ preset: "chaperone/no-any", settings }];
+      const cwd = makeProject({ ".chaperone.json": JSON.stringify({ extends: extend }), ...files });
+      return (await check({ cwd, format: "json" })).results.map((one) => `${one.file}:${one.line}`).sort();
+    };
+    assert.deepEqual(await found({}), ["src/a.ts:2", "src/a.ts:2", "src/b.d.ts:1", "src/vendor/d.ts:1"]);
+    assert.deepEqual(await found({ allowedIn: ["src/vendor/**", "**/*.d.ts"] }), ["src/a.ts:2", "src/a.ts:2"]);
+    assert.deepEqual(await found({ files: "src/*.d.ts" }), ["src/b.d.ts:1"]);
+  });
+
   test("pure-functions", async () => {
     assert.deepStrictEqual(await violations("pure-functions", {
         "src/ok.pure.ts": "export const add = (a: number, b: number) => a + b;\n",

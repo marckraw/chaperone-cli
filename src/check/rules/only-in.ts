@@ -1,5 +1,5 @@
 /**
- * only-in: code, an import, or comments that belong in the files of `allowedIn` and nowhere else.
+ * only-in: code, an import, a type, or comments that belong in the files of `allowedIn` and nowhere else.
  */
 
 import { isBuiltin } from "node:module";
@@ -10,6 +10,7 @@ import type { RuleResult, RuleRunnerOptions } from "./types.ts";
 import { codeMatches, hasReadableComments, matchOffset } from "./utils/code-matches.ts";
 import { commentTexts, isAllowedComment } from "./utils/comment-texts.ts";
 import { getRuleContext } from "./utils/rule-context.ts";
+import { hasReadableTypes, typeFinder } from "./utils/type-names.ts";
 
 /** Default flags: `m`, so `^` and `$` match at every line start and end. */
 export const DEFAULT_CODE_FLAGS = "m";
@@ -56,6 +57,8 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
   const files = index.glob(rule.files, rule.exclude ?? []);
   const allowed = (rule.allowedIn ?? []).map((glob) => compileGlob(glob));
   const importMatchers = listOf(rule.import).map(importMatcher);
+  const typeNames = listOf(rule.types);
+  const findTypes = typeFinder(typeNames);
   const patterns = listOf(rule.code).map((source) => {
     const regex = new RegExp(source, resolveCodeFlags(rule.flags));
     // Zero-length matches are real for lookaheads such as (?=console\.log), but noise for
@@ -82,6 +85,21 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
     }
 
     const lines = createLineIndex(content);
+    const around = (line: number): string[] => {
+      const surroundingLines: string[] = [];
+      for (let near = Math.max(1, line - 1); near <= Math.min(lines.lineCount, line + 1); near++) {
+        surroundingLines.push(`${near === line ? ">" : " "} ${near} | ${lines.line(near)}`);
+      }
+      return surroundingLines;
+    };
+
+    if (typeNames.length > 0) {
+      for (const { name, start } of await findTypes(content, file)) {
+        const line = lines.lineAt(start);
+        found.push({ ...base, file, line, column: lines.columnAt(start), context: { matchedText: name, ...allowedPlaces, surroundingLines: around(line) } });
+      }
+    }
+
     if (rule.comments) {
       for (const comment of commentTexts(content, context.comments(file))) {
         if (isAllowedComment(comment, allowedComments)) continue;
@@ -103,13 +121,9 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
         if (seen.has(offset)) continue;
         seen.add(offset);
         const line = lines.lineAt(offset);
-        const surroundingLines: string[] = [];
-        for (let near = Math.max(1, line - 1); near <= Math.min(lines.lineCount, line + 1); near++) {
-          surroundingLines.push(`${near === line ? ">" : " "} ${near} | ${lines.line(near)}`);
-        }
         // A zero-length match (lookahead) shows the rest of the line it points at
         const text = match[0] === "" ? truncate(restOfLine(content, offset), 80) : truncate(match[0].trim() || match[0]);
-        found.push({ ...base, file, line, column: lines.columnAt(offset), context: { matchedText: text, ...allowedPlaces, surroundingLines } });
+        found.push({ ...base, file, line, column: lines.columnAt(offset), context: { matchedText: text, ...allowedPlaces, surroundingLines: around(line) } });
         if (rule.reportOnce) break;
       }
     }
@@ -118,11 +132,13 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
     results.push(...(rule.reportOnce ? found.slice(0, 1) : found));
   }
 
-  const unread = rule.comments ? files.filter((file) => !hasReadableComments(file)) : [];
-  const notices =
-    unread.length > 0
-      ? [`comments are found in JavaScript and TypeScript only: ${unread.length} other file(s) not checked for them, such as ${unread[0]}`]
-      : [];
+  const notices: string[] = [];
+  const say = (what: string, readable: (file: string) => boolean): void => {
+    const unread = files.filter((file) => !readable(file));
+    if (unread.length > 0) notices.push(`${what} only: ${unread.length} other file(s) not checked for them, such as ${unread[0]}`);
+  };
+  if (rule.comments) say("comments are found in JavaScript and TypeScript", hasReadableComments);
+  if (typeNames.length > 0) say("types are found in TypeScript", hasReadableTypes);
   return { ruleId: rule.id, results, filesChecked: files.length, notices };
 }
 

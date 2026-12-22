@@ -13,7 +13,8 @@
     {
       "preset": "chaperone/npm-package",
       "settings": {"node": ">=24", "prepack": "npm run build"}
-    }
+    },
+    "chaperone/no-any"
   ],
   "rules": {
     "custom": [

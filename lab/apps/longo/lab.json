@@ -140,6 +140,30 @@
       }
     },
     {
+      "mistake": "preset/no-any",
+      "name": "props typed any",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "export const One = (props: any) => <p>{props.one}</p>;"
+      }
+    },
+    {
+      "mistake": "preset/no-any",
+      "name": "any inside another type",
+      "file": "src/shared/groups.ts",
+      "edit": {
+        "append": "export type Names = Record<string, any[]>;"
+      }
+    },
+    {
+      "mistake": "preset/no-any",
+      "name": "any on a line of its own",
+      "file": "src/shared/groups.ts",
+      "edit": {
+        "append": "export type Loose =\n  // for now\n  any;"
+      }
+    },
+    {
       "harmless": true,
       "name": "a comment about opening links",
       "file": "src/main/menu.ts",
@@ -201,6 +225,22 @@
       "file": "src/renderer/src/components/ui/input.tsx",
       "edit": {
         "append": "export const link = <a href=\"https://example.com/*\">// not one</a>;\nexport const slashes = /[/*]\\/\\//;"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "the word any in a text and a name",
+      "file": "src/shared/groups.ts",
+      "edit": {
+        "append": "export const any = 'a value: any';\nexport const first = (all: Promise<string>[]) => Promise.any(all);"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "the word any in JSX",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "export const Hint = () => <p title=\"any\">Type: any</p>;"
       }
     }
   ]

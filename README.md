@@ -391,9 +391,10 @@ For an import, name the module. To forbid something everywhere, leave out `allow
 | Field | Required | Description |
 |-------|----------|-------------|
 | `files` | Yes | Glob for the files to look in. |
-| `code` | One of the three | A JavaScript regular expression, or a list of them. |
-| `import` | One of the three | A module, or a list of them. See below. |
-| `comments` | One of the three | `true`: every comment. See below. |
+| `code` | One of the four | A JavaScript regular expression, or a list of them. |
+| `import` | One of the four | A module, or a list of them. See below. |
+| `types` | One of the four | The name of a type, or a list of them: `"any"`, `"React.FC"`. See below. |
+| `comments` | One of the four | `true`: every comment. See below. |
 | `allowedComments` | No | Regexes for comments that are fine anywhere. |
 | `message` | Yes | What to do instead. |
 | `allowedIn` | No | Globs for the files it belongs in. Default: none. |
@@ -411,6 +412,25 @@ Every place is reported, in the order of the file, with the matched text and the
 - Between slashes it's a regex on the import as written: `"/\\.api(\\.ts)?$/"`.
 - Relative imports are compared as written, not resolved: use [`layers`](#layers) for which folder may import which.
 - Static imports, side-effect imports (`import "x"`), re-exports, dynamic `import("x")` and `require("x")` all count. Imports in comments and strings don't.
+
+**How `types` matches:**
+
+```json
+{
+  "type": "only-in",
+  "id": "no-function-type",
+  "severity": "error",
+  "files": "src/**/*.ts",
+  "types": ["any", "Function"],
+  "message": "Say what it takes and returns"
+}
+```
+
+- Everywhere a type is written: `(a: any)`, `b as any`, `any[]`, `Record<string, any>`, `<T extends any>`. TypeScript's own parser decides, so the word in a text, a comment, a name or `Promise.any()` isn't a match.
+- A name is written as in the code, with its dots: `"React.FC"` doesn't cover `FC`.
+- Only what is written: a parameter without a type is `any` too, and TypeScript's `strict` reports that one.
+- TypeScript files only. A notice says when `files` matches others.
+- The preset [`chaperone/no-any`](#no-any) is this rule for `any`.
 
 **How `comments` matches:**
 
@@ -1029,6 +1049,7 @@ Your own preset files can take settings too. Declare them, and write `{{name}}` 
 | `chaperone/cli` | A command-line tool: only the files you name print, exit or read the environment, and `bin` points at a built file. [Settings below](#command-line-tools-and-npm-packages). |
 | `chaperone/npm-package` | `package.json` ships the built files, builds them in `prepack`, and has `engines.node`. [Settings below](#command-line-tools-and-npm-packages). |
 | `chaperone/no-comments` | No comments in the code, except those that tools read. [Settings below](#no-comments). |
+| `chaperone/no-any` | No `any` in TypeScript. [Settings below](#no-any). |
 | `chaperone/layered-architecture` | Feature-Sliced layers (`shared` → `entities` → `features` → `widgets` → `app`) under `src/`, public APIs for `src/features/*` and `src/entities/*`, no feature that uses another feature, and no files in `src/components`, `src/hooks` or `src/lib`. Setting: `root`, the folder that holds the layers (default `src`). |
 | `chaperone/react-layered` | The same layers plus presentational purity, pure-file purity, `.pure.test.ts` pairing (warning), feature public APIs, and no feature that uses another feature. Setting: `root` (default `src`). |
 | `chaperone/react-native-expo` | Files containing JSX use `.tsx`, no `console.log` (warning) and no inline style objects (warning) under `src/`; includes `src/**` and `app/**`, excludes `.expo` and the root `android` and `ios` projects. |
@@ -1062,6 +1083,27 @@ Your own preset files can take settings too. Declare them, and write `{{name}}` 
 | `node` | has a version in it | What `engines.node` must say: a text, or a regex between slashes. |
 
 Chaperone checks itself with both.
+
+#### No any
+
+An agent reads a type to learn what a value is. `any` says nothing, and switches the compiler off for everything it touches. `chaperone/no-any` flags every one that is written:
+
+```json
+{
+  "extends": [
+    { "preset": "chaperone/no-any", "settings": { "allowedIn": ["src/generated/**"] } }
+  ]
+}
+```
+
+| Setting | Default | |
+|---------|---------|---|
+| `files` | every TypeScript file | The files to look in. |
+| `allowedIn` | none | Files where `any` is fine, such as generated ones. |
+
+- A project with many can start from a [baseline](#baselines), so that only new ones fail.
+- Keep `"strict": true` in `tsconfig.json`: it reports the `any` nobody wrote, such as a parameter without a type.
+- If your linter already has the rule (`no-explicit-any`, `noExplicitAny`), one of the two is enough.
 
 #### No comments
 

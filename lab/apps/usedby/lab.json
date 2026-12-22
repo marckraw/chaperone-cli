@@ -137,6 +137,22 @@
       }
     },
     {
+      "mistake": "preset/no-any",
+      "name": "a value cast to any",
+      "file": "src/query.ts",
+      "edit": {
+        "append": "export const loose = JSON.parse('1') as any;"
+      }
+    },
+    {
+      "mistake": "preset/no-any",
+      "name": "an error caught as any",
+      "file": "src/query.ts",
+      "edit": {
+        "append": "export const quiet = () => { try { return 1; } catch (error: any) { return error.code; } };"
+      }
+    },
+    {
       "harmless": true,
       "name": "a comment that names what's forbidden",
       "file": "src/query.ts",
@@ -166,6 +182,14 @@
       "file": "src/cli.ts",
       "edit": {
         "append": "console.log('hi');"
+      }
+    },
+    {
+      "harmless": true,
+      "name": "a value typed unknown, with any in a comment",
+      "file": "src/query.ts",
+      "edit": {
+        "append": "// any value\nexport const read = (text: string): unknown => JSON.parse(text);"
       }
     }
   ]
