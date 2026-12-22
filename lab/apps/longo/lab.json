@@ -188,6 +188,14 @@
       }
     },
     {
+      "mistake": "preset/no-ts-ignore",
+      "name": "a comment that TypeScript reads",
+      "file": "src/renderer/src/components/ui/input.tsx",
+      "edit": {
+        "append": "// @ts-expect-error no types\nexport const one: string = 1;"
+      }
+    },
+    {
       "harmless": true,
       "name": "a comment about opening links",
       "file": "src/main/menu.ts",
@@ -229,10 +237,10 @@
     },
     {
       "harmless": true,
-      "name": "a comment that TypeScript reads",
+      "name": "a comment that a linter reads",
       "file": "src/renderer/src/components/ui/input.tsx",
       "edit": {
-        "append": "// @ts-expect-error no types\nexport const one: string = 1;"
+        "append": "// oxlint-disable-next-line no-magic-numbers\nexport const one = 1;"
       }
     },
     {
