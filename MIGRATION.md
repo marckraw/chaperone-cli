@@ -191,13 +191,30 @@ It prints what needs a look. By hand:
 **Check these after converting:**
 
 - **More findings in a file that already had one.** Every place is reported, where `checkPatterns` and `forbiddenPatterns` stopped at the first. For one a file, set `"reportOnce": true`.
-- **The baseline doesn't match.** Its entries name the rule's type (`regex/no-todo`), which is now `only-in/no-todo`. Convert first and fix nothing else, look at what `chaperone check` reports, then rewrite the baseline with `chaperone baseline --allow-growth`. Scripts that read rule names from the report need the new name too.
+- **The baseline doesn't match.** Its entries name the rule's type (`regex/no-todo`), which is now `only-in/no-todo`. The same goes for the other new names below. Convert first and fix nothing else, look at what `chaperone check` reports, then rewrite the baseline with `chaperone baseline --allow-growth`. Scripts that read rule names from the report need the new name too.
 - **A module's name covers what is under it.** `"react-dom"` now also forbids `react-dom/client`, which `mustNotImport` let pass.
 
 **These fail silently:**
 
 - **`code` doesn't look in comments**, where all the old ones did. See [below](#comments-are-skipped).
-- **A preset's rule you replace by its id** keeps your old copy until you convert it. The rules of `pure-functions`, `presentational-components`, `react-layered` and `react-native-expo` that forbid code are `only-in` rules now, with the same ids.
+
+## `layers` replaces `import-boundary` and `public-api`
+
+A config that still has one fails with exit code 2 and says what to write. The script above converts both. By hand:
+
+| Before | After |
+|---|---|
+| `import-boundary`: a layer's `allowImportsFrom` | `layers`: `mayUse` |
+| `public-api`: `"modules": "src/features/*"` | `layers`: `"layers": { "features": { "modules": "src/features/*" } }` |
+| `public-api`: `barrelFile` | `entry`, in that layer. Leave it out for `index.ts` |
+| `public-api`: `files` | `files`, on the rule |
+| `public-api`: `allowSameModule: false` | gone: a module may always import its own files |
+
+The findings are the same, but the rule's name in the report and the baseline is now `layers/<id>`. Once converted, you can put `mayUse` and `modules` in one rule. **Then an import that breaks both is reported once**, for the layer.
+
+## Presets
+
+The built-in presets use the new types, and their rules keep their ids. If you replace one of their rules by its id, your copy stays as you wrote it: convert it like your own rules.
 
 ## Comments are skipped
 

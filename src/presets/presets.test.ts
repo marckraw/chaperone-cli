@@ -95,8 +95,8 @@ describe("built-in presets", () => {
         "src/app/main.ts": 'import { login } from "../features/auth/model/login";\n',
         "src/components/Old.tsx": "",
       }), [
-      "import-boundary/preset/layer-boundaries src/shared/lib/format.ts",
-      "public-api/preset/feature-public-api src/app/main.ts",
+      "layers/preset/feature-public-api src/app/main.ts",
+      "layers/preset/layer-boundaries src/shared/lib/format.ts",
       "retired-path/preset/no-legacy-dirs src/components/Old.tsx",
     ]);
   });
@@ -109,7 +109,7 @@ describe("built-in presets", () => {
         "src/shared/lib/date.pure.ts": "setTimeout(() => {}, 1);\n",
       }), [
       "file-pairing/preset/pure-files-need-tests src/shared/lib/date.pure.ts",
-      "import-boundary/preset/fsd-layers src/entities/user/model.ts",
+      "layers/preset/fsd-layers src/entities/user/model.ts",
       "only-in/preset/presentational-purity src/shared/ui/Card.presentational.tsx",
       "only-in/preset/pure-file-purity src/shared/lib/date.pure.ts",
     ]);

@@ -8,7 +8,7 @@ export const layeredArchitecturePreset: ChaperonePreset = {
     custom: [
       // ── Layer import boundaries ──────────────────────────────────
       {
-        type: "import-boundary",
+        type: "layers",
         id: "preset/layer-boundaries",
         examples: {
           bad: [
@@ -22,30 +22,30 @@ export const layeredArchitecturePreset: ChaperonePreset = {
         layers: {
           shared: {
             files: "src/shared/**/*.{ts,tsx}",
-            allowImportsFrom: [],
+            mayUse: [],
           },
           entities: {
             files: "src/entities/**/*.{ts,tsx}",
-            allowImportsFrom: ["shared"],
+            mayUse: ["shared"],
           },
           features: {
             files: "src/features/**/*.{ts,tsx}",
-            allowImportsFrom: ["shared", "entities"],
+            mayUse: ["shared", "entities"],
           },
           widgets: {
             files: "src/widgets/**/*.{ts,tsx}",
-            allowImportsFrom: ["shared", "entities", "features"],
+            mayUse: ["shared", "entities", "features"],
           },
           app: {
             files: "src/app/**/*.{ts,tsx}",
-            allowImportsFrom: ["shared", "entities", "features", "widgets"],
+            mayUse: ["shared", "entities", "features", "widgets"],
           },
         },
       },
 
       // ── Public API enforcement for features ──────────────────────
       {
-        type: "public-api",
+        type: "layers",
         id: "preset/feature-public-api",
         examples: {
           bad: [
@@ -56,15 +56,13 @@ export const layeredArchitecturePreset: ChaperonePreset = {
           ],
         },
         severity: "error",
-        modules: "src/features/*",
+        layers: { features: { modules: "src/features/*" } },
         files: "src/**/*.{ts,tsx}",
-        barrelFile: "index.ts",
-        allowSameModule: true,
       },
 
       // ── Public API enforcement for entities ──────────────────────
       {
-        type: "public-api",
+        type: "layers",
         id: "preset/entity-public-api",
         examples: {
           bad: [
@@ -75,10 +73,8 @@ export const layeredArchitecturePreset: ChaperonePreset = {
           ],
         },
         severity: "error",
-        modules: "src/entities/*",
+        layers: { entities: { modules: "src/entities/*" } },
         files: "src/**/*.{ts,tsx}",
-        barrelFile: "index.ts",
-        allowSameModule: true,
       },
 
       // ── Block legacy directories ─────────────────────────────────

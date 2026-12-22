@@ -27,8 +27,7 @@ export const RULE_TYPES = [
   "command",
   "symbol-reference",
   "retired-path",
-  "import-boundary",
-  "public-api",
+  "layers",
   "directive-export-pattern",
   "comment-integrity",
   "unique-capture",
@@ -58,6 +57,11 @@ export const REMOVED_RULE_TYPES: Readonly<Record<string, string>> = {
   "forbidden-import":
     'was removed in chaperone 0.16.0. Use "only-in": a restriction\'s "source" becomes "import" (a module\'s name, or a ' +
     'regex between slashes), a checkPattern\'s "pattern" becomes "code", and each "allowedIn" with its message is a rule of its own.',
+  "import-boundary":
+    'was removed in chaperone 0.16.0. Use "layers": rename each layer\'s "allowImportsFrom" to "mayUse".',
+  "public-api":
+    'was removed in chaperone 0.16.0. Use "layers": "modules" goes in a layer, as in ' +
+    '"layers": { "features": { "modules": "src/features/*" } }, with "barrelFile" as its "entry". "files" stays on the rule.',
   relationship:
     'was removed in chaperone 0.5.0. Use "file-pairing" for companion-file requirements ' +
     '(mustHaveCompanion → files + pair: { from, to } + mustExist: true) and "file-contract" for ' +
@@ -330,26 +334,23 @@ export const RULE_SCHEMAS = {
       "must contain at least one entry"
     ),
   }),
-  "import-boundary": z.object({
+  layers: z.object({
     ...baseRuleShape,
-    type: z.literal("import-boundary"),
+    type: z.literal("layers"),
     layers: z.record(
       z.string(),
       z.object({
-        files: nonEmpty,
-        allowImportsFrom: stringList,
+        files: nonEmpty.optional().describe("Glob for the layer's files (default: everything in its modules)"),
+        mayUse: stringList.optional().describe("Names of the layers it may import from (default: any)"),
+        modules: nonEmpty.optional().describe('Glob for folders that others import only through their entry ("src/features/*")'),
+        entry: nonEmpty.optional().describe('A module\'s entry file (default "index.ts")'),
       })
     ),
-    includeTypeImports: z.boolean().optional(),
-    includeDynamicImports: z.boolean().optional(),
-  }),
-  "public-api": z.object({
-    ...baseRuleShape,
-    type: z.literal("public-api"),
-    modules: nonEmpty,
-    files: nonEmpty,
-    barrelFile: nonEmpty.optional(),
-    allowSameModule: z.boolean().optional(),
+    files: nonEmpty
+      .optional()
+      .describe("Glob for the files whose imports are checked (default: the layers' files; with modules, all code)"),
+    includeTypeImports: z.boolean().optional().describe("Check type-only imports too (default: true)"),
+    includeDynamicImports: z.boolean().optional().describe('Check import("x") too (default: true)'),
   }),
   "directive-export-pattern": z.object({
     ...baseRuleShape,
@@ -845,32 +846,35 @@ function checkRuleSemantics(rule: Record<string, unknown>, type: RuleType, sink:
       if (Array.isArray(paths)) paths.forEach((_, index) => glob(["paths", index, "pattern"]));
       break;
     }
-    case "import-boundary": {
+    case "layers": {
+      glob(["files"]);
       const layers = rule["layers"];
       if (!isPlainObject(layers)) break;
       const names = Object.keys(layers);
-      if (names.length === 0) {
-        sink.error('"layers" must define at least one layer', ["layers"]);
-      }
+      let checks = false;
       for (const [name, layer] of Object.entries(layers)) {
+        if (!isPlainObject(layer)) continue;
         glob(["layers", name, "files"]);
-        const allowed = isPlainObject(layer) ? layer["allowImportsFrom"] : undefined;
-        if (!Array.isArray(allowed)) continue;
-        allowed.forEach((reference, index) => {
+        glob(["layers", name, "modules"]);
+        if (layer["files"] === undefined && layer["modules"] === undefined) {
+          sink.error(`layer "${name}" has no files: add "files" or "modules"`, ["layers", name]);
+        }
+        if (layer["entry"] !== undefined && layer["modules"] === undefined) {
+          sink.warning(`"entry" of layer "${name}" has no effect without "modules"`, ["layers", name, "entry"]);
+        }
+        const mayUse = layer["mayUse"];
+        if (mayUse !== undefined || layer["modules"] !== undefined) checks = true;
+        if (!Array.isArray(mayUse)) continue;
+        mayUse.forEach((reference, index) => {
           if (typeof reference === "string" && !names.includes(reference)) {
-            sink.error(
-              `layer "${name}" allows imports from unknown layer "${reference}"${didYouMean(reference, names)}`,
-              ["layers", name, "allowImportsFrom", index]
-            );
+            sink.error(`layer "${name}" may use unknown layer "${reference}"${didYouMean(reference, names)}`, ["layers", name, "mayUse", index]);
           }
         });
       }
+      if (names.length === 0) sink.error('"layers" must define at least one layer', ["layers"]);
+      else if (!checks) sink.error('defines nothing to check: give a layer "mayUse" or "modules"', ["layers"]);
       break;
     }
-    case "public-api":
-      glob(["modules"]);
-      glob(["files"]);
-      break;
     case "directive-export-pattern":
       glob(["files"]);
       regexList("allowedExportNamePatterns");

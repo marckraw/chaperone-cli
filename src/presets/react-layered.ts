@@ -7,7 +7,7 @@ export const reactLayeredPreset: ChaperonePreset = {
   rules: {
     custom: [
       {
-        type: "import-boundary",
+        type: "layers",
         id: "preset/fsd-layers",
         examples: {
           bad: [
@@ -21,23 +21,23 @@ export const reactLayeredPreset: ChaperonePreset = {
         layers: {
           shared: {
             files: "src/shared/**/*.{ts,tsx}",
-            allowImportsFrom: [],
+            mayUse: [],
           },
           entities: {
             files: "src/entities/**/*.{ts,tsx}",
-            allowImportsFrom: ["shared"],
+            mayUse: ["shared"],
           },
           features: {
             files: "src/features/**/*.{ts,tsx}",
-            allowImportsFrom: ["shared", "entities"],
+            mayUse: ["shared", "entities"],
           },
           widgets: {
             files: "src/widgets/**/*.{ts,tsx}",
-            allowImportsFrom: ["shared", "entities", "features"],
+            mayUse: ["shared", "entities", "features"],
           },
           app: {
             files: "src/app/**/*.{ts,tsx}",
-            allowImportsFrom: ["shared", "entities", "features", "widgets"],
+            mayUse: ["shared", "entities", "features", "widgets"],
           },
         },
       },
@@ -134,7 +134,7 @@ export const reactLayeredPreset: ChaperonePreset = {
         mustExist: true,
       },
       {
-        type: "public-api",
+        type: "layers",
         id: "preset/feature-public-api",
         examples: {
           bad: [
@@ -145,10 +145,8 @@ export const reactLayeredPreset: ChaperonePreset = {
           ],
         },
         severity: "error",
-        modules: "src/features/*",
+        layers: { features: { modules: "src/features/*" } },
         files: "src/**/*.{ts,tsx}",
-        barrelFile: "index.ts",
-        allowSameModule: true,
       },
     ],
   },

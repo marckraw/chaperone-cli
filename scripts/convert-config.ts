@@ -50,6 +50,15 @@ const FileContractSchema = z.looseObject({
   assertions: z.looseObject({ mustNotImport: strings.optional() }).optional(),
 });
 
+const ImportBoundarySchema = z.looseObject({ layers: z.record(z.string(), z.looseObject({ allowImportsFrom: strings.optional() })) });
+
+const PublicApiSchema = z.looseObject({
+  modules: z.string(),
+  files: z.string(),
+  barrelFile: z.string().optional(),
+  allowSameModule: z.boolean().optional(),
+});
+
 export interface Converted {
   rules: Rule[];
   /** What a person should look at */
@@ -70,7 +79,7 @@ function importOf(source: string): string[] {
 
 const oneOrList = (values: string[]): string | string[] => (values.length === 1 && values[0] !== undefined ? values[0] : values);
 
-const FIRST = ["id", "type", "severity", "files", "exclude", "code", "import", "in", "flags", "allowedIn", "includeTypeImports", "message"];
+const FIRST = ["id", "type", "severity", "layers", "files", "exclude", "code", "import", "in", "flags", "allowedIn", "includeTypeImports", "message"];
 
 /** In the order a rule reads best, without the keys that are undefined. */
 function defined(rule: Rule): Rule {
@@ -165,11 +174,33 @@ function convertFileContract(rule: Rule): Converted {
   return { rules: [contract, forbids], notes };
 }
 
+function convertImportBoundary(rule: Rule): Converted {
+  const { layers } = ImportBoundarySchema.parse(rule);
+  const converted = Object.entries(layers).map(([name, { allowImportsFrom, ...layer }]) => [name, { ...layer, mayUse: allowImportsFrom ?? [] }]);
+  return { rules: [{ ...rule, type: "layers", layers: Object.fromEntries(converted) }], notes: [] };
+}
+
+function convertPublicApi(rule: Rule): Converted {
+  const { modules, barrelFile, allowSameModule, ...rest } = PublicApiSchema.parse(rule);
+  const name = modules.split("/").findLast((part) => /^[\w-]+$/.test(part)) ?? "modules";
+  const entry = barrelFile === undefined || barrelFile === "index.ts" ? {} : { entry: barrelFile };
+  const notes = allowSameModule === false ? [`${rule.id}: a module may always import its own files now (allowSameModule: false is gone)`] : [];
+  return { rules: [defined({ ...rest, id: rule.id, type: "layers", layers: { [name]: { modules, ...entry } } })], notes };
+}
+
+/** What each type was renamed to, for an entry that only switches a rule off. */
+const RENAMED = new Map([
+  ["regex", "only-in"],
+  ["forbidden-import", "only-in"],
+  ["import-boundary", "layers"],
+  ["public-api", "layers"],
+]);
+
 export function convertRule(rule: Rule): Converted {
   // A disabled entry has only an id, and maybe the type of the rule it switches off
   if (rule.disabled) {
-    const renamed = rule.type === "regex" || rule.type === "forbidden-import";
-    return { rules: [renamed ? { ...rule, type: "only-in" } : rule], notes: [] };
+    const type = RENAMED.get(rule.type ?? "");
+    return { rules: [type === undefined ? rule : { ...rule, type }], notes: [] };
   }
   switch (rule.type) {
     case "regex":
@@ -178,6 +209,10 @@ export function convertRule(rule: Rule): Converted {
       return convertForbiddenImport(rule);
     case "file-contract":
       return convertFileContract(rule);
+    case "import-boundary":
+      return convertImportBoundary(rule);
+    case "public-api":
+      return convertPublicApi(rule);
     default:
       return { rules: [rule], notes: [] };
   }
