@@ -1,5 +1,29 @@
 # chaperone-cli
 
+## 0.16.0
+
+### Minor Changes
+
+- d8882a2: Add `files`, one rule for what a file needs next to it, what it must have in it, how long it may be, and where nothing belongs any more. It replaces `file-pairing`, `file-contract` and `retired-path`: a config that still has one fails and says what to write, and `scripts/convert-config.ts` converts it. An exact file must exist now. See MIGRATION.md.
+- 94d7923: New rule type layers: these parts of the project may use those parts ("mayUse"), and some only through their entry file ("modules"). It replaces import-boundary and public-api, which are removed: a config that uses one fails and says what to write. The findings are the same. See "Coming from 0.15" in MIGRATION.md, which has a script that converts a config.
+- 1740907: Rules can have examples: code the rule must flag ("bad") and code it must let pass ("good"), each naming the file it would be in. Every check tries the rule on them, and fails when the rule is wrong, so a rule that catches nothing no longer looks like clean code. A violation shows the first of each. Every rule in the built-in presets has them; in your own rules they are optional, and the report counts the rules without.
+- f6b3760: A new preset, `chaperone/no-any`: no `any` in TypeScript, because a type says what a value is and `any` says nothing. Its settings say which files it looks in and where `any` is fine. It uses a new option of `only-in`, `types`: the names of types that belong in some files and nowhere else, such as `"any"`, `"Function"` or `"React.FC"`. It finds them where a type is written, not where the word is.
+- 59f12a6: regex rules and checkPatterns in forbidden-import skip comments in JavaScript and TypeScript files, so a comment may name what a rule forbids. For a rule about comments (TODO, @ts-ignore, a license header), set "in": "file": without it such a rule finds nothing, and Chaperone warns when the pattern starts with one of these. See "Coming from 0.15" in MIGRATION.md.
+- 7052575: A new preset, `chaperone/no-type-workarounds`, for the ways around the type checker: `x as unknown as Y`, `x as never`, and `@ts-ignore`, `@ts-nocheck` or `@ts-expect-error`. Each is a rule of its own that can be switched off, and a setting says where they are fine, such as in tests. Use it next to `chaperone/no-any`.
+- 99a9118: `chaperone init` suggests the presets that fit the project, each with a reason and what it would find today. It adds only what you say yes to; `init --yes` adds them all. Settings are filled in from how the project is now, and rules your linter already has are left out.
+- 4b27a22: New preset `chaperone/no-comments`: no comments in the code, except those that tools read. Settings say in which files comments are fine, and which ones are fine anywhere. It is an `only-in` rule with the new `"comments": true`, which works in your own rules too.
+- 0af0ca4: Presets take settings: `{ "preset": "chaperone/react-layered", "settings": { "root": "apps/web/src" } }` in `extends`, for built-in presets and for your own preset files. A missing or misspelled setting is a configuration error that names it. Plain names keep working.
+- 8c0e744: `layers`: the modules of one layer stay apart when the layer has `mayUse`, unless it names itself there. The presets `layered-architecture` and `react-layered` use it, so a feature can no longer import another feature. See MIGRATION.md.
+- c1a0345: Every problem says what to do next. `layers`, `files` and `directive-export-pattern` now have a suggestion that names the file, layer or name to act on, `symbol-reference` names the file to use the symbol in, and `only-in` shows where the code is allowed. The messages are the same, so baselines still match.
+- 4f58b8c: Add `package-json`, one map for what `package.json` must say: a field is there (`true`), is not (`false`), is exactly a text, or matches a regex between slashes. It replaces the three lists of `package-fields`: a config that still has it fails and says what to write, and `scripts/convert-config.ts` converts it. See MIGRATION.md.
+- 42c7b0c: New rule type only-in: this code, or this import, belongs in these files and nowhere else. It replaces regex, forbidden-import, and forbiddenPatterns and mustNotImport in file-contract, which are removed: a config that uses one fails and says what to write. An import can be named ("lodash", "@tauri-apps/*") instead of written as a regex, and every place is reported instead of the first in each file. See "Coming from 0.15" in MIGRATION.md, which has a script that converts a config.
+- 95164eb: Add `no-repeats`, one rule for what must not be there twice: copied code (`"of": "code"`), strings (`"strings"`) and keys in file names (`"names"`). It replaces `duplicate-code`, `repeated-literal` and `unique-capture`: a config that still has one fails and says what to write, and `scripts/convert-config.ts` converts it. See MIGRATION.md.
+- 5ac1536: Two new presets. `chaperone/cli`: only the files you name print, exit or read the environment, and `bin` points at a built file. `chaperone/npm-package`: the package ships its built files, builds them before packing, and says which Node it needs.
+
+### Patch Changes
+
+- b381fb6: JSX in an attribute after another attribute (`<Row open={false} icon={<b>Hi</b>} />`) no longer throws off the rules that read code: what followed could be read as text.
+
 ## 0.15.0
 
 ### Minor Changes
