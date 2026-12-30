@@ -17,3 +17,8 @@ export function findingMessage(custom: string | undefined, finding: string): str
 export function countedMessage(custom: string | undefined, defaultMessage: string): Pick<CheckResult, "message" | "defaultMessage"> {
   return custom ? { message: custom, defaultMessage } : { message: defaultMessage };
 }
+
+/** Findings of one file after another, in the order of the project's files. Those of one file keep theirs. */
+export function inFileOrder(a: { file: string }, b: { file: string }): number {
+  return a.file < b.file ? -1 : a.file > b.file ? 1 : 0;
+}

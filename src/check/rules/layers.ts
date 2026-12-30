@@ -124,7 +124,7 @@ export async function runLayersRule(rule: LayersRule, options: RuleRunnerOptions
 
   const unresolvedAliases = createUnresolvedAliasTracker();
   const inScope = context.inScope(importers);
-  await index.readAhead(inScope);
+  await context.readImports(inScope);
   for (const file of inScope) {
     const from = layerOf.get(file);
     const mayUse = from === undefined ? undefined : rule.layers[from]?.mayUse;

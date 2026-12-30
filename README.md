@@ -159,6 +159,7 @@ chaperone version              # The version that runs here
 | `--no-progress` | Disable the progress spinner |
 | `--debug` | Print rule execution details (to stderr). The rules then run one by one, on one thread, so the last line names the one that is slow or stuck |
 | `--no-baseline` | Ignore `.chaperone-baseline.json` and report every violation (see [Baselines](#baselines)) |
+| `--no-cache` | Look at every file, not only at those that changed since the last check (see [Checking again](#checking-again)) |
 | `--since <git-ref>` | Custom rules only check files changed since the merge base of `<git-ref>` and `HEAD`, plus uncommitted and untracked files. Layer membership, module discovery and symbol targets still use every file, as do `unique-capture`, `repeated-literal` and `duplicate-code`, which count and compare every file but report only what involves a changed one; `registered-in-map` always checks all schemas, since a map edit can remove registrations for unchanged files; `package-json` and `command` rules always run. The report says the run was limited. |
 
 Unknown options, missing option values and unknown `--format` values are usage errors (exit code 2).
@@ -179,6 +180,15 @@ Unknown options, missing option values and unknown `--format` values are usage e
 - A project of 1,000 files or more is checked on two or three threads. The report is the same as on one, in the same order.
 - The progress spinner only appears for text output on an interactive terminal.
 - Chaperone asks the npm registry for a newer `chaperone-cli` once a day, and says how to upgrade (`npm i -D chaperone-cli@latest`, or `npm i -g chaperone-cli@latest` for a global install). Set `CHAPERONE_NO_UPDATE_CHECK=1` to switch this off (it is also off when `CI` is set).
+
+### Checking again
+
+A check remembers what it found, and the next one looks only at the files that changed since. The report is the same as without it.
+
+- **Where.** In `node_modules/.cache/chaperone`, in the nearest `node_modules` up to the root of the repository. Without one, nothing is remembered. Deleting it is always fine.
+- **When a file counts as changed.** When its size, its times or its number on the disk are different, as in git: it isn't read to find out. A rule whose config changed looks at every file again, and another version of Chaperone or Node remembers nothing of the last one.
+- **What always runs.** `command`, `package-json`, `layers`, `registered-in-map`, `reserved-names` and `no-repeats` of names, as they need more than one file at a time. `layers` does remember which imports a file has.
+- **When it is off.** On CI (when `CI` is set), with `--debug`, with `--no-cache`, and for `chaperone baseline`. With `--since` it is used, but not written.
 
 ## Baselines
 

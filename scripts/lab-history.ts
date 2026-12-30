@@ -25,10 +25,11 @@ export function runsTable(runs: readonly LabRun[]): string {
     `${run.mistakes.filter((one) => one.caught).length} of ${run.mistakes.length}`,
     `${run.harmless.filter((one) => one.flaggedBy.length > 0).length} of ${run.harmless.length}`,
     `${(run.milliseconds / 1000).toFixed(2)} s`,
+    run.again ? `${(run.again.unchanged / 1000).toFixed(2)} s, ${(run.again.edited / 1000).toFixed(2)} s` : "",
     run.chaperone,
     run.note ?? "",
   ]);
-  return table(["App", "When (UTC)", "Caught", "False alarms", "Speed", "Chaperone", "What for"], rows);
+  return table(["App", "When (UTC)", "Caught", "False alarms", "Speed", "Again, after an edit", "Chaperone", "What for"], rows);
 }
 
 export function comparisonsTable(comparisons: readonly Comparison[]): string {

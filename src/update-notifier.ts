@@ -2,6 +2,7 @@ import { homedir } from "os";
 import { join } from "path";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
 import { fileURLToPath } from "url";
+import { isCI, truthy } from "./utils/env.ts";
 import { VERSION } from "./version.ts";
 
 const CACHE_DIR = join(homedir(), ".chaperone");
@@ -28,16 +29,13 @@ export interface UpdateCache {
 
 // --- Pure functions ---
 
-const truthy = (value: string | undefined): boolean =>
-  value !== undefined && value !== "" && value !== "0" && value.toLowerCase() !== "false";
-
 /**
  * The daily update check (a request to the npm registry) and its notice are
  * skipped when CHAPERONE_NO_UPDATE_CHECK is set (to anything but "", "0" or "false")
  * and on CI.
  */
 export function isUpdateCheckDisabled(env: Record<string, string | undefined>): boolean {
-  return truthy(env["CHAPERONE_NO_UPDATE_CHECK"]) || truthy(env["CI"]);
+  return truthy(env["CHAPERONE_NO_UPDATE_CHECK"]) || isCI(env);
 }
 
 export function compareSemver(a: string, b: string): number {

@@ -25,8 +25,8 @@ export interface CloneSource extends Lexed {
   content: string;
 }
 
-/** The tokens of some files, to compare with those of others. Plain data, so a thread can hand it over. */
-export interface FileTokens {
+/** The tokens of some files, to compare with those of others. */
+export interface TokenLists {
   paths: string[];
   /** Each token there is, once */
   texts: string[];
@@ -34,6 +34,10 @@ export interface FileTokens {
   counts: Int32Array<ArrayBuffer>;
   /** Places in `texts`, or LEFT_OUT for a region that is left out */
   values: Int32Array<ArrayBuffer>;
+}
+
+/** The same, with where each token is in its file. Plain data, so a thread can hand it over. */
+export interface FileTokens extends TokenLists {
   starts: Int32Array<ArrayBuffer>;
   ends: Int32Array<ArrayBuffer>;
 }
@@ -295,11 +299,69 @@ export function readTokens(sources: Iterable<CloneSource>, markers: readonly Ign
   return { paths, texts, counts: Int32Array.from(counts), values: values.slice(0, count), starts: starts.slice(0, count), ends: ends.slice(0, count) };
 }
 
-/** The files of all parts, one after the other. */
-interface AllTokens {
-  /** One 32-bit value per token; equal values mean equal tokens */
-  values: Int32Array;
-  files: TokenizedFile[];
+/** The tokens of all parts, in the order of the files' paths. */
+export interface AllTokens extends TokenLists {
+  /** Where the tokens of a file are in it, for the parts that say so */
+  places: ReadonlyMap<string, Pick<FileTokens, "starts" | "ends">>;
+}
+
+/** Puts the parts together. Texts that no file has any more are left out. */
+export function joinTokens(parts: readonly (TokenLists | FileTokens)[]): AllTokens {
+  const places = new Map<string, Pick<FileTokens, "starts" | "ends">>();
+  const files = parts.flatMap((part) => {
+    // Where each of the part's texts is in the texts of all
+    const idOf = new Int32Array(part.texts.length).fill(-1);
+    let to = 0;
+    return part.paths.map((path, index) => {
+      const from = to;
+      to += part.counts[index]!;
+      if ("starts" in part) places.set(path, { starts: part.starts.subarray(from, to), ends: part.ends.subarray(from, to) });
+      return { path, part, idOf, from, to };
+    });
+  });
+  files.sort((a, b) => (a.path < b.path ? -1 : 1));
+
+  const values = new Int32Array(parts.reduce((sum, part) => sum + part.values.length, 0));
+  const texts: string[] = [];
+  const ids = new Map<string, number>();
+  const idFor = (text: string): number => {
+    let id = ids.get(text);
+    if (id === undefined) {
+      id = texts.length;
+      texts.push(text);
+      ids.set(text, id);
+    }
+    return id;
+  };
+  let at = 0;
+  for (const { part, idOf, from, to } of files) {
+    for (let index = from; index < to; index++) {
+      const place = part.values[index]!;
+      if (place !== LEFT_OUT && idOf[place] === -1) idOf[place] = idFor(part.texts[place]!);
+      values[at++] = place === LEFT_OUT ? LEFT_OUT : idOf[place]!;
+    }
+  }
+  return { paths: files.map(({ path }) => path), texts, counts: Int32Array.from(files, ({ from, to }) => to - from), values, places };
+}
+
+/** Only the tokens of the files that are wanted. */
+export function tokensOf(tokens: TokenLists, isWanted: (path: string) => boolean): TokenLists {
+  const paths: string[] = [];
+  const counts: number[] = [];
+  const values = new Int32Array(tokens.values.length);
+  let from = 0;
+  let count = 0;
+  for (const [index, path] of tokens.paths.entries()) {
+    const to = from + tokens.counts[index]!;
+    if (isWanted(path)) {
+      paths.push(path);
+      counts.push(to - from);
+      values.set(tokens.values.subarray(from, to), count);
+      count += to - from;
+    }
+    from = to;
+  }
+  return { paths, texts: tokens.texts, counts: Int32Array.from(counts), values: values.subarray(0, count) };
 }
 
 interface TokenizedFile {
@@ -307,40 +369,12 @@ interface TokenizedFile {
   /** Where its tokens start in `values`, and where they end */
   from: number;
   to: number;
-  starts: Int32Array;
-  ends: Int32Array;
+  places?: Pick<FileTokens, "starts" | "ends">;
   lines?: LineIndex;
 }
 
-/** Puts the parts together, with equal values for equal tokens. A left-out region gets one that nothing else has. */
-function joinParts(parts: readonly FileTokens[]): AllTokens {
-  const values = new Int32Array(parts.reduce((sum, part) => sum + part.values.length, 0));
-  const files: TokenizedFile[] = [];
-  const ids = new Map<string, number>();
-  // Ids count up from 0 and gaps count down from -1: mix() is a bijection, so the two never meet
-  let gaps = 0;
-  let at = 0;
-  for (const part of parts) {
-    const valueOf = Int32Array.from(part.texts, (text) => {
-      let id = ids.get(text);
-      if (id === undefined) {
-        id = ids.size;
-        ids.set(text, id);
-      }
-      return mix(id);
-    });
-    let from = 0;
-    for (const [index, path] of part.paths.entries()) {
-      const to = from + part.counts[index]!;
-      files.push({ path, from: at + from, to: at + to, starts: part.starts.subarray(from, to), ends: part.ends.subarray(from, to) });
-      from = to;
-    }
-    for (const place of part.values) values[at++] = place === LEFT_OUT ? mix(--gaps) : valueOf[place]!;
-  }
-  return { values, files };
-}
-
 const BASE = 0x01000193;
+
 function power(base: number, exponent: number): number {
   let result = 1;
   for (let index = 0; index < exponent; index++) result = Math.imul(result, base);
@@ -385,23 +419,36 @@ function createFirstSeen(values: Int32Array, window: number): (position: number,
   };
 }
 
-function locate(file: TokenizedFile, from: number, to: number, read: (path: string) => string): CloneLocation {
-  file.lines ??= createLineIndex(read(file.path));
+/** Gives the content of a file, and its tokens with where they are, for a file that has a clone. */
+export interface CloneReader {
+  read(path: string): string;
+  tokens(path: string): FileTokens;
+}
+
+function locate(file: TokenizedFile, from: number, to: number, reader: CloneReader): CloneLocation {
+  const lines = (file.lines ??= createLineIndex(reader.read(file.path)));
+  const { starts, ends } = (file.places ??= reader.tokens(file.path));
   return {
     file: file.path,
-    startLine: file.lines.lineAt(file.starts[from - file.from]!),
-    endLine: file.lines.lineAt(Math.max(file.starts[to - file.from]!, file.ends[to - file.from]! - 1)),
+    startLine: lines.lineAt(starts[from - file.from]!),
+    endLine: lines.lineAt(Math.max(starts[to - file.from]!, ends[to - file.from]! - 1)),
   };
 }
 
-/**
- * Every clone of at least `minTokens` tokens and `minLines` lines across the files of all parts.
- * They are compared in the order given; pass them sorted by path for stable results. `read` gives
- * the content of a file that has a clone, to say on which lines.
- */
-export function findClones(parts: readonly FileTokens[], options: CloneOptions, read: (path: string) => string): Clone[] {
+/** Every clone of at least `minTokens` tokens and `minLines` lines across the files, compared in their order. */
+export function findClones(tokens: AllTokens, options: CloneOptions, reader: CloneReader): Clone[] {
   const window = Math.max(1, Math.floor(options.minTokens));
-  const { values, files } = joinParts(parts);
+  const files: TokenizedFile[] = [];
+  let end = 0;
+  for (const [index, path] of tokens.paths.entries()) {
+    const from = end;
+    end += tokens.counts[index]!;
+    files.push({ path, from, to: end, places: tokens.places.get(path) });
+  }
+  // One 32-bit value per token; equal values mean equal tokens. A left-out region gets one that nothing else has:
+  // the places count up from 0 and the gaps down from -1, and mix() is a bijection, so the two never meet
+  let gaps = 0;
+  const values = tokens.values.map((place) => mix(place === LEFT_OUT ? --gaps : place));
   const firstSeen = createFirstSeen(values, window);
   const clones: Clone[] = [];
   const drop = power(BASE, window - 1);
@@ -428,8 +475,8 @@ export function findClones(parts: readonly FileTokens[], options: CloneOptions, 
           length++;
         }
 
-        const first = locate(other, seen, seen + length - 1, read);
-        const second = locate(file, position, position + length - 1, read);
+        const first = locate(other, seen, seen + length - 1, reader);
+        const second = locate(file, position, position + length - 1, reader);
         const lines = Math.max(first.endLine - first.startLine, second.endLine - second.startLine) + 1;
         if (lines >= options.minLines) {
           clones.push({ first, second, tokens: length });

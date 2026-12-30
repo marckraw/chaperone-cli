@@ -5,7 +5,7 @@ import { cleanupProjects, makeProject } from "../../../testing/fixtures.ts";
 import { validateRule } from "../../config-schema.ts";
 import type { RepeatedCodeRule } from "../../types.ts";
 import { findRepeatedCode } from "./code.ts";
-import { type Clone, type CloneOptions, findClones, readTokens } from "../utils/clones.ts";
+import { type Clone, type CloneOptions, findClones, joinTokens, readTokens } from "../utils/clones.ts";
 import { lex } from "../utils/lexed.ts";
 import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "../utils/ignore-regions.ts";
 import { createRuleContext } from "../utils/rule-context.ts";
@@ -61,12 +61,12 @@ async function run(files: Record<string, string>, overrides: Partial<RepeatedCod
 
 /** The clones in these files, with this many files in a part. */
 function clonesIn(sources: readonly { path: string; content: string }[], options: CloneOptions, partSize = sources.length): Clone[] {
+  const read = (path: string): string => sources.find((source) => source.path === path)?.content ?? "";
+  const tokensOf = (paths: string[]) =>
+    readTokens(paths.map((path) => ({ path, content: read(path), ...lex(read(path), path) })), [CHAPERONE_IGNORE, JSCPD_IGNORE]);
   const parts = [];
-  for (let from = 0; from < sources.length; from += partSize) {
-    const part = sources.slice(from, from + partSize).map((source) => ({ ...source, ...lex(source.content, source.path) }));
-    parts.push(readTokens(part, [CHAPERONE_IGNORE, JSCPD_IGNORE]));
-  }
-  return findClones(parts, options, (path) => sources.find((source) => source.path === path)?.content ?? "");
+  for (let from = 0; from < sources.length; from += partSize) parts.push(tokensOf(sources.slice(from, from + partSize).map(({ path }) => path)));
+  return findClones(joinTokens(parts), options, { read, tokens: (path) => tokensOf([path]) });
 }
 
 describe("findRepeatedCode", () => {

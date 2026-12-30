@@ -3,7 +3,7 @@ import { neededTexts } from "../../../utils/regex-needs.ts";
 import { createLineIndex, matchesEmptyString, truncate, type LineIndex } from "../../../utils/text.ts";
 import type { CheckResult, RepeatedStringsRule } from "../../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "../types.ts";
-import { findingMessage } from "../utils/findings.ts";
+import { findingMessage, inFileOrder } from "../utils/findings.ts";
 import { findLiterals, literalKey, normalizeLiteral } from "../utils/literals.ts";
 import { getRuleContext } from "../utils/rule-context.ts";
 
@@ -44,10 +44,8 @@ function invalid(rule: RepeatedStringsRule, field: string, pattern: string, erro
 /** The strings of some files that count, in their order. Plain data, so a thread can hand it over. */
 export interface FoundStrings {
   strings: (Place & { literal: string; key: string })[];
-  /** How many times `within` matched */
-  contextMatches: number;
-  /** How many files count as a whole */
-  wholeFiles: number;
+  /** The files where `within` matched */
+  matched: string[];
 }
 
 /** What the rule looks for, or why that can't be looked for. Validated at load time; guards programmatic callers. */
@@ -69,7 +67,7 @@ function readPatterns(rule: RepeatedStringsRule): { matching?: RegExp; within?: 
 export async function readStrings(rule: RepeatedStringsRule, options: RuleRunnerOptions): Promise<FoundStrings> {
   const context = getRuleContext(options);
   const { index } = context;
-  const found: FoundStrings = { strings: [], contextMatches: 0, wholeFiles: 0 };
+  const found: FoundStrings = { strings: [], matched: [] };
   const patterns = readPatterns(rule);
   if ("results" in patterns) return found;
   const { matching, within } = patterns;
@@ -88,11 +86,10 @@ export async function readStrings(rule: RepeatedStringsRule, options: RuleRunner
     if (content === null) continue;
 
     const wholeFile = wholeFiles.some((matches) => matches(file));
-    if (wholeFile) found.wholeFiles++;
     if (!wholeFile && withinNeeds.length > 0 && !withinNeeds.every((list) => list.some((text) => content.includes(text)))) {
       continue;
     }
-    if ((wholeFile || !within || found.contextMatches > 0) && !content.includes('"') && !content.includes("'") && !content.includes("`")) {
+    if ((wholeFile || !within) && !content.includes('"') && !content.includes("'") && !content.includes("`")) {
       continue;
     }
     const scan = findLiterals(content, {
@@ -101,7 +98,7 @@ export async function readStrings(rule: RepeatedStringsRule, options: RuleRunner
       context: wholeFile ? undefined : within,
       includeEmptyContextMatches,
     });
-    found.contextMatches += scan.contextMatches;
+    if (scan.contextMatches > 0) found.matched.push(file);
 
     for (const { value, offset } of scan.literals) {
       const literal = normalizeLiteral(value);
@@ -130,7 +127,7 @@ export function compareStrings(rule: RepeatedStringsRule, parts: readonly FoundS
   const ruleName = `no-repeats/${rule.id}`;
 
   const groups = new Map<string, Group>();
-  for (const { file, offset, literal, key } of parts.flatMap(({ strings }) => strings)) {
+  for (const { file, offset, literal, key } of parts.flatMap(({ strings }) => strings).sort(inFileOrder)) {
     const group = groups.get(key);
     if (group) group.places.push({ file, offset });
     else groups.set(key, { literal, places: [{ file, offset }] });
@@ -210,8 +207,9 @@ export function compareStrings(rule: RepeatedStringsRule, parts: readonly FoundS
   });
 
   const notices: string[] = [];
-  const contextFileCount = parts.reduce((sum, part) => sum + part.wholeFiles, 0);
-  if (patterns.within && files.length > contextFileCount && parts.every((part) => part.contextMatches === 0)) {
+  const wholeFiles = (rule.withinFiles ?? []).map((pattern) => compileGlob(pattern));
+  const contextFileCount = files.filter((file) => wholeFiles.some((matches) => matches(file))).length;
+  if (patterns.within && files.length > contextFileCount && parts.every(({ matched }) => matched.length === 0)) {
     notices.push(
       `"within" /${rule.within}/ matched nowhere in ${files.length - contextFileCount} file(s), so no literal there was counted`
     );

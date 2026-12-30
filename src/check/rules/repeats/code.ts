@@ -1,12 +1,14 @@
 import { compileGlob } from "../../../utils/glob.ts";
 import type { CheckResult, RepeatedCodeRule } from "../../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "../types.ts";
-import { findClones, readTokens, type Clone, type CloneLocation, type FileTokens } from "../utils/clones.ts";
+import { type AllTokens, type Clone, type CloneLocation, type FileTokens, findClones, joinTokens, readTokens } from "../utils/clones.ts";
 import { findingMessage } from "../utils/findings.ts";
 import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "../utils/ignore-regions.ts";
 import { getRuleContext } from "../utils/rule-context.ts";
 
 export const REPEATED_CODE_DEFAULTS = { minTokens: 100, minLines: 5 } as const;
+
+const LEFT_OUT_BETWEEN = [CHAPERONE_IGNORE, JSCPD_IGNORE];
 
 function place(location: CloneLocation): string {
   return `${location.file}:${location.startLine}-${location.endLine}`;
@@ -27,15 +29,15 @@ export async function readCode(rule: RepeatedCodeRule, options: RuleRunnerOption
     const content = index.read(path);
     return content === null ? [] : [{ path, content, ...context.lexed(path) }];
   });
-  return readTokens(sources, [CHAPERONE_IGNORE, JSCPD_IGNORE]);
+  return readTokens(sources, LEFT_OUT_BETWEEN);
 }
 
 export async function findRepeatedCode(rule: RepeatedCodeRule, options: RuleRunnerOptions): Promise<RuleResult> {
-  return compareCode(rule, [await readCode(rule, options)], options);
+  return compareCode(rule, joinTokens([await readCode(rule, options)]), options);
 }
 
 /** The second half: the files with each other. */
-export function compareCode(rule: RepeatedCodeRule, parts: readonly FileTokens[], options: RuleRunnerOptions): RuleResult {
+export function compareCode(rule: RepeatedCodeRule, tokens: AllTokens, options: RuleRunnerOptions): RuleResult {
   const context = getRuleContext(options);
   const { index } = context;
   const files = index.glob(rule.files, rule.exclude ?? []);
@@ -43,7 +45,10 @@ export function compareCode(rule: RepeatedCodeRule, parts: readonly FileTokens[]
   const minLines = rule.minLines ?? REPEATED_CODE_DEFAULTS.minLines;
   const ruleName = `no-repeats/${rule.id}`;
 
-  const clones = findClones(parts, { minTokens, minLines }, (path) => index.read(path) ?? "");
+  const clones = findClones(tokens, { minTokens, minLines }, {
+    read: (path) => index.read(path) ?? "",
+    tokens: (path) => readTokens([{ path, content: index.read(path) ?? "", ...context.lexed(path) }], LEFT_OUT_BETWEEN),
+  });
 
   const allow = (rule.allow ?? []).map((entry) => ({
     first: compileGlob(entry.files[0]),

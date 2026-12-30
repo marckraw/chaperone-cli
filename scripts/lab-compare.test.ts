@@ -58,5 +58,7 @@ test("a comparison and the history read at a glance", () => {
   assert.match(comparisonsTable([comparison]), /\| shop \| 2026-12-22 10:00 \| 2 {5}\| 2 → 3 {4}\| all 2/);
   const run = { app: "shop", at: comparison.at, chaperone: "abc", commit: "c", files: 1, milliseconds: 1500, findings: 0, note: "why" };
   const table = runsTable([{ ...run, mistakes: [{ name: "m", rule: "a", caught: true }], harmless: [{ name: "h", flaggedBy: ["a"] }] }]);
-  assert.match(table, /\| 1 of 1 \| 1 of 1 {7}\| 1\.50 s \| abc {7}\| why/);
+  assert.match(table, /\| 1 of 1 \| 1 of 1 {7}\| 1\.50 s \| {22}\| abc {7}\| why/);
+  const again = { unchanged: 400, edited: 800 };
+  assert.match(runsTable([{ ...run, again, mistakes: [], harmless: [] }]), /\| 1\.50 s \| 0\.40 s, 0\.80 s {7}\| abc/);
 });

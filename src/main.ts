@@ -23,6 +23,7 @@ import type { OutputFormat } from "./check/formatters/index.ts";
 import { copyToClipboard } from "./utils/clipboard.ts";
 import { createSpinner } from "./utils/spinner.ts";
 import { createPalette, shouldUseColor } from "./utils/ansi.ts";
+import { isCI } from "./utils/env.ts";
 import { EXIT, parseArgs, UsageError, type FlagSpec } from "./utils/args.ts";
 import { GitError } from "./utils/git.ts";
 import { getUpdateNotification, isUpdateCheckDisabled, refreshUpdateCache } from "./update-notifier.ts";
@@ -52,6 +53,8 @@ CHECK OPTIONS:
   --since <git-ref>     Custom rules only check files changed since <git-ref>
                         (merge base with HEAD, plus uncommitted and untracked files)
   --no-baseline         Ignore ${BASELINE_FILENAME} and report every violation
+  --no-cache            Look at every file, not only at those that changed since the
+                        last check (never remembered on CI)
 
 BASELINE OPTIONS:
   --allow-growth        Also add violations that are not in the baseline yet
@@ -103,6 +106,8 @@ OPTIONS:
   --since <git-ref>     Custom rules only check files changed since <git-ref>
                         (merge base with HEAD, plus uncommitted and untracked files)
   --no-baseline         Ignore ${BASELINE_FILENAME} and report every violation
+  --no-cache            Look at every file, not only at those that changed since the
+                        last check (never remembered on CI)
   --help, -h            Show this help message
 
 BASELINE:
@@ -140,6 +145,7 @@ const CHECK_FLAGS = {
   debug: { names: ["--debug"], type: "boolean" },
   since: { names: ["--since"], type: "string" },
   noBaseline: { names: ["--no-baseline"], type: "boolean" },
+  noCache: { names: ["--no-cache"], type: "boolean" },
 } satisfies Record<string, FlagSpec>;
 
 const BASELINE_HELP_TEXT = `
@@ -269,6 +275,7 @@ async function runCheck(args: string[]): Promise<number> {
     color: format === "text" && shouldUseColor(process.stdout),
     since: parsedArgs.since,
     useBaseline: !parsedArgs.noBaseline,
+    useCache: !parsedArgs.noCache && !isCI(process.env),
     onProgress: showProgress
       ? (step, status) => {
           if (status === "start") {

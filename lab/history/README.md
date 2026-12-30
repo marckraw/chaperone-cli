@@ -2,7 +2,7 @@
 
 `npm run lab:history` prints these files as tables. Lines are only ever added.
 
-- `runs.jsonl`: what Chaperone catches on each app, its false alarms and its speed.
+- `runs.jsonl`: what Chaperone catches on each app, its false alarms and its speed. Since #62 also how long the same check takes again, with nothing changed and after an edit.
 - `comparisons.jsonl`: two versions on the same rules, without their exceptions. "Only before" is a finding that was lost.
 - `comments.jsonl`: the comments Chaperone finds, next to those TypeScript's own parser finds. Both numbers should be 0.
 
