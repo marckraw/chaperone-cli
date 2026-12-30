@@ -91,9 +91,30 @@ export async function runLayersRule(rule: LayersRule, options: RuleRunnerOptions
     notices.push(`layers whose files all match a later layer (the layer listed last wins): ${shadowed.join(", ")}`);
   }
 
-  // The most specific module a file is in
-  modules.sort((a, b) => b.root.length - a.root.length);
-  const moduleOf = (file: string): Module | undefined => modules.find((one) => file.startsWith(`${one.root}/`));
+  // The most specific module a file is in (longest matching ancestor directory)
+  const moduleByRoot = new Map<string, Module>();
+  for (const mod of modules) {
+    if (!moduleByRoot.has(mod.root)) moduleByRoot.set(mod.root, mod);
+  }
+  const moduleByDir = new Map<string, Module | null>();
+  const moduleOfDir = (dir: string): Module | null => {
+    const cached = moduleByDir.get(dir);
+    if (cached !== undefined) return cached;
+    const direct = moduleByRoot.get(dir);
+    if (direct !== undefined) {
+      moduleByDir.set(dir, direct);
+      return direct;
+    }
+    const slash = dir.lastIndexOf("/");
+    const parent = slash === -1 ? null : moduleOfDir(dir.slice(0, slash));
+    moduleByDir.set(dir, parent);
+    return parent;
+  };
+  const moduleOf = (file: string): Module | undefined => {
+    if (moduleByRoot.size === 0) return undefined;
+    const slash = file.lastIndexOf("/");
+    return slash === -1 ? undefined : (moduleOfDir(file.slice(0, slash)) ?? undefined);
+  };
 
   const limits = layers.some(([name, layer]) => layer.mayUse !== undefined && assigned.has(name));
   if (!limits && modules.length === 0) return { ruleId: rule.id, results, filesChecked: 0, notices };

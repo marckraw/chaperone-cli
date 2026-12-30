@@ -32,6 +32,16 @@ export function ignoredRanges(
   comments: readonly Comment[],
   markers: readonly IgnoreMarkers[]
 ): OffsetRange[] {
+  if (comments.length === 0 || markers.length === 0) return [];
+  let mayHaveStart = false;
+  for (const marker of markers) {
+    if (content.includes(marker.start)) {
+      mayHaveStart = true;
+      break;
+    }
+  }
+  if (!mayHaveStart) return [];
+
   const ranges: OffsetRange[] = [];
   let openedAt = -1;
 

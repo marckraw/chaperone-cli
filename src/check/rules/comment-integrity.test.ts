@@ -85,6 +85,12 @@ describe("findCommentProblems", () => {
     ].join("\n");
     assert.deepStrictEqual(lines(content, "row.tsx"), []);
   });
+
+  test("handles orphan star at EOF and ignores star lines in template literals when given cached comments", () => {
+    assert.deepStrictEqual(lines("const a = 1;\n *"), [2]);
+    assert.deepStrictEqual(findCommentProblems("const t = `\n * item\n`;\n", "a.ts", []), []);
+    assert.deepStrictEqual(findCommentProblems("const a = 1;\n * orphan\n", "a.ts", []).map((p) => p.line), [2]);
+  });
 });
 
 describe("runCommentIntegrityRule", () => {

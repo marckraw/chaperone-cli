@@ -166,7 +166,9 @@ function isFunctionLike(tokens: Token[], structure: BracketStructure, start: num
  * Top-level React components declared in `content`, ordered by line.
  */
 export function findReactComponents(content: string, filePath = "component.tsx"): ReactComponentCandidate[] {
-  const tokens = tokenize(content, { jsx: jsxEnabledFor(filePath) });
+  const jsx = jsxEnabledFor(filePath);
+  if ((!jsx || !content.includes("<")) && !content.includes("createElement")) return [];
+  const tokens = tokenize(content, { jsx });
   const structure = analyzeBrackets(tokens);
   const lines = createLineIndex(content);
   const found = new Map<string, ReactComponentCandidate>();
