@@ -89,4 +89,5 @@ test("describeRun names each miss and each false alarm", () => {
       "  Same as the last run",
     ].join("\n")
   );
+  assert.ok(describeRun({ ...run, again: { unchanged: 50, edited: 70 } }, run).includes("  Checked again    0.05 s, and 0.07 s after an edit"));
 });

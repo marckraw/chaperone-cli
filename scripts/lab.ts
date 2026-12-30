@@ -9,7 +9,9 @@
  * An app is a folder in lab/apps/ (or in lab/private/, which git ignores) with a lab.json: the
  * repository, the commit, and the cases. A case is one edit, checked on its own and then undone.
  * A mistake is one a rule should catch; a harmless edit is one no rule should flag. The app's rules
- * are in chaperone.json beside it, or in the app itself (`"ownConfig": true`).
+ * are in chaperone.json beside it, or in the app itself (`"ownConfig": true`). Every edit is checked
+ * twice: by a check that looks at every file, and by one that remembers the check before the edit. The
+ * run fails when they differ.
  *
  * The lab keeps its own copies of the apps, and what every run measured, in
  * ~/.cache/chaperone-lab. With --record a result also goes in lab/history/runs.jsonl, which is
@@ -21,7 +23,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 import { z } from "zod";
 import { isMain } from "../tools/is-main.ts";
 import { convertConfigFile } from "./convert-config.ts";
@@ -70,6 +72,8 @@ export const RunSchema = z.object({
   commit: z.string(),
   files: z.number(),
   milliseconds: z.number(),
+  /** The same check again, which remembers the one before: as it is, and after an edit (the middle one of all cases) */
+  again: z.object({ unchanged: z.number(), edited: z.number() }).optional(),
   /** Findings on the app as it is, before any case. */
   findings: z.number(),
   mistakes: z.array(z.object({ name: z.string(), rule: z.string(), caught: z.boolean() })),
@@ -155,6 +159,7 @@ export function describeRun(run: LabRun, before: LabRun | undefined): string {
     ...alarms.map((edit) => `    ✗ flagged: ${edit.name} (${edit.flaggedBy.join(", ")})`),
     `  Speed            ${seconds(run.milliseconds)}`,
   ];
+  if (run.again) lines.push(`  Checked again    ${seconds(run.again.unchanged)}, and ${seconds(run.again.edited)} after an edit`);
   if (run.findings > 0) lines.push(`  ! ${run.findings} findings before any edit: the app doesn't follow these rules yet`);
   if (before) {
     const changes = changesSince(before, run);
@@ -188,14 +193,24 @@ export function checkOut(name: string, repo: string, commit: string): string {
   return folder;
 }
 
-function check(folder: string, config: string): z.infer<typeof ReportSchema> {
-  const args = [join(root, "src", "cli.ts"), "check", "--cwd", folder, "--config", config, "--format", "json"];
-  const env = { ...process.env, CHAPERONE_IGNORE_PIN: "1", CHAPERONE_NO_UPDATE_CHECK: "1" };
+/** `remember` uses what the last such check found, as a check on someone's computer does. */
+function check(folder: string, config: string, remember = false): z.infer<typeof ReportSchema> {
+  const args = [join(root, "src", "cli.ts"), "check", "--cwd", folder, "--config", config, "--format", "json", ...(remember ? [] : ["--no-cache"])];
+  const env = { ...process.env, CI: "", CHAPERONE_IGNORE_PIN: "1", CHAPERONE_NO_UPDATE_CHECK: "1" };
   const result = spawnSync(process.execPath, args, { cwd: folder, encoding: "utf8", env, maxBuffer: 256 * 1024 * 1024 });
   if (result.status !== 0 && result.status !== 1) {
     throw new Error(`chaperone check exited with ${result.status}: ${result.stderr.trim() || result.stdout.trim()}`);
   }
   return ReportSchema.parse(JSON.parse(result.stdout));
+}
+
+/** The time a check takes that remembers the one before. It fails when it says anything else than `expected`. */
+function checkAgain(folder: string, config: string, expected: z.infer<typeof ReportSchema>): number {
+  const start = performance.now();
+  const report = check(folder, config, true);
+  const time = performance.now() - start;
+  if (!isDeepStrictEqual(report, expected)) throw new Error("a check that remembers the one before says something else than one that doesn't");
+  return time;
 }
 
 function runApp(name: string, folder: string, chaperone: string): LabRun {
@@ -223,6 +238,14 @@ function runApp(name: string, folder: string, chaperone: string): LabRun {
     times.push(performance.now() - start);
   } while (times.length < 3 && (times[0] ?? 0) < 2000);
 
+  // What is remembered goes in node_modules. The first of these remembers nothing yet
+  const remembered = join(copy, "node_modules", ".cache", "chaperone");
+  rmSync(remembered, { recursive: true, force: true });
+  mkdirSync(remembered, { recursive: true });
+  checkAgain(copy, configPath, clean);
+  const unchanged = Math.min(...[1, 2, 3].map(() => checkAgain(copy, configPath, clean)));
+  const edited: number[] = [];
+
   const ids = new Set(clean.rules.map((rule) => rule.id));
   for (const one of app.cases) {
     if ("mistake" in one && !ids.has(one.mistake)) throw new Error(`case "${one.name}": there is no rule ${one.mistake}`);
@@ -246,7 +269,9 @@ function runApp(name: string, folder: string, chaperone: string): LabRun {
     try {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, applyEdit(original, one.edit));
-      reported = newlyReportedBy(clean.results, check(copy, configPath).results);
+      const report = check(copy, configPath);
+      edited.push(checkAgain(copy, configPath, report));
+      reported = newlyReportedBy(clean.results, report.results);
     } catch (error) {
       throw new Error(`case "${one.name}": ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     } finally {
@@ -256,7 +281,8 @@ function runApp(name: string, folder: string, chaperone: string): LabRun {
     if ("mistake" in one) run.mistakes.push({ name: one.name, rule: one.mistake, caught: reported.includes(one.mistake) });
     else run.harmless.push({ name: one.name, flaggedBy: reported });
   }
-  return run;
+  const middle = edited.sort((a, b) => a - b)[edited.length >> 1];
+  return middle === undefined ? run : { ...run, again: { unchanged: Math.round(unchanged), edited: Math.round(middle) } };
 }
 
 /** The committed history for an app in lab/apps; one in lab/private keeps its own, out of git. */

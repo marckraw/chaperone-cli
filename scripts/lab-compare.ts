@@ -165,7 +165,8 @@ async function check(version: Version, copy: string, rules: readonly Rule[], nam
   const config = join(cache, `compare-${name}.json`);
   writeFileSync(config, JSON.stringify({ version: "1.0.0", rules: { custom: rules } }));
   const args = [join(version.folder, "src", "cli.ts"), "check", "--cwd", copy, "--config", config, "--format", "json"];
-  const child = spawn(process.execPath, args, { cwd: copy, env: { ...process.env, CHAPERONE_IGNORE_PIN: "1", CHAPERONE_NO_UPDATE_CHECK: "1" } });
+  // On CI nothing is remembered: both versions look at every file
+  const child = spawn(process.execPath, args, { cwd: copy, env: { ...process.env, CI: "1", CHAPERONE_IGNORE_PIN: "1", CHAPERONE_NO_UPDATE_CHECK: "1" } });
   const start = performance.now();
   let output = "";
   let errors = "";

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { UsageError } from "../utils/args.ts";
 import { loadConfigWithDiagnostics, getEffectivePatterns } from "./config-loader.ts";
 import { runAllRules, summarizeRules } from "./rules/index.ts";
+import { memoryFolder, openMemory } from "./run/memory.ts";
 import { format } from "./formatters/index.ts";
 import type { CheckOptions, CheckResult, CheckSummary } from "./types.ts";
 import { createRuleContext } from "./rules/utils/rule-context.ts";
@@ -44,7 +45,7 @@ export interface CheckOptionsWithProgress extends CheckOptions {
  */
 export async function check(options: CheckOptionsWithProgress): Promise<CheckSummary> {
   const startTime = Date.now();
-  const { configPath, include, exclude, since, useBaseline = true, onProgress, onDebug } = options;
+  const { configPath, include, exclude, since, useBaseline = true, useCache = false, onProgress, onDebug } = options;
   const cwd = resolve(options.cwd);
   if (!isDirectory(cwd)) {
     throw new UsageError(`directory not found: ${cwd}`);
@@ -74,12 +75,15 @@ export async function check(options: CheckOptionsWithProgress): Promise<CheckSum
 
   const rulesStep = `Custom rules (${customRules.length})`;
   onProgress?.(rulesStep, customRules.length === 0 ? "skipped" : "start");
+  // To debug, every rule looks at every file
+  const cacheFolder = useCache && !onDebug && customRules.length > 0 ? memoryFolder(cwd) : null;
   const ruleResults = await runAllRules(config, {
     cwd,
     include: patterns.include,
     exclude: patterns.exclude,
     onDebug,
     context,
+    memory: cacheFolder === null ? undefined : openMemory({ folder: cacheFolder, config: configPath, index: context.index }),
   });
   if (customRules.length > 0) {
     onProgress?.(rulesStep, "done");

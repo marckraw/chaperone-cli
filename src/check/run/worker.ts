@@ -8,6 +8,10 @@ const done = await workOn(workerData as Work);
 
 // The long lists are handed over, not copied
 const lists = done.parts.flatMap(({ findings }) =>
-  findings.flatMap((one) => (one.kind === "code" ? [one.tokens.counts, one.tokens.values, one.tokens.starts, one.tokens.ends] : []))
+  findings.flatMap((one) => {
+    if (one.kind !== "code") return [];
+    const { tokens } = one;
+    return [tokens.counts, tokens.values, ...("starts" in tokens ? [tokens.starts, tokens.ends] : [])];
+  })
 );
 parentPort?.postMessage(done, lists.map((list) => list.buffer));

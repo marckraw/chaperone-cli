@@ -41,6 +41,7 @@ Use npm, and no other package manager or runtime: `npm install`, `npm run`, `npx
 
 `npm run lab` runs Chaperone from `src/` on real apps at a fixed commit, and prints for each one the mistakes it caught, its false alarms, its speed, and what changed since the last run. Nothing is built or released for it. Run it before and after a change to how rules work, and put both results in the pull request.
 
+- It checks every edit twice, with and without what the check before it remembers, and fails when they differ.
 - An app is a folder in `lab/apps/`: `lab.json` (the repository, the commit and the cases) and `chaperone.json` (its rules).
 - A case is one edit: a `mistake` names the rule that should catch it, a `harmless` one should be flagged by none. Don't remove a case because it fails: a miss or a false alarm is what the lab is for.
 - A private app goes in `lab/private/`, which git ignores. Leave its name and results out of issues, commits and pull requests.

@@ -63,6 +63,7 @@ export function createRuleContext(
       if (comments) commentCache.set(file, comments);
       return entries;
     },
+    readImports: (files) => index.readAhead(files.filter((file) => !importCache.has(file))),
     comments(file: string): readonly Comment[] {
       const cached = commentCache.get(file);
       if (cached) return cached;

@@ -146,6 +146,11 @@ export interface CheckOptions {
   since?: string;
   /** Apply `.chaperone-baseline.json` when it exists (default: true) */
   useBaseline?: boolean;
+  /**
+   * Remember what is found in `node_modules/.cache/chaperone`, and look only at the files that changed since
+   * (default: false; the command does, except on CI)
+   */
+  useCache?: boolean;
 }
 
 /**

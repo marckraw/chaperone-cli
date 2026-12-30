@@ -305,6 +305,12 @@ The rules below have a `suggestion` where they had none, or a clearer one. Nothi
 - `symbol-reference`: the `suggestion` names the file, and no longer says "Add unit tests".
 - `only-in`: `context.expectedValue` says where the code is allowed (`only in src/api/**`), when the rule has `allowedIn`.
 
+## A check remembers the last one
+
+`chaperone check` keeps what it found in `node_modules/.cache/chaperone`, and the next check looks only at the files that changed since. There is nothing to set, and the report is the same. It is off on CI, and `--no-cache` turns it off for one run. The [README](README.md#checking-again) says when a file counts as changed.
+
+What to do: nothing, when git ignores `node_modules`. Give `--no-cache` to a script that measures how long a check takes. For who calls `check()` from code: it remembers nothing, unless `useCache` is true.
+
 ## Several threads
 
 A project of 1,000 files or more is checked on two or three threads. There is nothing to set, and the report is the same, in the same order.

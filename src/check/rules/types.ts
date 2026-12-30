@@ -2,6 +2,7 @@ import type { Comment } from "../../utils/js-lexer.ts";
 import type { CheckResult, CustomRule } from "../types.ts";
 import type { FileIndex } from "../../utils/file-index.ts";
 import type { ImportEntry } from "./utils/import-extractor.ts";
+import type { Memory } from "../run/memory.ts";
 import type { Lexed } from "./utils/lexed.ts";
 
 /**
@@ -20,6 +21,8 @@ export interface RuleContext {
   readonly changedFiles?: ReadonlySet<string>;
   /** Every module reference in a file (cached; unfiltered) */
   imports(file: string): ImportEntry[];
+  /** Reads ahead what `imports` needs for these files */
+  readImports(files: readonly string[]): Promise<void>;
   /** Every comment in a JavaScript or TypeScript file (cached); none for other files */
   comments(file: string): readonly Comment[];
   /** A file's tokens, with what is inside JSX, and its comments (cached) */
@@ -54,6 +57,8 @@ export interface RuleRunnerOptions {
   context?: RuleContext;
   /** How many threads may share the work. By default as many as that pays off for. */
   threads?: number;
+  /** What the last check found, to look only at files that changed since. Without it, all are looked at. */
+  memory?: Memory;
 }
 
 /**
