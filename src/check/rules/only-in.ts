@@ -49,6 +49,11 @@ function listOf(value: string | string[] | undefined): string[] {
   return typeof value === "string" ? [value] : value;
 }
 
+/** What `code` looks for, as the rule runs it. */
+export function codeRegexes(rule: OnlyInRule): RegExp[] {
+  return listOf(rule.code).map((source) => new RegExp(source, resolveCodeFlags(rule.flags)));
+}
+
 export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions): Promise<RuleResult> {
   const context = getRuleContext(options);
   const { index } = context;
@@ -59,12 +64,14 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
   const importMatchers = listOf(rule.import).map(importMatcher);
   const typeNames = listOf(rule.types);
   const findTypes = typeFinder(typeNames);
-  const patterns = listOf(rule.code).map((source) => {
-    const regex = new RegExp(source, resolveCodeFlags(rule.flags));
+  const patterns = codeRegexes(rule).map((regex) => ({
+    regex,
     // Zero-length matches are real for lookaheads such as (?=console\.log), but noise for
     // patterns that match the empty string anywhere (such as "TODO|"), which are warned about.
-    return { regex, includeEmpty: !matchesEmptyString(regex) };
-  });
+    includeEmpty: !matchesEmptyString(regex),
+    couldMatch: context.couldMatch(regex),
+  }));
+  const onlyCode = importMatchers.length === 0 && typeNames.length === 0 && !rule.comments;
   const allowedComments = (rule.allowedComments ?? []).map((source) => new RegExp(source));
   // The message is the project's own, so this is only the fact beside it
   const allowedPlaces = rule.allowedIn?.length ? { expectedValue: `only in ${rule.allowedIn.join(", ")}` } : {};
@@ -72,6 +79,7 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
 
   for (const file of context.inScope(files)) {
     if (allowed.some((matches) => matches(file))) continue;
+    if (onlyCode && !patterns.some(({ couldMatch }) => couldMatch(file))) continue;
     const content = index.read(file);
     if (content === null) continue;
     const found: CheckResult[] = [];
@@ -111,7 +119,8 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
 
     // Two patterns can find the same place: it's one mistake
     const seen = new Set<number>();
-    for (const { regex, includeEmpty } of patterns) {
+    for (const { regex, includeEmpty, couldMatch } of patterns) {
+      if (!couldMatch(file)) continue;
       const matches =
         rule.in === "file"
           ? regexMatches(content, regex, { includeEmpty })

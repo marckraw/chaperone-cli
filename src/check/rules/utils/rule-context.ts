@@ -4,6 +4,7 @@ import { createModuleResolver } from "../../../utils/module-resolver.ts";
 import type { RuleContext, RuleRunnerOptions } from "../types.ts";
 import { commentsOf } from "./code-matches.ts";
 import { extractImports, type ImportEntry } from "./import-extractor.ts";
+import { createPatternFilter } from "./pattern-filter.ts";
 
 export interface RuleContextOptions {
   /** Resolve tsconfig `paths`/`baseUrl` aliases (config: integrations.useTypescriptPaths, default true) */
@@ -12,6 +13,8 @@ export interface RuleContextOptions {
   changedFiles?: ReadonlySet<string>;
   /** The whole project, by path, instead of what is on disk */
   contents?: Readonly<Record<string, string>>;
+  /** The regexes that rules will run on whole files, so that one pass over a file can rule most out */
+  patterns?: readonly RegExp[];
 }
 
 /**
@@ -50,6 +53,7 @@ export function createRuleContext(
       commentCache.set(file, comments);
       return comments;
     },
+    couldMatch: createPatternFilter(options.patterns ?? [], (file) => index.read(file)),
     resolveImport: (specifier, fromFile) => resolver.resolve(specifier, fromFile),
     inScope: (files) => {
       const changed = options.changedFiles;
