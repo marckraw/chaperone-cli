@@ -23,6 +23,26 @@ describe("createLineIndex", () => {
     assert.strictEqual(index.line(2), "cd");
     assert.strictEqual(index.line(3), "");
   });
+
+  test("answers any question first", () => {
+    const content = "ab\ncd\n\nef";
+    assert.strictEqual(createLineIndex(content).lineCount, 4);
+    assert.strictEqual(createLineIndex(content).columnAt(4), 2);
+    assert.strictEqual(createLineIndex(content).line(4), "ef");
+  });
+
+  test("reads the text once, and only when asked", (t) => {
+    const read = t.mock.method(String.prototype, "charCodeAt");
+    const index = createLineIndex("ab\ncd\n");
+    const before = read.mock.callCount();
+    index.lineAt(4);
+    const first = read.mock.callCount();
+    index.line(2);
+    index.columnAt(1);
+    const after = read.mock.callCount();
+    read.mock.restore();
+    assert.deepStrictEqual([before, first, after], [0, 6, 6]);
+  });
 });
 
 describe("nonEmptyMatches", () => {

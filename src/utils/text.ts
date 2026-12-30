@@ -12,15 +12,13 @@ export interface LineIndex {
   readonly lineCount: number;
 }
 
+/** The line breaks are found on the first question: most rules find nothing in most files, and never ask. */
 export function createLineIndex(content: string): LineIndex {
-  const starts = [0];
-  for (let index = 0; index < content.length; index++) {
-    if (content.charCodeAt(index) === 10) {
-      starts.push(index + 1);
-    }
-  }
+  let found: number[] | undefined;
+  const lineStarts = (): number[] => (found ??= findLineStarts(content));
 
   const lineAt = (offset: number): number => {
+    const starts = lineStarts();
     let low = 0;
     let high = starts.length - 1;
     while (low < high) {
@@ -36,15 +34,28 @@ export function createLineIndex(content: string): LineIndex {
 
   return {
     lineAt,
-    columnAt: (offset) => offset - starts[lineAt(offset) - 1]! + 1,
+    columnAt: (offset) => offset - lineStarts()[lineAt(offset) - 1]! + 1,
     line: (lineNumber) => {
+      const starts = lineStarts();
       const start = starts[lineNumber - 1];
       if (start === undefined) return "";
       const end = starts[lineNumber] ?? content.length + 1;
       return content.slice(start, end - 1).replace(/\r$/, "");
     },
-    lineCount: starts.length,
+    get lineCount() {
+      return lineStarts().length;
+    },
   };
+}
+
+function findLineStarts(content: string): number[] {
+  const starts = [0];
+  for (let index = 0; index < content.length; index++) {
+    if (content.charCodeAt(index) === 10) {
+      starts.push(index + 1);
+    }
+  }
+  return starts;
 }
 
 /**
