@@ -7,6 +7,7 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { existsCaseExact } from "./fs.ts";
 import { compileExcludes, compileGlob, normalizeGlob, staticPrefix, walkFiles } from "./glob.ts";
@@ -31,6 +32,11 @@ export interface FileIndex {
   glob(pattern: string, exclude?: readonly string[]): string[];
   /** Read a file relative to the root (cached). Returns null when it cannot be read. */
   read(path: string): string | null;
+  /**
+   * Reads these files at the same time, for `read` to have them. One by one, each waits for the disk
+   * and for a virus scanner. Paths are as the index lists them.
+   */
+  readAhead(paths: readonly string[]): Promise<void>;
   /** Directories the walk could not read and files that could not be read, so far */
   unreadable(): string[];
 }
@@ -42,6 +48,9 @@ export interface FileIndexOptions {
   /** The whole project, by path: nothing is read from the disk */
   contents?: Readonly<Record<string, string>>;
 }
+
+/** How many files are read at the same time. */
+const READS_AT_ONCE = 16;
 
 export function createFileIndex(root: string, options: FileIndexOptions = {}): FileIndex {
   const unreadable = new Set<string>();
@@ -57,6 +66,13 @@ export function createFileIndex(root: string, options: FileIndexOptions = {}): F
   const contentCache = new Map<string, string | null>(contents);
   const globCache = new Map<string, string[]>();
   let directories: Map<string, Set<string>> | null = null;
+
+  const keep = (path: string, content: string | null): string | null => {
+    // An indexed file that cannot be read is a gap in the check, not a pass
+    if (content === null && fileSet.has(path)) unreadable.add(path);
+    contentCache.set(path, content);
+    return content;
+  };
 
   const getDirectories = (): Map<string, Set<string>> => {
     if (directories) {
@@ -136,11 +152,16 @@ export function createFileIndex(root: string, options: FileIndexOptions = {}): F
         content = readFileSync(join(root, normalized), "utf-8");
       } catch {
         content = null;
-        // An indexed file that cannot be read is a gap in the check, not a pass
-        if (fileSet.has(normalized)) unreadable.add(normalized);
       }
-      contentCache.set(normalized, content);
-      return content;
+      return keep(normalized, content);
+    },
+    async readAhead(paths) {
+      if (contents) return;
+      const left = paths.filter((path) => !contentCache.has(path)).values();
+      const readOneAfterAnother = async (): Promise<void> => {
+        for (const path of left) keep(path, await readFile(join(root, path), "utf-8").catch(() => null));
+      };
+      await Promise.all(Array.from({ length: READS_AT_ONCE }, readOneAfterAnother));
     },
   };
 }

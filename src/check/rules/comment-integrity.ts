@@ -113,7 +113,9 @@ export async function runCommentIntegrityRule(
   const files = context.index.glob(rule.files, rule.exclude ?? []);
   const results: CheckResult[] = [];
 
-  for (const file of context.inScope(files)) {
+  const inScope = context.inScope(files);
+  await context.index.readAhead(inScope);
+  for (const file of inScope) {
     const content = context.index.read(file);
     if (content === null) continue;
     for (const problem of findCommentProblems(content, file)) {

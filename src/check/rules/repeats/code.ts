@@ -25,6 +25,7 @@ export async function findRepeatedCode(rule: RepeatedCodeRule, options: RuleRunn
   const minLines = rule.minLines ?? REPEATED_CODE_DEFAULTS.minLines;
   const ruleName = `no-repeats/${rule.id}`;
 
+  await index.readAhead(files);
   const sources = files.flatMap((file) => {
     const content = index.read(file);
     return content === null ? [] : [{ path: file, content }];
