@@ -4,10 +4,10 @@
 
 import { isBuiltin } from "node:module";
 import { compileGlob } from "../../utils/glob.ts";
-import { createLineIndex, matchesEmptyString, regexMatches, slashedRegex, truncate } from "../../utils/text.ts";
+import { createLineIndex, matchesEmptyString, slashedRegex, truncate } from "../../utils/text.ts";
 import type { CheckResult, OnlyInRule } from "../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "./types.ts";
-import { codeMatches, hasReadableComments, matchOffset } from "./utils/code-matches.ts";
+import { hasReadableComments, matchOffset, visitMatches } from "./utils/code-matches.ts";
 import { commentTexts, isAllowedComment } from "./utils/comment-texts.ts";
 import { getRuleContext } from "./utils/rule-context.ts";
 import { hasReadableTypes, typeFinder } from "./utils/type-names.ts";
@@ -21,9 +21,22 @@ export function resolveCodeFlags(flags: string | undefined): string {
   return `${[...new Set(requested)].join("")}g`;
 }
 
+const builtinCache = new Map<string, boolean>();
+
 /** "child_process" and "node:child_process" are the same module. */
 function canonical(specifier: string): string {
-  return !specifier.startsWith("node:") && isBuiltin(specifier) ? `node:${specifier}` : specifier;
+  if (specifier.length === 0) return specifier;
+  const first = specifier.charCodeAt(0);
+  // Relative paths (`.`), scoped packages (`@`), subpath imports (`#`) and absolute paths (`/`) are never bare Node builtins
+  if (first === 46 || first === 64 || first === 35 || first === 47 || specifier.startsWith("node:")) {
+    return specifier;
+  }
+  let builtin = builtinCache.get(specifier);
+  if (builtin === undefined) {
+    builtin = isBuiltin(specifier);
+    builtinCache.set(specifier, builtin);
+  }
+  return builtin ? `node:${specifier}` : specifier;
 }
 
 /**
@@ -36,7 +49,18 @@ export function importMatcher(pattern: string): (specifier: string) => boolean {
     const regex = new RegExp(source);
     return (specifier) => regex.test(specifier);
   }
-  const literal = canonical(pattern)
+  const canonicalPattern = canonical(pattern);
+  if (!canonicalPattern.includes("*")) {
+    const prefix = `${canonicalPattern}/`;
+    const isNode = canonicalPattern.startsWith("node:");
+    return isNode
+      ? (specifier) => {
+          const spec = canonical(specifier);
+          return spec === canonicalPattern || spec.startsWith(prefix);
+        }
+      : (specifier) => specifier === canonicalPattern || specifier.startsWith(prefix);
+  }
+  const literal = canonicalPattern
     .split("*")
     .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join(".*");
@@ -77,69 +101,92 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
   const allowedPlaces = rule.allowedIn?.length ? { expectedValue: `only in ${rule.allowedIn.join(", ")}` } : {};
   const base = { rule: `only-in/${rule.id}`, message: rule.message, severity: rule.severity, source: "custom" } as const;
 
-  const looked = context.inScope(files).filter((file) => !allowed.some((matches) => matches(file)));
+  const looked = allowed.length === 0
+    ? context.inScope(files)
+    : context.inScope(files).filter((file) => !allowed.some((matches) => matches(file)));
   await index.readAhead(looked);
+  const singleCodeCheck = onlyCode && patterns.length === 1 ? patterns[0]!.couldMatch : null;
   for (const file of looked) {
-    if (onlyCode && !patterns.some(({ couldMatch }) => couldMatch(file))) continue;
+    if (singleCodeCheck) {
+      if (!singleCodeCheck(file)) continue;
+    } else if (onlyCode && !patterns.some(({ couldMatch }) => couldMatch(file))) {
+      continue;
+    }
     const content = index.read(file);
     if (content === null) continue;
-    const found: CheckResult[] = [];
+    let found: CheckResult[] | null = null;
 
     if (importMatchers.length > 0) {
-      for (const entry of context.imports(file)) {
+      const entries = context.imports(file);
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]!;
         if (entry.isTypeImport && !rule.includeTypeImports) continue;
-        if (!importMatchers.some((matches) => matches(entry.source))) continue;
-        found.push({ ...base, file, line: entry.line, context: { matchedText: entry.source, ...allowedPlaces } });
+        let matched = false;
+        for (let m = 0; m < importMatchers.length; m++) {
+          if (importMatchers[m]!(entry.source)) {
+            matched = true;
+            break;
+          }
+        }
+        if (!matched) continue;
+        (found ??= []).push({ ...base, file, line: entry.line, context: { matchedText: entry.source, ...allowedPlaces } });
       }
     }
 
-    const lines = createLineIndex(content);
+    let lines: ReturnType<typeof createLineIndex> | null = null;
+    const getLines = () => (lines ??= createLineIndex(content));
     const around = (line: number): string[] => {
+      const lineIndex = getLines();
       const surroundingLines: string[] = [];
-      for (let near = Math.max(1, line - 1); near <= Math.min(lines.lineCount, line + 1); near++) {
-        surroundingLines.push(`${near === line ? ">" : " "} ${near} | ${lines.line(near)}`);
+      for (let near = Math.max(1, line - 1); near <= Math.min(lineIndex.lineCount, line + 1); near++) {
+        surroundingLines.push(`${near === line ? ">" : " "} ${near} | ${lineIndex.line(near)}`);
       }
       return surroundingLines;
     };
 
     if (typeNames.length > 0) {
       for (const { name, start } of await findTypes(content, file, () => context.comments(file))) {
-        const line = lines.lineAt(start);
-        found.push({ ...base, file, line, column: lines.columnAt(start), context: { matchedText: name, ...allowedPlaces, surroundingLines: around(line) } });
+        const lineIndex = getLines();
+        const line = lineIndex.lineAt(start);
+        (found ??= []).push({ ...base, file, line, column: lineIndex.columnAt(start), context: { matchedText: name, ...allowedPlaces, surroundingLines: around(line) } });
       }
     }
 
     if (rule.comments) {
       for (const comment of commentTexts(content, context.comments(file))) {
         if (isAllowedComment(comment, allowedComments)) continue;
-        const line = lines.lineAt(comment.start);
+        const lineIndex = getLines();
+        const line = lineIndex.lineAt(comment.start);
         const matchedText = truncate(restOfLine(content, comment.start).trim(), 80);
-        found.push({ ...base, file, line, column: lines.columnAt(comment.start), context: { matchedText, ...allowedPlaces } });
+        (found ??= []).push({ ...base, file, line, column: lineIndex.columnAt(comment.start), context: { matchedText, ...allowedPlaces } });
       }
     }
 
     // Two patterns can find the same place: it's one mistake
-    const seen = new Set<number>();
-    for (const { regex, includeEmpty, couldMatch } of patterns) {
+    let seen: Set<number> | null = null;
+    const getComments = rule.in === "file" ? null : () => context.comments(file);
+    for (let p = 0; p < patterns.length; p++) {
+      const { regex, includeEmpty, couldMatch } = patterns[p]!;
       if (!couldMatch(file)) continue;
-      const matches =
-        rule.in === "file"
-          ? regexMatches(content, regex, { includeEmpty })
-          : codeMatches(content, regex, () => context.comments(file), { includeEmpty });
-      for (const match of matches) {
+      visitMatches(content, regex, getComments, includeEmpty, (match) => {
         const offset = matchOffset(match);
-        if (seen.has(offset)) continue;
+        seen ??= new Set<number>();
+        if (seen.has(offset)) return;
         seen.add(offset);
-        const line = lines.lineAt(offset);
+        const lineIndex = getLines();
+        const line = lineIndex.lineAt(offset);
         // A zero-length match (lookahead) shows the rest of the line it points at
         const text = match[0] === "" ? truncate(restOfLine(content, offset), 80) : truncate(match[0].trim() || match[0]);
-        found.push({ ...base, file, line, column: lines.columnAt(offset), context: { matchedText: text, ...allowedPlaces, surroundingLines: around(line) } });
-        if (rule.reportOnce) break;
-      }
+        (found ??= []).push({ ...base, file, line, column: lineIndex.columnAt(offset), context: { matchedText: text, ...allowedPlaces, surroundingLines: around(line) } });
+        if (rule.reportOnce) return false;
+      });
     }
 
-    found.sort((a, b) => (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0));
-    results.push(...(rule.reportOnce ? found.slice(0, 1) : found));
+    if (found !== null) {
+      found.sort((a, b) => (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0));
+      if (rule.reportOnce) results.push(found[0]!);
+      else results.push(...found);
+    }
   }
 
   const notices: string[] = [];

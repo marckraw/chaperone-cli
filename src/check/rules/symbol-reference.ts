@@ -1,24 +1,41 @@
 import type { CheckResult, SymbolReferenceRule } from "../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "./types.ts";
 import { type Comment, jsxEnabledFor, tokenize } from "../../utils/js-lexer.ts";
+import { hasReadableComments } from "./utils/code-matches.ts";
 import { findExportedFunctions } from "./utils/exported-functions.ts";
 import { getRuleContext } from "./utils/rule-context.ts";
+
+function blankComments(content: string, comments: readonly Comment[]): string {
+  if (comments.length === 0) return content;
+  const chunks: string[] = [];
+  let cursor = 0;
+  for (let index = 0; index < comments.length; index++) {
+    const comment = comments[index]!;
+    if (comment.start > cursor) chunks.push(content.slice(cursor, comment.start));
+    let pos = comment.start;
+    let nl = content.indexOf("\n", pos);
+    while (nl !== -1 && nl < comment.end) {
+      if (nl > pos) chunks.push(" ".repeat(nl - pos));
+      chunks.push("\n");
+      pos = nl + 1;
+      nl = content.indexOf("\n", pos);
+    }
+    if (pos < comment.end) chunks.push(" ".repeat(comment.end - pos));
+    cursor = comment.end;
+  }
+  if (cursor < content.length) chunks.push(content.slice(cursor));
+  return chunks.join("");
+}
 
 /**
  * A file's text with its comments blanked out (offsets kept): a name that appears only in a
  * comment ("this test forgets to call countWords") is not a reference to it.
  */
 export function withoutComments(content: string, filePath: string): string {
+  if (!content.includes("//") && !content.includes("/*")) return content;
   const comments: Comment[] = [];
   tokenize(content, { jsx: jsxEnabledFor(filePath), comments });
-  if (comments.length === 0) return content;
-  let output = "";
-  let cursor = 0;
-  for (const comment of comments) {
-    output += content.slice(cursor, comment.start) + content.slice(comment.start, comment.end).replace(/[^\n]/g, " ");
-    cursor = comment.end;
-  }
-  return output + content.slice(cursor);
+  return blankComments(content, comments);
 }
 
 interface TargetReferenceScope {
@@ -54,22 +71,45 @@ function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function isWordChar(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95;
+}
+
+/** Exact equivalent of `/\b${escapeRegex(name)}\b/.test(content)` without compiling a regex per symbol. */
+function containsWholeWord(content: string, name: string): boolean {
+  if (name.length === 0) return false;
+  if (!isWordChar(name.charCodeAt(0)) || !isWordChar(name.charCodeAt(name.length - 1))) {
+    return new RegExp(`\\b${escapeRegex(name)}\\b`).test(content);
+  }
+  const len = name.length;
+  const contentLen = content.length;
+  let at = content.indexOf(name);
+  while (at !== -1) {
+    if ((at === 0 || !isWordChar(content.charCodeAt(at - 1))) && (at + len === contentLen || !isWordChar(content.charCodeAt(at + len)))) {
+      return true;
+    }
+    at = content.indexOf(name, at + 1);
+  }
+  return false;
+}
+
 function resolveTargetScope(params: {
   sourceFile: string;
   targetFiles: string[];
   targetContentByFile: Map<string, string>;
+  joinedTargetContent: string;
+  pairRegex: RegExp | null;
   rule: SymbolReferenceRule;
 }): TargetReferenceScope {
-  if (!params.rule.targetPair) {
+  if (!params.rule.targetPair || !params.pairRegex) {
     return {
       files: params.targetFiles,
-      content: params.targetFiles.map((filePath) => params.targetContentByFile.get(filePath) ?? "").join("\n"),
+      content: params.joinedTargetContent,
       expectedLabel: params.rule.targetFiles,
     };
   }
 
-  const pairRegex = new RegExp(params.rule.targetPair.from);
-  const pairedTargetFile = params.sourceFile.replace(pairRegex, params.rule.targetPair.to);
+  const pairedTargetFile = params.sourceFile.replace(params.pairRegex, params.rule.targetPair.to);
 
   return {
     files: [pairedTargetFile],
@@ -103,8 +143,16 @@ export async function runSymbolReferenceRule(
   const targetContentByFile = new Map<string, string>();
   await index.readAhead(targetFiles);
   for (const filePath of targetFiles) {
-    targetContentByFile.set(filePath, withoutComments(index.read(filePath) ?? "", filePath));
+    const content = index.read(filePath) ?? "";
+    const stripped = hasReadableComments(filePath)
+      ? blankComments(content, context.comments(filePath))
+      : withoutComments(content, filePath);
+    targetContentByFile.set(filePath, stripped);
   }
+  const joinedTargetContent = rule.targetPair
+    ? ""
+    : targetFiles.map((filePath) => targetContentByFile.get(filePath) ?? "").join("\n");
+  const pairRegex = rule.targetPair ? new RegExp(rule.targetPair.from) : null;
 
   const kinds = rule.symbolKinds ?? ["function-declaration", "function-variable"];
   const ignoreSet = new Set(rule.ignoreSymbols ?? []);
@@ -136,6 +184,8 @@ export async function runSymbolReferenceRule(
       sourceFile,
       targetFiles,
       targetContentByFile,
+      joinedTargetContent,
+      pairRegex,
       rule,
     });
 
@@ -147,8 +197,7 @@ export async function runSymbolReferenceRule(
         continue;
       }
 
-      const symbolRegex = new RegExp(`\\b${escapeRegex(symbol.name)}\\b`);
-      if (symbolRegex.test(targetScope.content)) {
+      if (containsWholeWord(targetScope.content, symbol.name)) {
         continue;
       }
 

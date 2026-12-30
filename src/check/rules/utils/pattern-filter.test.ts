@@ -40,4 +40,25 @@ describe("createPatternFilter", () => {
   test("a file that can't be read has no match", () => {
     assert.strictEqual(createPatternFilter([/fetch/g], () => null)(/fetch/g)("gone.ts"), false);
   });
+
+  test("switches to the shared scan across many patterns without re-reading the file", () => {
+    const read: string[] = [];
+    const regexes = [
+      /fetch/g,
+      /axios/g,
+      /lodash/g,
+      /import/g,
+      /(?:aa|bb|cc|dd|ee|ff)/g,
+    ];
+    const filter = createPatternFilter(regexes, (file) => {
+      read.push(file);
+      return FILES[file] ?? null;
+    });
+    const checks = regexes.map(filter);
+    assert.deepStrictEqual(
+      checks.map((check) => check("a.ts")),
+      [true, false, true, true, false]
+    );
+    assert.deepStrictEqual(read, ["a.ts"]);
+  });
 });

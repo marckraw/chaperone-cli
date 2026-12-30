@@ -50,8 +50,18 @@ export function compileGlob(pattern: string): PathMatcher {
     return cached;
   }
 
-  const glob = picomatch(toPicomatchPattern(normalized), PICOMATCH_OPTIONS);
-  const matcher: PathMatcher = (path) => path === normalized || glob(path);
+  let matcher: PathMatcher;
+  if (!hasGlobSyntax(normalized)) {
+    matcher = (path) => path === normalized;
+  } else {
+    const regex = picomatch.makeRe(toPicomatchPattern(normalized), PICOMATCH_OPTIONS);
+    const rawPrefix = staticPrefix(normalized);
+    const prefix = rawPrefix.endsWith("/") ? rawPrefix.slice(0, -1) : rawPrefix;
+    matcher =
+      prefix !== ""
+        ? (path) => path === normalized || (path.startsWith(prefix) && regex.test(path))
+        : (path) => path === normalized || regex.test(path);
+  }
   matcherCache.set(normalized, matcher);
   return matcher;
 }
@@ -216,6 +226,8 @@ export interface CompiledExcludePattern {
   negated: boolean;
   /** Anchored patterns match root-relative paths; unanchored ones match a single path segment. */
   anchored: boolean;
+  /** Literal prefix without trailing slash for anchored patterns, used to skip non-matching paths cheaply. */
+  prefix: string;
   match: PathMatcher;
   /** For anchored patterns ending in "/**": matches the directory itself so it can be pruned. */
   matchDirectory: PathMatcher | null;
@@ -279,24 +291,43 @@ export function compileExcludes(patterns: readonly string[]): ExcludeMatcher & {
       matchDirectory = directoryPattern === "" ? null : compileGlob(directoryPattern);
     }
 
-    compiled.push({ source: raw, negated, anchored, match: compileGlob(pattern), matchDirectory });
+    const rawPrefix = anchored ? staticPrefix(pattern) : "";
+    const prefix = rawPrefix.endsWith("/") ? rawPrefix.slice(0, -1) : rawPrefix;
+    compiled.push({ source: raw, negated, anchored, prefix, match: compileGlob(pattern), matchDirectory });
   }
 
+  const hasNegated = compiled.some((pattern) => pattern.negated);
+  const dirExcludedCache = new Map<string, boolean>();
+  const isDirExcluded = (dirPath: string): boolean => {
+    const cached = dirExcludedCache.get(dirPath);
+    if (cached !== undefined) return cached;
+    const slash = dirPath.lastIndexOf("/");
+    let result = false;
+    if (slash !== -1 && isDirExcluded(dirPath.slice(0, slash))) {
+      result = true;
+    } else {
+      const name = slash === -1 ? dirPath : dirPath.slice(slash + 1);
+      result = isExcludedEntry(compiled, dirPath, name, true, hasNegated);
+    }
+    dirExcludedCache.set(dirPath, result);
+    return result;
+  };
+
   const excludes = (path: string): boolean => {
-    const normalized = normalizeGlob(path);
+    if (compiled.length === 0) return false;
+    const normalized =
+      path.startsWith("./") || path.charCodeAt(0) <= 32 || path.charCodeAt(path.length - 1) <= 32
+        ? normalizeGlob(path)
+        : path;
     if (normalized === "") {
       return false;
     }
-    const segments = normalized.split("/");
-    let prefix = "";
-    for (let index = 0; index < segments.length; index++) {
-      const name = segments[index]!;
-      prefix = index === 0 ? name : `${prefix}/${name}`;
-      if (isExcludedEntry(compiled, prefix, name, index < segments.length - 1)) {
-        return true;
-      }
+    const slash = normalized.lastIndexOf("/");
+    if (slash !== -1 && isDirExcluded(normalized.slice(0, slash))) {
+      return true;
     }
-    return false;
+    const name = slash === -1 ? normalized : normalized.slice(slash + 1);
+    return isExcludedEntry(compiled, normalized, name, false, hasNegated);
   };
 
   return { patterns: [...patterns], compiled, excludes };
@@ -310,6 +341,9 @@ function patternMatchesEntry(
 ): boolean {
   if (!pattern.anchored) {
     return pattern.match(name);
+  }
+  if (pattern.prefix !== "" && !relativePath.startsWith(pattern.prefix)) {
+    return false;
   }
   if (pattern.match(relativePath)) {
     return true;
@@ -325,10 +359,18 @@ function isExcludedEntry(
   patterns: readonly CompiledExcludePattern[],
   relativePath: string,
   name: string,
-  isDirectory: boolean
+  isDirectory: boolean,
+  hasNegated = true
 ): boolean {
+  if (!hasNegated) {
+    for (let index = 0; index < patterns.length; index++) {
+      if (patternMatchesEntry(patterns[index]!, relativePath, name, isDirectory)) return true;
+    }
+    return false;
+  }
   let excluded = false;
-  for (const pattern of patterns) {
+  for (let index = 0; index < patterns.length; index++) {
+    const pattern = patterns[index]!;
     if (patternMatchesEntry(pattern, relativePath, name, isDirectory)) {
       excluded = !pattern.negated;
     }
@@ -360,6 +402,7 @@ export function walkFiles(root: string, options: WalkOptions = {}): string[] {
   const { exclude = [], base = "", readDirectory = defaultReadDirectory, onUnreadable } = options;
   const matcher = compileExcludes(exclude);
   const { compiled } = matcher;
+  const hasNegated = compiled.some((pattern) => pattern.negated);
   const files: string[] = [];
 
   if (base && matcher.excludes(base)) {
@@ -404,7 +447,7 @@ export function walkFiles(root: string, options: WalkOptions = {}): string[] {
       if (!isDirectory && !isFile) {
         continue;
       }
-      if (isExcludedEntry(compiled, relativePath, name, isDirectory)) {
+      if (isExcludedEntry(compiled, relativePath, name, isDirectory, hasNegated)) {
         continue;
       }
 

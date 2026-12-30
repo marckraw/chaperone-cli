@@ -50,10 +50,10 @@ export function createLineIndex(content: string): LineIndex {
 
 function findLineStarts(content: string): number[] {
   const starts = [0];
-  for (let index = 0; index < content.length; index++) {
-    if (content.charCodeAt(index) === 10) {
-      starts.push(index + 1);
-    }
+  let nl = content.indexOf("\n");
+  while (nl !== -1) {
+    starts.push(nl + 1);
+    nl = content.indexOf("\n", nl + 1);
   }
   return starts;
 }
@@ -63,12 +63,14 @@ function findLineStarts(content: string): number[] {
  * and an empty file has zero lines.
  */
 export function countLines(content: string): number {
-  if (content.length === 0) return 0;
+  const length = content.length;
+  if (length === 0) return 0;
   let lines = 1;
-  for (let index = 0; index < content.length; index++) {
-    if (content.charCodeAt(index) === 10 && index < content.length - 1) {
-      lines++;
-    }
+  const last = length - 1;
+  let nl = content.indexOf("\n");
+  while (nl !== -1 && nl < last) {
+    lines++;
+    nl = content.indexOf("\n", nl + 1);
   }
   return lines;
 }
