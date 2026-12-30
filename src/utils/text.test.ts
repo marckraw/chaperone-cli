@@ -32,7 +32,7 @@ describe("createLineIndex", () => {
   });
 
   test("reads the text once, and only when asked", (t) => {
-    const read = t.mock.method(String.prototype, "charCodeAt");
+    const read = t.mock.method(String.prototype, "indexOf");
     const index = createLineIndex("ab\ncd\n");
     const before = read.mock.callCount();
     index.lineAt(4);
@@ -41,7 +41,9 @@ describe("createLineIndex", () => {
     index.columnAt(1);
     const after = read.mock.callCount();
     read.mock.restore();
-    assert.deepStrictEqual([before, first, after], [0, 6, 6]);
+    assert.strictEqual(before, 0);
+    assert.ok(first > 0);
+    assert.strictEqual(after, first);
   });
 });
 

@@ -1,4 +1,5 @@
 import { compileGlob } from "../../../utils/glob.ts";
+import { neededTexts } from "../../../utils/regex-needs.ts";
 import { createLineIndex, matchesEmptyString, truncate, type LineIndex } from "../../../utils/text.ts";
 import type { CheckResult, RepeatedStringsRule } from "../../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "../types.ts";
@@ -75,6 +76,10 @@ export async function readStrings(rule: RepeatedStringsRule, options: RuleRunner
   const files = index.glob(rule.files, rule.exclude ?? []);
   const minTokens = rule.minTokens ?? REPEATED_STRINGS_DEFAULTS.minTokens;
   const includeEmptyContextMatches = within ? !matchesEmptyString(within) : true;
+  // codeOnly only turns characters into spaces, so any required text without spaces must appear in the raw file
+  const withinNeeds = within
+    ? neededTexts(within).filter((list) => list.every((text) => !text.includes(" ")))
+    : [];
   const wholeFiles = (rule.withinFiles ?? []).map((pattern) => compileGlob(pattern));
 
   await index.readAhead(files);
@@ -84,6 +89,12 @@ export async function readStrings(rule: RepeatedStringsRule, options: RuleRunner
 
     const wholeFile = wholeFiles.some((matches) => matches(file));
     if (wholeFile) found.wholeFiles++;
+    if (!wholeFile && withinNeeds.length > 0 && !withinNeeds.every((list) => list.some((text) => content.includes(text)))) {
+      continue;
+    }
+    if ((wholeFile || !within || found.contextMatches > 0) && !content.includes('"') && !content.includes("'") && !content.includes("`")) {
+      continue;
+    }
     const scan = findLiterals(content, {
       path: file,
       lexed: context.lexed(file),

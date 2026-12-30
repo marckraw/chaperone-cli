@@ -1,9 +1,9 @@
 import { createFileIndex, type FileIndex } from "../../../utils/file-index.ts";
-import type { Comment } from "../../../utils/js-lexer.ts";
+import { jsxEnabledFor, tokenize, type Comment } from "../../../utils/js-lexer.ts";
 import { createModuleResolver } from "../../../utils/module-resolver.ts";
 import type { RuleContext, RuleRunnerOptions } from "../types.ts";
-import { commentsOf } from "./code-matches.ts";
-import { extractImports, type ImportEntry } from "./import-extractor.ts";
+import { hasReadableComments } from "./code-matches.ts";
+import { extractImports, extractImportsFromTokens, type ImportEntry } from "./import-extractor.ts";
 import { type Lexed, lex } from "./lexed.ts";
 import type { PatternFilter } from "./pattern-filter.ts";
 
@@ -49,15 +49,39 @@ export function createRuleContext(
       const cached = importCache.get(file);
       if (cached) return cached;
       const content = index.read(file);
-      const entries = content === null ? [] : extractImports(content, { filePath: file });
+      if (content === null) {
+        importCache.set(file, []);
+        return [];
+      }
+      if (!content.includes("import") && !content.includes("export") && !content.includes("require")) {
+        importCache.set(file, []);
+        return [];
+      }
+      const comments = hasReadableComments(file) && !commentCache.has(file) ? [] : undefined;
+      const entries = extractImports(content, { filePath: file, comments });
       importCache.set(file, entries);
+      if (comments) commentCache.set(file, comments);
       return entries;
     },
     comments(file: string): readonly Comment[] {
       const cached = commentCache.get(file);
       if (cached) return cached;
-      const comments = commentsOf(index.read(file) ?? "", file);
+      const content = index.read(file);
+      if (content === null || !hasReadableComments(file) || (!content.includes("//") && !content.includes("/*"))) {
+        commentCache.set(file, []);
+        return [];
+      }
+      const comments: Comment[] = [];
+      const tokens = tokenize(content, { jsx: jsxEnabledFor(file), comments });
       commentCache.set(file, comments);
+      if (!importCache.has(file)) {
+        importCache.set(
+          file,
+          !content.includes("import") && !content.includes("export") && !content.includes("require")
+            ? []
+            : extractImportsFromTokens(tokens, content)
+        );
+      }
       return comments;
     },
     lexed(file: string): Lexed {

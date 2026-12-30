@@ -74,11 +74,61 @@ function mix(value: number): number {
   return hash | 0;
 }
 
-/** Operators that are one token, as in jscpd (the tokenizer emits most as single characters) */
-const OPERATORS = new Set([
-  ">>>=", "===", "!==", "**=", "<<=", ">>=", ">>>", "&&=", "||=", "??=",
-  "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "**", "<<", ">>",
-]);
+/**
+ * If a run of contiguous single-character punctuation tokens at `index` forms one multi-character
+ * operator (as in jscpd), return that operator; its length is how many tokens it spans.
+ */
+function joinedOperator(tokens: readonly Token[], index: number): string | null {
+  const t0 = tokens[index]!;
+  if (t0.value.length !== 1) return null;
+  const t1 = tokens[index + 1];
+  if (!t1 || t1.type !== "punct" || t1.value.length !== 1 || t1.start !== t0.end) return null;
+  const c0 = t0.value.charCodeAt(0);
+  const c1 = t1.value.charCodeAt(0);
+  const t2 = tokens[index + 2];
+  const c2 = t2 && t2.type === "punct" && t2.value.length === 1 && t2.start === t1.end ? t2.value.charCodeAt(0) : -1;
+
+  switch (c0) {
+    case 61 /* = */:
+      if (c1 === 61) return c2 === 61 ? "===" : "==";
+      return null;
+    case 33 /* ! */:
+      if (c1 === 61) return c2 === 61 ? "!==" : "!=";
+      return null;
+    case 62 /* > */:
+      if (c1 === 62) {
+        if (c2 === 62) {
+          const t3 = tokens[index + 3];
+          if (t3 && t3.type === "punct" && t3.value === "=" && t3.start === t2!.end) return ">>>=";
+          return ">>>";
+        }
+        return c2 === 61 ? ">>=" : ">>";
+      }
+      return c1 === 61 ? ">=" : null;
+    case 60 /* < */:
+      if (c1 === 60) return c2 === 61 ? "<<=" : "<<";
+      return c1 === 61 ? "<=" : null;
+    case 42 /* * */:
+      if (c1 === 42) return c2 === 61 ? "**=" : "**";
+      return c1 === 61 ? "*=" : null;
+    case 43 /* + */:
+      return c1 === 61 ? "+=" : null;
+    case 45 /* - */:
+      return c1 === 61 ? "-=" : null;
+    case 47 /* / */:
+      return c1 === 61 ? "/=" : null;
+    case 37 /* % */:
+      return c1 === 61 ? "%=" : null;
+    case 38 /* & */:
+      return c1 === 61 ? "&=" : null;
+    case 124 /* | */:
+      return c1 === 61 ? "|=" : null;
+    case 94 /* ^ */:
+      return c1 === 61 ? "^=" : null;
+    default:
+      return null;
+  }
+}
 
 /**
  * A template literal with `${...}` as its text parts: "`a ${", "} b ${", "} c`". The code
@@ -122,142 +172,127 @@ function templateParts(template: Token, inner: readonly Token[], content: string
   return parts;
 }
 
-/**
- * The tokens as clones count them, matching jscpd's granularity so `minTokens` means the
- * same in both: adjacent operator characters joined (`===`, `+=`), a template literal's
- * text parts as tokens of their own, and JSX's `</` and `/>` and dotted tag names
- * (`motion.div`) split. `tokens` must be in source order.
- */
-function cloneTokens(tokens: readonly Token[], content: string): Token[] {
-  const out: Token[] = [];
-  let reorder = false;
-  for (let index = 0; index < tokens.length; index++) {
-    const token = tokens[index]!;
-    if (token.type === "template" && token.hasSubstitutions) {
+/** The tokens in source order, each template literal with `${...}` as its text parts and the code between them. */
+function inOrder(tokens: readonly Token[], content: string): readonly Token[] {
+  const ordered = tokens.some((token, index) => index > 0 && token.start < tokens[index - 1]!.start)
+    ? // A template with ${...} comes after the code inside it
+      tokens.toSorted((a, b) => a.start - b.start)
+    : tokens;
+  if (!ordered.some((token) => token.hasSubstitutions)) return ordered;
+
+  return ordered
+    .flatMap((token, index) => {
+      if (!token.hasSubstitutions) return token;
       let last = index + 1;
-      while (last < tokens.length && tokens[last]!.start < token.end) last++;
-      out.push(...templateParts(token, tokens.slice(index + 1, last), content));
-      reorder = true;
-      continue;
-    }
-    if (token.type === "punct") {
-      if (token.value === "</" || token.value === "/>") {
-        out.push({ ...token, value: token.value[0]!, end: token.start + 1 });
-        out.push({ ...token, value: token.value[1]!, start: token.start + 1 });
-        continue;
-      }
-      let joined = token;
-      for (let length = 4; length >= 2; length--) {
-        const run = tokens.slice(index, index + length);
-        if (run.length !== length) continue;
-        const contiguous = run.every(
-          (part, at) => part.type === "punct" && part.value.length === 1 && (at === 0 || run[at - 1]!.end === part.start)
-        );
-        const value = run.map((part) => part.value).join("");
-        if (contiguous && OPERATORS.has(value)) {
-          joined = { ...token, value, end: run[length - 1]!.end };
-          index += length - 1;
-          break;
-        }
-      }
-      out.push(joined);
-      continue;
-    }
-    if (token.type === "name" && token.value.includes(".")) {
-      let offset = token.start;
-      token.value.split(".").forEach((part, at) => {
-        if (at > 0) {
-          out.push({ type: "punct", value: ".", start: offset, end: offset + 1 });
-          offset++;
-        }
-        if (part) out.push({ type: "name", value: part, start: offset, end: offset + part.length });
-        offset += part.length;
-      });
-      continue;
-    }
-    out.push(token);
-  }
-  // A template's later parts sit between the code of its substitutions
-  return reorder ? out.sort((a, b) => a.start - b.start) : out;
+      while (last < ordered.length && ordered[last]!.start < token.end) last++;
+      return templateParts(token, ordered.slice(index + 1, last), content);
+    })
+    .sort((a, b) => a.start - b.start);
 }
 
-/** The text a token is compared by: its kind and value */
-function tokenText(token: Token): string {
-  switch (token.type) {
-    case "name":
-      return `n${token.value}`;
-    case "punct":
-      return `p${token.value}`;
-    case "string":
-      return `s${token.value}`;
-    case "template":
-      return `t${token.value}`;
-    case "jsx-text":
-      return `x${token.value}`;
-    default:
-      return `${token.type}:${token.value}`;
-  }
+function twiceAsLong(list: Int32Array<ArrayBuffer>): Int32Array<ArrayBuffer> {
+  const longer = new Int32Array(list.length * 2);
+  longer.set(list);
+  return longer;
 }
 
-/** The tokens of these files. A region between ignore markers counts as one token that matches nothing. */
+/** One letter for each kind of token, so that the string "a" and the name a differ. */
+const KINDS = { name: "n", punct: "p", string: "s", template: "t", "jsx-text": "x", regex: "r", number: "d", jsx: "j" } as const;
+
+/**
+ * The tokens of these files, matching jscpd's granularity so `minTokens` means the same in both:
+ * adjacent operator characters joined (`===`, `+=`), a template literal's text parts as tokens of
+ * their own, and JSX's `</` and `/>` and dotted tag names (`motion.div`) split. A region between
+ * ignore markers counts as one token that matches nothing.
+ *
+ * There are tens of millions of them in a large project, so each goes straight into the lists of
+ * numbers, without an object or a text of its own.
+ */
 export function readTokens(sources: Iterable<CloneSource>, markers: readonly IgnoreMarkers[]): FileTokens {
-  const places = new Map<string, number>();
   const paths: string[] = [];
   const counts: number[] = [];
-  const files: Int32Array[][] = [];
+  const texts: string[] = [];
+  const names = new Map<string, number>();
+  const puncts = new Map<string, number>();
+  const others = new Map<string, number>();
+  let values = new Int32Array(1024);
+  let starts = new Int32Array(1024);
+  let ends = new Int32Array(1024);
+  let count = 0;
+
+  const placeOf = (table: Map<string, number>, key: string, kind: string, value: string): number => {
+    let place = table.get(key);
+    if (place === undefined) {
+      place = texts.length;
+      texts.push(kind + value);
+      table.set(key, place);
+    }
+    return place;
+  };
+  const nameOf = (value: string): number => placeOf(names, value, KINDS.name, value);
+  const punctOf = (value: string): number => placeOf(puncts, value, KINDS.punct, value);
+  const add = (value: number, start: number, end: number): void => {
+    if (count === values.length) {
+      values = twiceAsLong(values);
+      starts = twiceAsLong(starts);
+      ends = twiceAsLong(ends);
+    }
+    values[count] = value;
+    starts[count] = start;
+    ends[count] = end;
+    count++;
+  };
 
   for (const { path, content, tokens: lexed, comments } of sources) {
-    // Templates with ${...} are emitted after the code inside them: restore source order
-    const ordered = lexed.some((token, index) => index > 0 && token.start < lexed[index - 1]!.start)
-      ? lexed.toSorted((a, b) => a.start - b.start)
-      : lexed;
-    const tokens = cloneTokens(ordered, content);
-    const ignored = createRangeCursor(markers.length > 0 ? ignoredRanges(content, comments, markers) : []);
-
-    const values = new Int32Array(tokens.length);
-    const starts = new Int32Array(tokens.length);
-    const ends = new Int32Array(tokens.length);
-    let count = 0;
+    const tokens = inOrder(lexed, content);
+    const ranges = markers.length > 0 ? ignoredRanges(content, comments, markers) : [];
+    const ignored = ranges.length > 0 ? createRangeCursor(ranges) : null;
+    const before = count;
     let inGap = false;
-    for (const token of tokens) {
-      if (ignored(token.start)) {
-        if (!inGap) {
-          values[count] = LEFT_OUT;
-          starts[count] = token.start;
-          ends[count] = token.start;
-          count++;
-          inGap = true;
-        }
-        continue;
+    const emit = (value: number, start: number, end: number): void => {
+      if (ignored?.(start)) {
+        if (!inGap) add(LEFT_OUT, start, start);
+        inGap = true;
+        return;
       }
       inGap = false;
-      const text = tokenText(token);
-      let place = places.get(text);
-      if (place === undefined) {
-        place = places.size;
-        places.set(text, place);
+      add(value, start, end);
+    };
+
+    for (let index = 0; index < tokens.length; index++) {
+      const { type, value, start, end } = tokens[index]!;
+      if (type === "punct") {
+        if (value === "</" || value === "/>") {
+          emit(punctOf(value[0]!), start, start + 1);
+          emit(punctOf(value[1]!), start + 1, end);
+          continue;
+        }
+        const operator = joinedOperator(tokens, index);
+        if (operator === null) {
+          emit(punctOf(value), start, end);
+        } else {
+          index += operator.length - 1;
+          emit(punctOf(operator), start, tokens[index]!.end);
+        }
+      } else if (type !== "name") {
+        const key = KINDS[type] + value;
+        emit(placeOf(others, key, "", key), start, end);
+      } else if (value.includes(".")) {
+        let at = start;
+        for (const [which, part] of value.split(".").entries()) {
+          if (which > 0) emit(punctOf("."), at, ++at);
+          if (part) emit(nameOf(part), at, at + part.length);
+          at += part.length;
+        }
+      } else {
+        emit(nameOf(value), start, end);
       }
-      values[count] = place;
-      starts[count] = token.start;
-      ends[count] = token.end;
-      count++;
     }
     paths.push(path);
-    counts.push(count);
-    files.push([values, starts, ends].map((list) => list.subarray(0, count)));
+    counts.push(count - before);
   }
 
-  const total = counts.reduce((sum, count) => sum + count, 0);
-  const [values, starts, ends] = [0, 1, 2].map((which) => {
-    const joined = new Int32Array(total);
-    let at = 0;
-    for (const lists of files) {
-      joined.set(lists[which]!, at);
-      at += lists[which]!.length;
-    }
-    return joined;
-  });
-  return { paths, texts: [...places.keys()], counts: Int32Array.from(counts), values: values!, starts: starts!, ends: ends! };
+  return { paths, texts, counts: Int32Array.from(counts), values: values.slice(0, count), starts: starts.slice(0, count), ends: ends.slice(0, count) };
 }
 
 /** The files of all parts, one after the other. */

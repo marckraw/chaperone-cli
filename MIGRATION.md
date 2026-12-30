@@ -307,7 +307,7 @@ The rules below have a `suggestion` where they had none, or a clearer one. Nothi
 
 ## Several threads
 
-A project of 1,000 files or more is checked on two to four threads. There is nothing to set, and the report is the same, in the same order.
+A project of 1,000 files or more is checked on two or three threads. There is nothing to set, and the report is the same, in the same order.
 
 - **Rules don't run one after the other any more**, in a project of any size. Fails silently: a `command` rule that writes files for the rules below it. They may read those files before it has written them. Run such a command before `chaperone check` instead. `command` rules still run in their own order, one at a time.
 - **`--debug` runs the rules one by one**, on one thread, so it takes longer than a check without it.

@@ -73,32 +73,49 @@ const EXPRESSION_KEYWORDS = new Set([
 
 const MAX_NESTING = 1000;
 
+const F_SPACE = 1;
+const F_ID_START = 2;
+const F_ID_PART = 4;
+const F_JSX_TAG = 8;
+const F_JSX_ATTR_STOP = 16;
+
+const CHAR_FLAGS = new Uint8Array(128);
+const ASCII_CHARS = Array.from({ length: 128 }, (_, code) => String.fromCharCode(code));
+
+for (let code = 0; code < 128; code++) {
+  let flags = 0;
+  if (code === 32 || code === 9 || code === 10 || code === 13 || code === 11 || code === 12) {
+    flags |= F_SPACE | F_JSX_ATTR_STOP;
+  }
+  if ((code >= 97 && code <= 122) || (code >= 65 && code <= 90) || code === 36 || code === 95) {
+    flags |= F_ID_START | F_ID_PART | F_JSX_TAG;
+  }
+  if (code >= 48 && code <= 57) {
+    flags |= F_ID_PART | F_JSX_TAG;
+  }
+  if (code === 46 || code === 58 || code === 45) {
+    flags |= F_JSX_TAG;
+  }
+  if (code === 61 || code === 47 || code === 62 || code === 123 || code === 125 || code === 34 || code === 39 || code === 60) {
+    flags |= F_JSX_ATTR_STOP;
+  }
+  CHAR_FLAGS[code] = flags;
+}
+
 function isIdentifierStart(code: number): boolean {
-  return (
-    (code >= 97 && code <= 122) || // a-z
-    (code >= 65 && code <= 90) || // A-Z
-    code === 36 || // $
-    code === 95 || // _
-    code > 127
-  );
+  return code < 128 ? (CHAR_FLAGS[code]! & F_ID_START) !== 0 : code > 127;
 }
 
 function isIdentifierPart(code: number): boolean {
-  return isIdentifierStart(code) || (code >= 48 && code <= 57);
+  return code < 128 ? (CHAR_FLAGS[code]! & F_ID_PART) !== 0 : code > 127;
 }
 
 function isDigit(code: number): boolean {
   return code >= 48 && code <= 57;
 }
 
-function isWhitespace(code: number): boolean {
+function isNonAsciiWhitespace(code: number): boolean {
   return (
-    code === 32 ||
-    code === 9 ||
-    code === 10 ||
-    code === 13 ||
-    code === 11 ||
-    code === 12 ||
     code === 0xa0 ||
     code === 0xfeff ||
     code === 0x2028 ||
@@ -109,6 +126,18 @@ function isWhitespace(code: number): boolean {
     code === 0x205f ||
     code === 0x3000
   );
+}
+
+function isWhitespace(code: number): boolean {
+  return code < 128 ? (CHAR_FLAGS[code]! & F_SPACE) !== 0 : isNonAsciiWhitespace(code);
+}
+
+function isJsxTagChar(code: number): boolean {
+  return code < 128 && (CHAR_FLAGS[code]! & F_JSX_TAG) !== 0;
+}
+
+function isJsxAttrStop(code: number): boolean {
+  return code < 128 ? (CHAR_FLAGS[code]! & F_JSX_ATTR_STOP) !== 0 : isNonAsciiWhitespace(code);
 }
 
 const SIMPLE_ESCAPES: Record<string, string> = {
@@ -137,6 +166,7 @@ function decodeEscapes(raw: string): string {
 export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
   const jsx = options.jsx ?? true;
   const jsxContents = options.jsxContents ?? false;
+  const comments = options.comments;
   const tokens: Token[] = [];
   const length = code.length;
   let pos = 0;
@@ -198,7 +228,7 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
   const skipTrivia = (): void => {
     while (pos < length) {
       const code0 = code.charCodeAt(pos);
-      if (isWhitespace(code0)) {
+      if (code0 < 128 ? (CHAR_FLAGS[code0]! & F_SPACE) !== 0 : isNonAsciiWhitespace(code0)) {
         pos++;
         continue;
       }
@@ -207,14 +237,14 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
         if (next === 47) {
           const end = code.indexOf("\n", pos + 2);
           const stop = end === -1 ? length : end;
-          options.comments?.push({ start: pos, end: stop, block: false, closed: true });
+          if (comments) comments.push({ start: pos, end: stop, block: false, closed: true });
           pos = stop;
           continue;
         }
         if (next === 42) {
           const end = code.indexOf("*/", pos + 2);
           const stop = end === -1 ? length : end + 2;
-          options.comments?.push({ start: pos, end: stop, block: true, closed: end !== -1 });
+          if (comments) comments.push({ start: pos, end: stop, block: true, closed: end !== -1 });
           pos = stop;
           continue;
         }
@@ -334,17 +364,18 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
   const isGenericSignature = (afterAngle: number): boolean => {
     let index = afterAngle;
     while (index < length && isWhitespace(code.charCodeAt(index))) index++;
-    if (code[index] !== "(") return false;
+    if (code.charCodeAt(index) !== 40 /* ( */) return false;
     let depth = 0;
     for (; index < length; index++) {
-      const character = code[index];
-      if (character === "(") depth++;
-      else if (character === ")" && --depth === 0) break;
-      else if (character === "\n" && depth === 0) return false;
+      const ch = code.charCodeAt(index);
+      if (ch === 40 /* ( */) depth++;
+      else if (ch === 41 /* ) */ && --depth === 0) break;
+      else if (ch === 10 /* \n */ && depth === 0) return false;
     }
     index++;
     while (index < length && isWhitespace(code.charCodeAt(index))) index++;
-    return code.startsWith("=>", index) || code[index] === ":";
+    const after = code.charCodeAt(index);
+    return (after === 61 /* = */ && code.charCodeAt(index + 1) === 62 /* > */) || after === 58 /* : */;
   };
 
   /** At `<` in expression position: an element or fragment, or a generic `<T,>` / `<T extends X>` */
@@ -355,15 +386,17 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
     if (inTypeAliasHead()) return false;
 
     let index = pos + 1;
-    while (index < length && /[\w$.:-]/.test(code[index]!)) index++;
-    const name = code.slice(pos + 1, index);
+    while (index < length && isJsxTagChar(code.charCodeAt(index))) index++;
     while (index < length && isWhitespace(code.charCodeAt(index))) index++;
-    const after = code[index];
+    const after = code.charCodeAt(index);
 
-    if (after === ",") return false; // <T,>(x) => ...
-    if (after === "=" && code[index + 1] !== ">") return false; // <T = Default>(x) => ...
-    if (code.startsWith("extends", index) && !/[\w$=]/.test(code[index + 7] ?? "")) return false;
-    if (after === ">" && /^[A-Z]/.test(name) && isGenericSignature(index + 1)) {
+    if (after === 44 /* , */) return false; // <T,>(x) => ...
+    if (after === 61 /* = */ && code.charCodeAt(index + 1) !== 62 /* > */) return false; // <T = Default>(x) => ...
+    if (after === 101 /* e */ && code.startsWith("extends", index)) {
+      const c7 = code.charCodeAt(index + 7);
+      if (!(c7 < 128 && ((CHAR_FLAGS[c7]! & F_ID_PART) !== 0 || c7 === 61))) return false;
+    }
+    if (after === 62 /* > */ && next >= 65 && next <= 90 && isGenericSignature(index + 1)) {
       return false; // <TItem>(item: TItem) => void in a type position
     }
     return true;
@@ -383,8 +416,29 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
     let end = to;
     while (start < end && isWhitespace(code.charCodeAt(start))) start++;
     while (end > start && isWhitespace(code.charCodeAt(end - 1))) end--;
-    if (start < end) push("jsx-text", code.slice(start, end).replace(/\s+/g, " "), start, end);
-    else push("jsx-text", "", from, to);
+    if (start < end) {
+      let needsCollapse = false;
+      let prevSpace = false;
+      for (let index = start; index < end; index++) {
+        const ch = code.charCodeAt(index);
+        if (ch === 32) {
+          if (prevSpace) {
+            needsCollapse = true;
+            break;
+          }
+          prevSpace = true;
+        } else if (isWhitespace(ch)) {
+          needsCollapse = true;
+          break;
+        } else {
+          prevSpace = false;
+        }
+      }
+      const raw = code.slice(start, end);
+      push("jsx-text", needsCollapse ? raw.replace(/\s+/g, " ") : raw, start, end);
+    } else {
+      push("jsx-text", "", from, to);
+    }
   };
 
   /** A `{...}` in JSX: its code, plus (with jsxContents) the braces themselves */
@@ -438,7 +492,7 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
     if (jsxContents) push("punct", "<", pos, pos + 1);
     pos++; // <
     skipJsxTrivia();
-    if (code[pos] === ">") {
+    if (code.charCodeAt(pos) === 62 /* > */) {
       if (jsxContents) push("punct", ">", pos, pos + 1);
       pos++;
       readJsxChildren();
@@ -447,16 +501,17 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
     }
 
     const tagStart = pos;
-    while (pos < length && /[\w$.:-]/.test(code[pos]!)) pos++;
+    while (pos < length && isJsxTagChar(code.charCodeAt(pos))) pos++;
     if (jsxContents && pos > tagStart) push("name", code.slice(tagStart, pos), tagStart, pos);
     skipJsxTrivia();
 
     // Type arguments on an element: <Select<Option> value={...} />
-    if (code[pos] === "<") {
+    if (code.charCodeAt(pos) === 60 /* < */) {
       let depth = 0;
       for (; pos < length; pos++) {
-        if (code[pos] === "<") depth++;
-        else if (code[pos] === ">" && --depth === 0) {
+        const ch = code.charCodeAt(pos);
+        if (ch === 60 /* < */) depth++;
+        else if (ch === 62 /* > */ && --depth === 0) {
           pos++;
           break;
         }
@@ -465,43 +520,44 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
 
     while (pos < length) {
       skipJsxTrivia();
-      const current = code[pos];
-      if (current === "/" && code[pos + 1] === ">") {
+      if (pos >= length) break;
+      const current = code.charCodeAt(pos);
+      if (current === 47 /* / */ && code.charCodeAt(pos + 1) === 62 /* > */) {
         if (jsxContents) push("punct", "/>", pos, pos + 2);
         pos += 2;
         nesting--;
         return;
       }
-      if (current === ">") {
+      if (current === 62 /* > */) {
         if (jsxContents) push("punct", ">", pos, pos + 1);
         pos++;
         readJsxChildren();
         nesting--;
         return;
       }
-      if (current === "{") {
+      if (current === 123 /* { */) {
         readJsxExpression();
         continue;
       }
-      if (current === '"' || current === "'") {
-        const end = code.indexOf(current, pos + 1);
+      if (current === 34 /* " */ || current === 39 /* ' */) {
+        const end = code.indexOf(current === 34 ? '"' : "'", pos + 1);
         const stop = end === -1 ? length : end + 1;
         // JSX attribute strings have no escapes: the value is the raw text
         if (jsxContents) push("string", code.slice(pos + 1, end === -1 ? length : end), pos, stop);
         pos = stop;
         continue;
       }
-      if (current === "<") {
+      if (current === 60 /* < */) {
         readJsxElement();
         continue;
       }
-      if (current === "=") {
+      if (current === 61 /* = */) {
         if (jsxContents) push("punct", "=", pos, pos + 1);
         pos++;
         continue;
       }
       const nameStart = pos;
-      while (pos < length && !/[\s=/>{}"'<]/.test(code[pos]!)) pos++;
+      while (pos < length && !isJsxAttrStop(code.charCodeAt(pos))) pos++;
       if (pos === nameStart) pos++;
       else if (jsxContents) push("name", code.slice(nameStart, pos), nameStart, pos);
     }
@@ -521,11 +577,34 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
     opened = tokens.length;
 
     while (pos < length) {
-      skipTrivia();
+      let current = code.charCodeAt(pos);
+      while (current < 128 && (CHAR_FLAGS[current]! & F_SPACE) !== 0) {
+        if (++pos >= length) break;
+        current = code.charCodeAt(pos);
+      }
       if (pos >= length) break;
+      if (current === 47 /* / */) {
+        const next = code.charCodeAt(pos + 1);
+        if (next === 47) {
+          const end = code.indexOf("\n", pos + 2);
+          const stop = end === -1 ? length : end;
+          if (comments) comments.push({ start: pos, end: stop, block: false, closed: true });
+          pos = stop;
+          continue;
+        }
+        if (next === 42) {
+          const end = code.indexOf("*/", pos + 2);
+          const stop = end === -1 ? length : end + 2;
+          if (comments) comments.push({ start: pos, end: stop, block: true, closed: end !== -1 });
+          pos = stop;
+          continue;
+        }
+      } else if (current >= 128 && isNonAsciiWhitespace(current)) {
+        pos++;
+        continue;
+      }
 
       const start = pos;
-      const current = code.charCodeAt(pos);
 
       if (isIdentifierStart(current)) {
         pos++;
@@ -600,28 +679,67 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
         continue;
       }
 
-      const two = code.slice(pos, pos + 2);
-      if (
-        two === "=>" ||
-        two === "++" ||
-        two === "--" ||
-        two === "||" ||
-        two === "&&" ||
-        two === "??" ||
-        (two === "?." && !isDigit(code.charCodeAt(pos + 2)))
-      ) {
-        pos += 2;
-        push("punct", two, start, pos);
-        continue;
-      }
-      if (code.startsWith("...", pos)) {
-        pos += 3;
-        push("punct", "...", start, pos);
-        continue;
+      switch (current) {
+        case 61 /* = */:
+          if (code.charCodeAt(pos + 1) === 62 /* > */) {
+            pos += 2;
+            push("punct", "=>", start, pos);
+            continue;
+          }
+          break;
+        case 43 /* + */:
+          if (code.charCodeAt(pos + 1) === 43 /* + */) {
+            pos += 2;
+            push("punct", "++", start, pos);
+            continue;
+          }
+          break;
+        case 45 /* - */:
+          if (code.charCodeAt(pos + 1) === 45 /* - */) {
+            pos += 2;
+            push("punct", "--", start, pos);
+            continue;
+          }
+          break;
+        case 124 /* | */:
+          if (code.charCodeAt(pos + 1) === 124 /* | */) {
+            pos += 2;
+            push("punct", "||", start, pos);
+            continue;
+          }
+          break;
+        case 38 /* & */:
+          if (code.charCodeAt(pos + 1) === 38 /* & */) {
+            pos += 2;
+            push("punct", "&&", start, pos);
+            continue;
+          }
+          break;
+        case 63 /* ? */: {
+          const next = code.charCodeAt(pos + 1);
+          if (next === 63 /* ? */) {
+            pos += 2;
+            push("punct", "??", start, pos);
+            continue;
+          }
+          if (next === 46 /* . */ && !isDigit(code.charCodeAt(pos + 2))) {
+            pos += 2;
+            push("punct", "?.", start, pos);
+            continue;
+          }
+          break;
+        }
+        case 46 /* . */:
+          if (code.charCodeAt(pos + 1) === 46 && code.charCodeAt(pos + 2) === 46) {
+            pos += 3;
+            push("punct", "...", start, pos);
+            continue;
+          }
+          break;
       }
 
       pos++;
-      push("punct", code[start]!, start, pos);
+      push("punct", current < 128 ? ASCII_CHARS[current]! : code[start]!, start, pos);
     }
 
     nesting--;
@@ -631,8 +749,6 @@ export function tokenize(code: string, options: TokenizeOptions = {}): Token[] {
   lexCode(false);
   return tokens;
 }
-
-const OPENERS: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
 
 export interface BracketStructure {
   /** For each bracket token, the index of its partner (or -1) */
@@ -645,26 +761,36 @@ export interface BracketStructure {
  * Pair up (), [] and {} tokens and record the nesting depth of every token.
  */
 export function analyzeBrackets(tokens: readonly Token[]): BracketStructure {
-  const partner = new Int32Array(tokens.length).fill(-1);
-  const depth = new Int32Array(tokens.length);
+  const count = tokens.length;
+  const partner = new Int32Array(count).fill(-1);
+  const depth = new Int32Array(count);
   const stack: number[] = [];
+  const expected: number[] = [];
 
-  tokens.forEach((token, index) => {
+  for (let index = 0; index < count; index++) {
     depth[index] = stack.length;
-    if (token.type !== "punct") return;
-    if (OPENERS[token.value]) {
+    const token = tokens[index]!;
+    if (token.type !== "punct" || token.value.length !== 1) continue;
+    const code = token.value.charCodeAt(0);
+    if (code === 40 /* ( */) {
       stack.push(index);
-      return;
-    }
-    if (token.value === ")" || token.value === "]" || token.value === "}") {
-      const top = stack[stack.length - 1];
-      if (top !== undefined && OPENERS[tokens[top]!.value] === token.value) {
-        stack.pop();
+      expected.push(41);
+    } else if (code === 91 /* [ */) {
+      stack.push(index);
+      expected.push(93);
+    } else if (code === 123 /* { */) {
+      stack.push(index);
+      expected.push(125);
+    } else if (code === 41 || code === 93 || code === 125) {
+      const last = expected.length - 1;
+      if (last >= 0 && expected[last] === code) {
+        expected.pop();
+        const top = stack.pop()!;
         partner[top] = index;
         partner[index] = top;
       }
     }
-  });
+  }
 
   return { partner, depth };
 }

@@ -176,7 +176,7 @@ Unknown options, missing option values and unknown `--format` values are usage e
 - Results go to **stdout**; progress, debug output and notices go to **stderr**.
 - `--format json` and `--format ai` never contain ANSI escape codes; `json` output is always a single JSON document (also for configuration errors), so `chaperone check --format json | jq` works.
 - Text output is coloured only on an interactive terminal. `NO_COLOR` disables colours, `FORCE_COLOR=1` forces them.
-- A project of 1,000 files or more is checked on two to four threads. The report is the same as on one, in the same order.
+- A project of 1,000 files or more is checked on two or three threads. The report is the same as on one, in the same order.
 - The progress spinner only appears for text output on an interactive terminal.
 - Chaperone asks the npm registry for a newer `chaperone-cli` once a day, and says how to upgrade (`npm i -D chaperone-cli@latest`, or `npm i -g chaperone-cli@latest` for a global install). Set `CHAPERONE_NO_UPDATE_CHECK=1` to switch this off (it is also off when `CI` is set).
 

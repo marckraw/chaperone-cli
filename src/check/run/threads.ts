@@ -9,7 +9,7 @@ import type { RuleResult, RuleRunnerOptions } from "../rules/types.ts";
 import { getRuleContext } from "../rules/utils/rule-context.ts";
 
 /** With more, a check takes more memory and hardly less time. */
-const MAX_THREADS = 4;
+const MAX_THREADS = 3;
 
 /** Another thread pays off for every so many files. With fewer, starting it takes longer than it saves. */
 export const FILES_A_THREAD = 1000;

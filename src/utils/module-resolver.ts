@@ -218,6 +218,7 @@ export function createModuleResolver(options: ModuleResolverOptions): ModuleReso
   const configCache = new Map<string, LoadedTsconfig | null>();
   const nearestConfigCache = new Map<string, LoadedTsconfig | null>();
   const resolutionCache = new Map<string, string | null>();
+  const bareResolutionCache = new Map<LoadedTsconfig, Map<string, string | null>>();
 
   const toRelative = (absolutePath: string): string | null => {
     const relativePath = relative(root, absolutePath).split("\\").join("/");
@@ -287,24 +288,41 @@ export function createModuleResolver(options: ModuleResolverOptions): ModuleReso
 
   return {
     resolve(specifier: string, fromFile: string): string | null {
-      const fromDirectory = posix.dirname(fromFile.split("\\").join("/"));
-      const key = `${fromDirectory}\u0000${specifier}`;
-      if (resolutionCache.has(key)) return resolutionCache.get(key) ?? null;
-
-      let resolved: string | null = null;
+      const normalizedFrom = fromFile.includes("\\") ? fromFile.replaceAll("\\", "/") : fromFile;
+      const slash = normalizedFrom.lastIndexOf("/");
+      const fromDirectory = slash === -1 ? "." : slash === 0 ? "/" : normalizedFrom.slice(0, slash);
       // Bundler suffixes such as "./icon.svg?react" do not change the target file
       // (only for paths: a leading "#" is a package subpath import)
-      if (specifier.startsWith(".") || specifier.startsWith("/")) {
-        specifier = specifier.replace(/[?#].*$/, "");
-      }
-      if (specifier.startsWith("./") || specifier.startsWith("../") || specifier === "." || specifier === "..") {
-        resolved = probe(posix.join(fromDirectory === "." ? "" : fromDirectory, specifier));
-      } else if (isAbsolute(specifier)) {
-        const relativePath = toRelative(specifier);
-        resolved = relativePath ? probe(relativePath) : null;
-      } else if (useTsconfigPaths) {
+      const cleaned = specifier.startsWith(".") || specifier.startsWith("/") ? specifier.replace(/[?#].*$/, "") : specifier;
+      const isRelative =
+        cleaned.startsWith("./") || cleaned.startsWith("../") || cleaned === "." || cleaned === "..";
+
+      if (!isRelative && !isAbsolute(cleaned)) {
+        if (!useTsconfigPaths) return null;
         const config = nearestConfig(fromDirectory === "." ? "" : fromDirectory);
-        resolved = config ? resolveWithConfig(specifier, config) : null;
+        if (!config) return null;
+        let bySpecifier = bareResolutionCache.get(config);
+        if (!bySpecifier) {
+          bySpecifier = new Map<string, string | null>();
+          bareResolutionCache.set(config, bySpecifier);
+        }
+        const cached = bySpecifier.get(cleaned);
+        if (cached !== undefined) return cached;
+        const resolved = resolveWithConfig(cleaned, config);
+        bySpecifier.set(cleaned, resolved);
+        return resolved;
+      }
+
+      const key = `${fromDirectory}\u0000${cleaned}`;
+      const cached = resolutionCache.get(key);
+      if (cached !== undefined) return cached;
+
+      let resolved: string | null = null;
+      if (isRelative) {
+        resolved = probe(posix.join(fromDirectory === "." ? "" : fromDirectory, cleaned));
+      } else {
+        const relativePath = toRelative(cleaned);
+        resolved = relativePath ? probe(relativePath) : null;
       }
 
       resolutionCache.set(key, resolved);

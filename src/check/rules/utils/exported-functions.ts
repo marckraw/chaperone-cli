@@ -71,6 +71,7 @@ function initializerIsFunction(tokens: Token[], structure: BracketStructure, sta
 }
 
 export function findExportedFunctions(content: string, filePath = "module.ts"): ExportedFunction[] {
+  if (!content.includes("export")) return [];
   const tokens = tokenize(content, { jsx: jsxEnabledFor(filePath) });
   const structure = analyzeBrackets(tokens);
   const lines = createLineIndex(content);

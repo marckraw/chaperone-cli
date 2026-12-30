@@ -71,6 +71,7 @@ export function createFileIndex(root: string, options: FileIndexOptions = {}): F
   const fileSet = new Set(files);
   const contentCache = new Map<string, string | null>(contents);
   const globCache = new Map<string, string[]>();
+  const excludeCache = new Map<string, ReturnType<typeof compileExcludes>>();
   let directories: Map<string, Set<string>> | null = null;
 
   const keep = (path: string, content: string | null): string | null => {
@@ -133,20 +134,32 @@ export function createFileIndex(root: string, options: FileIndexOptions = {}): F
     },
     glob(pattern, exclude = []) {
       const normalized = normalizeGlob(pattern);
-      const key = `${normalized}\u0000${exclude.join("\u0001")}`;
+      const excludeKey = exclude.join("\u0001");
+      const key = `${normalized}\u0000${excludeKey}`;
       const cached = globCache.get(key);
       if (cached) {
         return cached;
       }
 
-      const matcher = compileGlob(normalized);
-      let matches = candidatesFor(normalized).filter((file) => matcher(file));
-      if (exclude.length > 0) {
-        const excludeMatcher = compileExcludes(exclude);
-        matches = matches.filter((file) => !excludeMatcher.excludes(file));
+      const baseKey = `${normalized}\u0000`;
+      let baseMatches = globCache.get(baseKey);
+      if (!baseMatches) {
+        const matcher = compileGlob(normalized);
+        baseMatches = candidatesFor(normalized).filter((file) => matcher(file));
+        globCache.set(baseKey, baseMatches);
       }
 
-      globCache.set(key, matches);
+      let matches = baseMatches;
+      if (exclude.length > 0) {
+        let excludeMatcher = excludeCache.get(excludeKey);
+        if (!excludeMatcher) {
+          excludeMatcher = compileExcludes(exclude);
+          excludeCache.set(excludeKey, excludeMatcher);
+        }
+        matches = baseMatches.filter((file) => !excludeMatcher.excludes(file));
+        globCache.set(key, matches);
+      }
+
       return matches;
     },
     read(path) {
@@ -167,11 +180,13 @@ export function createFileIndex(root: string, options: FileIndexOptions = {}): F
     async readAhead(paths) {
       if (contents) return;
       if (options.through) return options.through.readAhead(paths);
-      const left = paths.filter((path) => !contentCache.has(path)).values();
+      const missing = paths.filter((path) => !contentCache.has(path));
+      if (missing.length === 0) return;
+      const left = missing.values();
       const readOneAfterAnother = async (): Promise<void> => {
         for (const path of left) keep(path, await readFile(join(root, path), "utf-8").catch(() => null));
       };
-      await Promise.all(Array.from({ length: READS_AT_ONCE }, readOneAfterAnother));
+      await Promise.all(Array.from({ length: Math.min(READS_AT_ONCE, missing.length) }, readOneAfterAnother));
     },
   };
 }

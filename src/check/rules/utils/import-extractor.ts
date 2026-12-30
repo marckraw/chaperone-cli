@@ -7,7 +7,7 @@
  * literals, regexes and JSX is ignored.
  */
 
-import { jsxEnabledFor, tokenize, type Token } from "../../../utils/js-lexer.ts";
+import { jsxEnabledFor, tokenize, type Comment, type Token } from "../../../utils/js-lexer.ts";
 import { createLineIndex } from "../../../utils/text.ts";
 
 export type ImportKind = "import" | "side-effect" | "re-export" | "dynamic" | "require";
@@ -27,6 +27,8 @@ export interface ExtractOptions {
   includeRequire?: boolean; // default: true
   /** Path of the file, used to pick JSX mode and to extract <script> blocks */
   filePath?: string;
+  /** When given on a plain JS/TS file, comments skipped by the tokenizer are appended here. */
+  comments?: Comment[];
 }
 
 const isName = (token: Token | undefined, value?: string): boolean =>
@@ -195,24 +197,41 @@ function scriptRegions(content: string, filePath: string): string {
 }
 
 /**
- * Extract every module reference from a source file.
+ * Extract every module reference from a pre-tokenized source file.
  */
-export function extractImports(content: string, options?: ExtractOptions): ImportEntry[] {
+export function extractImportsFromTokens(
+  tokens: Token[],
+  source: string,
+  options?: Pick<ExtractOptions, "includeTypeImports" | "includeDynamicImports" | "includeRequire">
+): ImportEntry[] {
   const includeTypeImports = options?.includeTypeImports ?? true;
   const includeDynamicImports = options?.includeDynamicImports ?? true;
   const includeRequire = options?.includeRequire ?? true;
-  const filePath = options?.filePath ?? "file.tsx";
-
-  const source = scriptRegions(content, filePath);
-  const tokens = tokenize(source, { jsx: jsxEnabledFor(filePath) && !/\.(vue|svelte|astro|html?|mdx)$/i.test(filePath) });
-  const lines = createLineIndex(source);
   const entries: ImportEntry[] = [];
-  const consumedRequires = new Set<number>();
+  let consumedRequires: Set<number> | null = null;
+  let line = 1;
+  let lineCursor = 0;
+  let fallbackLines: ReturnType<typeof createLineIndex> | null = null;
+
+  const lineAt = (offset: number): number => {
+    if (offset < lineCursor) {
+      fallbackLines ??= createLineIndex(source);
+      return fallbackLines.lineAt(offset);
+    }
+    let nl = source.indexOf("\n", lineCursor);
+    while (nl !== -1 && nl < offset) {
+      line++;
+      lineCursor = nl + 1;
+      nl = source.indexOf("\n", lineCursor);
+    }
+    lineCursor = offset;
+    return line;
+  };
 
   const add = (token: Token, specifier: string, kind: ImportKind, isTypeImport: boolean) => {
     entries.push({
       source: specifier,
-      line: lines.lineAt(token.start),
+      line: lineAt(token.start),
       isTypeImport,
       isDynamic: kind === "dynamic",
       isRequire: kind === "require",
@@ -223,11 +242,13 @@ export function extractImports(content: string, options?: ExtractOptions): Impor
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index]!;
     if (token.type !== "name") continue;
+    const value = token.value;
+    if (value !== "import" && value !== "export" && value !== "require") continue;
 
     const previous = tokens[index - 1];
     if (isPunct(previous, ".") || isPunct(previous, "?.")) continue; // obj.import, obj.require
 
-    if (token.value === "import") {
+    if (value === "import") {
       const next = tokens[index + 1];
 
       // import("x"), or a TypeScript import type: typeof import("x"), import("x").T
@@ -267,10 +288,10 @@ export function extractImports(content: string, options?: ExtractOptions): Impor
         const requireToken = tokens[cursor + 2];
         const specifier = staticString(tokens[cursor + 4]);
         if (isName(requireToken, "require") && isPunct(tokens[cursor + 3], "(") && specifier !== null) {
-          consumedRequires.add(cursor + 2);
+          (consumedRequires ??= new Set()).add(cursor + 2);
           entries.push({
             source: specifier,
-            line: lines.lineAt(token.start),
+            line: lineAt(token.start),
             isTypeImport: typeOnly,
             isDynamic: false,
             isRequire: true,
@@ -292,7 +313,7 @@ export function extractImports(content: string, options?: ExtractOptions): Impor
       continue;
     }
 
-    if (token.value === "export") {
+    if (value === "export") {
       let cursor = index + 1;
       let typeOnly = false;
       if (isName(tokens[cursor], "type") && (isPunct(tokens[cursor + 1], "{") || isPunct(tokens[cursor + 1], "*"))) {
@@ -323,7 +344,7 @@ export function extractImports(content: string, options?: ExtractOptions): Impor
       continue;
     }
 
-    if (token.value === "require" && !consumedRequires.has(index)) {
+    if (value === "require" && !consumedRequires?.has(index)) {
       if (isName(previous, "function")) continue;
       const specifier = staticString(tokens[index + 2]);
       if (isPunct(tokens[index + 1], "(") && specifier !== null && isPunct(tokens[index + 3], ")")) {
@@ -332,10 +353,28 @@ export function extractImports(content: string, options?: ExtractOptions): Impor
     }
   }
 
+  if (includeTypeImports && includeDynamicImports && includeRequire) return entries;
   return entries.filter(
     (entry) =>
       (includeTypeImports || !entry.isTypeImport) &&
       (includeDynamicImports || !entry.isDynamic) &&
       (includeRequire || !entry.isRequire)
   );
+}
+
+/**
+ * Extract every module reference from a source file.
+ */
+export function extractImports(content: string, options?: ExtractOptions): ImportEntry[] {
+  const filePath = options?.filePath ?? "file.tsx";
+  const source = scriptRegions(content, filePath);
+  const plainJs = source === content && !/\.(vue|svelte|astro|html?|mdx)$/i.test(filePath);
+  if (!options?.comments && !source.includes("import") && !source.includes("export") && !source.includes("require")) {
+    return [];
+  }
+  const tokens = tokenize(source, {
+    jsx: jsxEnabledFor(filePath) && !/\.(vue|svelte|astro|html?|mdx)$/i.test(filePath),
+    comments: plainJs ? options?.comments : undefined,
+  });
+  return extractImportsFromTokens(tokens, source, options);
 }
