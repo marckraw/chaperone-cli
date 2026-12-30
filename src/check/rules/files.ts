@@ -60,7 +60,9 @@ export async function runFilesRule(rule: FilesRule, options: RuleRunnerOptions):
   const flags = resolveCodeFlags(rule.flags);
   let paired = 0;
 
-  for (const file of context.inScope(files)) {
+  const inScope = context.inScope(files);
+  if (required.length > 0 || rule.maxLines !== undefined) await index.readAhead(inScope);
+  for (const file of inScope) {
     const name = nameOf(file);
 
     if (rule.needs !== undefined) {
@@ -110,7 +112,7 @@ export async function runFilesRule(rule: FilesRule, options: RuleRunnerOptions):
     }
   }
 
-  if (rule.needs !== undefined && files.length > 0 && paired === 0 && context.inScope(files).length === files.length) {
+  if (rule.needs !== undefined && files.length > 0 && paired === 0 && inScope.length === files.length) {
     notices.push(`no file matches "needs.from", so none was checked for what it needs`);
   }
   return { ruleId: rule.id, results, filesChecked: files.length + missing.length, notices };

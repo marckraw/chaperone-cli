@@ -77,8 +77,9 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
   const allowedPlaces = rule.allowedIn?.length ? { expectedValue: `only in ${rule.allowedIn.join(", ")}` } : {};
   const base = { rule: `only-in/${rule.id}`, message: rule.message, severity: rule.severity, source: "custom" } as const;
 
-  for (const file of context.inScope(files)) {
-    if (allowed.some((matches) => matches(file))) continue;
+  const looked = context.inScope(files).filter((file) => !allowed.some((matches) => matches(file)));
+  await index.readAhead(looked);
+  for (const file of looked) {
     if (onlyCode && !patterns.some(({ couldMatch }) => couldMatch(file))) continue;
     const content = index.read(file);
     if (content === null) continue;

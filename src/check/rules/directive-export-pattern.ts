@@ -109,7 +109,9 @@ export async function runDirectiveExportPatternRule(
     .map((pattern) => compileRegex(pattern))
     .filter((pattern): pattern is RegExp => pattern !== null);
 
-  for (const file of context.inScope(files)) {
+  const inScope = context.inScope(files);
+  await index.readAhead(inScope);
+  for (const file of inScope) {
     const content = index.read(file);
     if (content === null) {
       continue;

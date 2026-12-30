@@ -118,7 +118,9 @@ export async function runComponentLocationRule(
   // Find all component files
   const files = index.glob(rule.files, rule.exclude ?? []);
 
-  for (const file of context.inScope(files)) {
+  const inScope = context.inScope(files);
+  await index.readAhead(inScope);
+  for (const file of inScope) {
     const content = index.read(file);
     if (content === null) {
       continue;

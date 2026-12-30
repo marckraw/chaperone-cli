@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupProjects, makeProject } from "../testing/fixtures.ts";
 import { createFileIndex } from "./file-index.ts";
@@ -54,5 +54,35 @@ describe("createFileIndex", () => {
     writeFileSync(join(root, "a.txt"), "second");
     assert.strictEqual(index.read("a.txt"), "first");
     assert.strictEqual(index.read("missing.txt"), null);
+  });
+
+  test("reads files ahead, and keeps them for read", async () => {
+    // More files than are read at the same time
+    const names = Array.from({ length: 50 }, (_, number) => `src/${number}.txt`);
+    const root = makeProject(Object.fromEntries(names.map((name) => [name, `in ${name}`])));
+    const index = createFileIndex(root);
+    assert.strictEqual(index.read("src/1.txt"), "in src/1.txt");
+    writeFileSync(join(root, "src/1.txt"), "changed after it was read");
+
+    await index.readAhead(names);
+    rmSync(join(root, "src"), { recursive: true });
+    assert.deepStrictEqual(names.map((name) => index.read(name)), names.map((name) => `in ${name}`));
+    assert.deepStrictEqual(index.unreadable(), []);
+  });
+
+  test("a file that can't be read ahead is null, and is reported when the index has it", async () => {
+    const root = makeProject({ "here.txt": "here", "gone.txt": "gone" });
+    const index = createFileIndex(root);
+    rmSync(join(root, "gone.txt"));
+    await index.readAhead(["here.txt", "gone.txt", "never.txt"]);
+    assert.deepStrictEqual(["here.txt", "gone.txt", "never.txt"].map((path) => index.read(path)), ["here", null, null]);
+    assert.deepStrictEqual(index.unreadable(), ["gone.txt"]);
+  });
+
+  test("a project given as text reads nothing from the disk", async () => {
+    const root = makeProject({ "a.txt": "on the disk" });
+    const index = createFileIndex(root, { contents: { "b.txt": "given" } });
+    await index.readAhead(["a.txt", "b.txt"]);
+    assert.deepStrictEqual([index.read("a.txt"), index.read("b.txt")], [null, "given"]);
   });
 });

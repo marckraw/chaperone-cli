@@ -101,6 +101,7 @@ export async function runSymbolReferenceRule(
   const targetFiles = index.glob(rule.targetFiles, ruleExcludes);
 
   const targetContentByFile = new Map<string, string>();
+  await index.readAhead(targetFiles);
   for (const filePath of targetFiles) {
     targetContentByFile.set(filePath, withoutComments(index.read(filePath) ?? "", filePath));
   }
@@ -122,7 +123,9 @@ export async function runSymbolReferenceRule(
 
   const symbolFilter = rule.symbolPattern ? new RegExp(rule.symbolPattern) : null;
 
-  for (const sourceFile of context.inScope(sourceFiles)) {
+  const inScope = context.inScope(sourceFiles);
+  await index.readAhead(inScope);
+  for (const sourceFile of inScope) {
     const content = index.read(sourceFile);
     if (content === null) {
       continue;

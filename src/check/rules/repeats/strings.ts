@@ -72,6 +72,7 @@ export async function findRepeatedStrings(
   let contextMatches = 0;
   let contextFileCount = 0;
 
+  await index.readAhead(files);
   for (const file of files) {
     const content = index.read(file);
     if (content === null) continue;
