@@ -5,7 +5,8 @@ import { cleanupProjects, makeProject } from "../../../testing/fixtures.ts";
 import { validateRule } from "../../config-schema.ts";
 import type { RepeatedCodeRule } from "../../types.ts";
 import { findRepeatedCode } from "./code.ts";
-import { findClones } from "../utils/clones.ts";
+import { type Clone, type CloneOptions, findClones, readTokens } from "../utils/clones.ts";
+import { lex } from "../utils/lexed.ts";
 import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "../utils/ignore-regions.ts";
 import { createRuleContext } from "../utils/rule-context.ts";
 
@@ -56,6 +57,16 @@ const stats = (name: string) => `export function ${name}(items: number[]) {
 async function run(files: Record<string, string>, overrides: Partial<RepeatedCodeRule> = {}) {
   const cwd = makeProject(files);
   return findRepeatedCode(rule(overrides), { cwd, ...OPTIONS });
+}
+
+/** The clones in these files, with this many files in a part. */
+function clonesIn(sources: readonly { path: string; content: string }[], options: CloneOptions, partSize = sources.length): Clone[] {
+  const parts = [];
+  for (let from = 0; from < sources.length; from += partSize) {
+    const part = sources.slice(from, from + partSize).map((source) => ({ ...source, ...lex(source.content, source.path) }));
+    parts.push(readTokens(part, [CHAPERONE_IGNORE, JSCPD_IGNORE]));
+  }
+  return findClones(parts, options, (path) => sources.find((source) => source.path === path)?.content ?? "");
 }
 
 describe("findRepeatedCode", () => {
@@ -137,12 +148,12 @@ describe("findRepeatedCode", () => {
   test("an ignored region splits the code around it, so no copy runs across it", () => {
     const half = stats("a").split("\n");
     const split = [...half.slice(0, 3), "// chaperone-ignore-start", "const unrelated = 1;", "// chaperone-ignore-end", ...half.slice(3)].join("\n");
-    const clones = findClones(
+    const clones = clonesIn(
       [
         { path: "a.ts", content: stats("a") },
         { path: "b.ts", content: split },
       ],
-      { minTokens: 20, minLines: 1, ignoreMarkers: [CHAPERONE_IGNORE, JSCPD_IGNORE] }
+      { minTokens: 20, minLines: 1 }
     );
     assert.deepStrictEqual(clones.map((clone) => [clone.first.startLine, clone.first.endLine, clone.second.startLine, clone.second.endLine]), [
       [1, 3, 1, 3],
@@ -150,16 +161,17 @@ describe("findRepeatedCode", () => {
     ]);
   });
 
-  test("the result is the same whatever order the files are given in", () => {
+  test("the result is the same in one part and in many", () => {
     const sources = [
       { path: "a.ts", content: stats("a") },
       { path: "b.ts", content: stats("b") },
       { path: "c.ts", content: `${stats("c")}\n${stats("d")}` },
     ];
-    const options = { minTokens: 30, minLines: 1, ignoreMarkers: [] };
-    const first = findClones(sources, options);
-    assert.deepStrictEqual(findClones([...sources], options), first);
+    const options = { minTokens: 30, minLines: 1 };
+    const first = clonesIn(sources, options);
     assert.strictEqual(first.length, 3);
+    assert.deepStrictEqual(clonesIn(sources, options, 1), first);
+    assert.deepStrictEqual(clonesIn(sources, options, 2), first);
   });
 });
 
@@ -220,7 +232,7 @@ describe("repeated code performance", () => {
     sources.push({ path: "src/y-copy-c.tsx", content: header("CopyC") }, { path: "src/y-copy-d.tsx", content: header("CopyD") });
 
     const started = performance.now();
-    const clones = findClones(sources, { minTokens: 50, minLines: 5, ignoreMarkers: [CHAPERONE_IGNORE, JSCPD_IGNORE] });
+    const clones = clonesIn(sources, { minTokens: 50, minLines: 5 });
     const elapsed = performance.now() - started;
 
     assert.deepStrictEqual(clones.map((clone) => clone.second.file), ["src/x-copy-b.ts", "src/y-copy-d.tsx"]);

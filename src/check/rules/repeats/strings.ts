@@ -40,37 +40,42 @@ function invalid(rule: RepeatedStringsRule, field: string, pattern: string, erro
  * may appear at most `max` times across the matched files. Each literal over the
  * limit is reported once, with every place it appears.
  */
-export async function findRepeatedStrings(
-  rule: RepeatedStringsRule,
-  options: RuleRunnerOptions
-): Promise<RuleResult> {
-  const context = getRuleContext(options);
-  const { index } = context;
-  const files = index.glob(rule.files, rule.exclude ?? []);
-  const minTokens = rule.minTokens ?? REPEATED_STRINGS_DEFAULTS.minTokens;
-  const max = rule.max ?? REPEATED_STRINGS_DEFAULTS.max;
-  const ignoreOrder = rule.ignoreOrder ?? false;
-  const ruleName = `no-repeats/${rule.id}`;
+/** The strings of some files that count, in their order. Plain data, so a thread can hand it over. */
+export interface FoundStrings {
+  strings: (Place & { literal: string; key: string })[];
+  /** How many times `within` matched */
+  contextMatches: number;
+  /** How many files count as a whole */
+  wholeFiles: number;
+}
 
-  // Validated at load time; guard programmatic callers
+/** What the rule looks for, or why that can't be looked for. Validated at load time; guards programmatic callers. */
+function readPatterns(rule: RepeatedStringsRule): { matching?: RegExp; within?: RegExp } | RuleResult {
   let matching: RegExp | undefined;
-  let within: RegExp | undefined;
   try {
     matching = rule.matching === undefined ? undefined : new RegExp(`^(?:${rule.matching})$`);
   } catch (error) {
     return invalid(rule, "matching", rule.matching ?? "", error);
   }
   try {
-    within = rule.within === undefined ? undefined : new RegExp(rule.within, "mg");
+    return { matching, within: rule.within === undefined ? undefined : new RegExp(rule.within, "mg") };
   } catch (error) {
     return invalid(rule, "within", rule.within ?? "", error);
   }
+}
+
+/** The first half: each file on its own. */
+export async function readStrings(rule: RepeatedStringsRule, options: RuleRunnerOptions): Promise<FoundStrings> {
+  const context = getRuleContext(options);
+  const { index } = context;
+  const found: FoundStrings = { strings: [], contextMatches: 0, wholeFiles: 0 };
+  const patterns = readPatterns(rule);
+  if ("results" in patterns) return found;
+  const { matching, within } = patterns;
+  const files = index.glob(rule.files, rule.exclude ?? []);
+  const minTokens = rule.minTokens ?? REPEATED_STRINGS_DEFAULTS.minTokens;
   const includeEmptyContextMatches = within ? !matchesEmptyString(within) : true;
   const wholeFiles = (rule.withinFiles ?? []).map((pattern) => compileGlob(pattern));
-
-  const groups = new Map<string, Group>();
-  let contextMatches = 0;
-  let contextFileCount = 0;
 
   await index.readAhead(files);
   for (const file of files) {
@@ -78,24 +83,46 @@ export async function findRepeatedStrings(
     if (content === null) continue;
 
     const wholeFile = wholeFiles.some((matches) => matches(file));
-    if (wholeFile) contextFileCount++;
+    if (wholeFile) found.wholeFiles++;
     const scan = findLiterals(content, {
       path: file,
+      lexed: context.lexed(file),
       context: wholeFile ? undefined : within,
       includeEmptyContextMatches,
     });
-    contextMatches += scan.contextMatches;
+    found.contextMatches += scan.contextMatches;
 
     for (const { value, offset } of scan.literals) {
       const literal = normalizeLiteral(value);
-      const { key, tokens } = literalKey(literal, ignoreOrder);
+      const { key, tokens } = literalKey(literal, rule.ignoreOrder ?? false);
       if (tokens < minTokens) continue;
       if (matching && !matching.test(literal)) continue;
-
-      const group = groups.get(key);
-      if (group) group.places.push({ file, offset });
-      else groups.set(key, { literal, places: [{ file, offset }] });
+      found.strings.push({ file, offset, literal, key });
     }
+  }
+  return found;
+}
+
+export async function findRepeatedStrings(rule: RepeatedStringsRule, options: RuleRunnerOptions): Promise<RuleResult> {
+  return compareStrings(rule, [await readStrings(rule, options)], options);
+}
+
+/** The second half: the files with each other. */
+export function compareStrings(rule: RepeatedStringsRule, parts: readonly FoundStrings[], options: RuleRunnerOptions): RuleResult {
+  const patterns = readPatterns(rule);
+  if ("results" in patterns) return patterns;
+  const context = getRuleContext(options);
+  const { index } = context;
+  const files = index.glob(rule.files, rule.exclude ?? []);
+  const max = rule.max ?? REPEATED_STRINGS_DEFAULTS.max;
+  const ignoreOrder = rule.ignoreOrder ?? false;
+  const ruleName = `no-repeats/${rule.id}`;
+
+  const groups = new Map<string, Group>();
+  for (const { file, offset, literal, key } of parts.flatMap(({ strings }) => strings)) {
+    const group = groups.get(key);
+    if (group) group.places.push({ file, offset });
+    else groups.set(key, { literal, places: [{ file, offset }] });
   }
 
   const allowed = new Map<string, number>();
@@ -172,7 +199,8 @@ export async function findRepeatedStrings(
   });
 
   const notices: string[] = [];
-  if (within && files.length > contextFileCount && contextMatches === 0) {
+  const contextFileCount = parts.reduce((sum, part) => sum + part.wholeFiles, 0);
+  if (patterns.within && files.length > contextFileCount && parts.every((part) => part.contextMatches === 0)) {
     notices.push(
       `"within" /${rule.within}/ matched nowhere in ${files.length - contextFileCount} file(s), so no literal there was counted`
     );

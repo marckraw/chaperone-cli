@@ -5,7 +5,6 @@ import { loadConfigWithDiagnostics, getEffectivePatterns } from "./config-loader
 import { runAllRules, summarizeRules } from "./rules/index.ts";
 import { format } from "./formatters/index.ts";
 import type { CheckOptions, CheckResult, CheckSummary } from "./types.ts";
-import { codeRegexes, isOnlyInRule } from "./rules/only-in.ts";
 import { createRuleContext } from "./rules/utils/rule-context.ts";
 import type { FileIndex } from "../utils/file-index.ts";
 import { changedFilesSince } from "../utils/git.ts";
@@ -69,7 +68,6 @@ export async function check(options: CheckOptionsWithProgress): Promise<CheckSum
   const context = createRuleContext(cwd, patterns.exclude, {
     useTsconfigPaths: config.integrations?.useTypescriptPaths !== false,
     changedFiles,
-    patterns: customRules.filter(isOnlyInRule).flatMap(codeRegexes),
   });
   const totalFiles = countFilesToCheck(context.index, patterns.include, changedFiles);
   onProgress?.("Scanning files", "done");

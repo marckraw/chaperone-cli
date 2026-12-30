@@ -7,8 +7,9 @@ export type PatternFilter = (regex: RegExp) => (file: string) => boolean;
 /**
  * Most regexes match nothing in most files. Reading a file once tells which of the texts they need
  * are in it, and so which of them can match there at all. A regex that isn't in `regexes` always can.
+ * Made once for the regexes, then used for one set of files after another.
  */
-export function createPatternFilter(regexes: readonly RegExp[], read: (file: string) => string | null): PatternFilter {
+export function createPatternFilter(regexes: readonly RegExp[]): (read: (file: string) => string | null) => PatternFilter {
   const needs = [...new Map(regexes.map((regex) => [String(regex), neededTexts(regex)]))];
   /** For every text, the lists it is in, and the regex of each */
   const listsWith = new Map<string, { list: number; which: number }[]>();
@@ -21,26 +22,33 @@ export function createPatternFilter(regexes: readonly RegExp[], read: (file: str
   }
   const find = createTextFinder([...listsWith.keys()]);
   const places = [...listsWith.values()];
-  const cache = new Map<string, Uint16Array>();
 
-  /** For every regex, how many of its lists have no text in the file. It can match when that is 0. */
-  const missingIn = (file: string): Uint16Array => {
-    const cached = cache.get(file);
-    if (cached) return cached;
+  /** For every regex, how many of its lists have no text in the content. It can match when that is 0. */
+  const missingIn = (content: string): Uint16Array => {
     const missing = Uint16Array.from(needs, ([, needed]) => needed.length);
     const seen = new Uint8Array(lists);
-    for (const place of find(read(file) ?? "")) {
+    for (const place of find(content)) {
       for (const { list, which } of places[place]!) {
         if (seen[list] === 0) missing[which]!--;
         seen[list] = 1;
       }
     }
-    cache.set(file, missing);
     return missing;
   };
 
-  return (regex) => {
-    const which = needs.findIndex(([source]) => source === String(regex));
-    return which === -1 || needs[which]![1].length === 0 ? () => true : (file) => missingIn(file)[which] === 0;
+  return (read) => {
+    const cache = new Map<string, Uint16Array>();
+    return (regex) => {
+      const which = needs.findIndex(([source]) => source === String(regex));
+      if (which === -1 || needs[which]![1].length === 0) return () => true;
+      return (file) => {
+        let missing = cache.get(file);
+        if (!missing) {
+          missing = missingIn(read(file) ?? "");
+          cache.set(file, missing);
+        }
+        return missing[which] === 0;
+      };
+    };
   };
 }

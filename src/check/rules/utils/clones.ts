@@ -15,22 +15,36 @@
  * result is deterministic: the same files give the same clones, in the same order.
  */
 
-import { jsxEnabledFor, tokenize, type Comment, type Token } from "../../../utils/js-lexer.ts";
+import type { Token } from "../../../utils/js-lexer.ts";
 import { createLineIndex, type LineIndex } from "../../../utils/text.ts";
 import { createRangeCursor, ignoredRanges, type IgnoreMarkers } from "./ignore-regions.ts";
+import type { Lexed } from "./lexed.ts";
 
-export interface CloneSource {
+export interface CloneSource extends Lexed {
   path: string;
   content: string;
 }
+
+/** The tokens of some files, to compare with those of others. Plain data, so a thread can hand it over. */
+export interface FileTokens {
+  paths: string[];
+  /** Each token there is, once */
+  texts: string[];
+  /** How many tokens each file has. Those of all files follow one another in the lists below. */
+  counts: Int32Array<ArrayBuffer>;
+  /** Places in `texts`, or LEFT_OUT for a region that is left out */
+  values: Int32Array<ArrayBuffer>;
+  starts: Int32Array<ArrayBuffer>;
+  ends: Int32Array<ArrayBuffer>;
+}
+
+const LEFT_OUT = -1;
 
 export interface CloneOptions {
   /** The fewest tokens a clone has */
   minTokens: number;
   /** The fewest lines a clone spans, in either copy */
   minLines: number;
-  /** Comments that start and end a region to leave out */
-  ignoreMarkers: readonly IgnoreMarkers[];
 }
 
 export interface CloneLocation {
@@ -47,16 +61,6 @@ export interface Clone {
   /** The copy */
   second: CloneLocation;
   tokens: number;
-}
-
-interface TokenizedFile {
-  path: string;
-  content: string;
-  /** One 32-bit value per token; equal values mean equal tokens */
-  values: Int32Array;
-  starts: Int32Array;
-  ends: Int32Array;
-  lines?: LineIndex;
 }
 
 /** The murmur3 finalizer: a bijection on 32-bit integers that spreads small ids apart */
@@ -195,24 +199,19 @@ function tokenText(token: Token): string {
   }
 }
 
-/**
- * Tokenize every source and give equal tokens equal values. Left-out regions become one
- * value each that matches nothing, so no clone runs across them.
- */
-function tokenizeAll(sources: readonly CloneSource[], markers: readonly IgnoreMarkers[]): TokenizedFile[] {
-  const ids = new Map<string, number>();
-  // Interned ids count up from 0 and gaps count down from -1: mix() is a bijection, so the
-  // two never meet
-  let gaps = 0;
+/** The tokens of these files. A region between ignore markers counts as one token that matches nothing. */
+export function readTokens(sources: Iterable<CloneSource>, markers: readonly IgnoreMarkers[]): FileTokens {
+  const places = new Map<string, number>();
+  const paths: string[] = [];
+  const counts: number[] = [];
+  const files: Int32Array[][] = [];
 
-  return sources.map(({ path, content }) => {
-    const comments: Comment[] = [];
-    const lexed = tokenize(content, { jsx: jsxEnabledFor(path), jsxContents: true, comments });
+  for (const { path, content, tokens: lexed, comments } of sources) {
     // Templates with ${...} are emitted after the code inside them: restore source order
-    if (lexed.some((token, index) => index > 0 && token.start < lexed[index - 1]!.start)) {
-      lexed.sort((a, b) => a.start - b.start);
-    }
-    const tokens = cloneTokens(lexed, content);
+    const ordered = lexed.some((token, index) => index > 0 && token.start < lexed[index - 1]!.start)
+      ? lexed.toSorted((a, b) => a.start - b.start)
+      : lexed;
+    const tokens = cloneTokens(ordered, content);
     const ignored = createRangeCursor(markers.length > 0 ? ignoredRanges(content, comments, markers) : []);
 
     const values = new Int32Array(tokens.length);
@@ -223,7 +222,7 @@ function tokenizeAll(sources: readonly CloneSource[], markers: readonly IgnoreMa
     for (const token of tokens) {
       if (ignored(token.start)) {
         if (!inGap) {
-          values[count] = mix(--gaps);
+          values[count] = LEFT_OUT;
           starts[count] = token.start;
           ends[count] = token.start;
           count++;
@@ -233,136 +232,199 @@ function tokenizeAll(sources: readonly CloneSource[], markers: readonly IgnoreMa
       }
       inGap = false;
       const text = tokenText(token);
+      let place = places.get(text);
+      if (place === undefined) {
+        place = places.size;
+        places.set(text, place);
+      }
+      values[count] = place;
+      starts[count] = token.start;
+      ends[count] = token.end;
+      count++;
+    }
+    paths.push(path);
+    counts.push(count);
+    files.push([values, starts, ends].map((list) => list.subarray(0, count)));
+  }
+
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const [values, starts, ends] = [0, 1, 2].map((which) => {
+    const joined = new Int32Array(total);
+    let at = 0;
+    for (const lists of files) {
+      joined.set(lists[which]!, at);
+      at += lists[which]!.length;
+    }
+    return joined;
+  });
+  return { paths, texts: [...places.keys()], counts: Int32Array.from(counts), values: values!, starts: starts!, ends: ends! };
+}
+
+/** The files of all parts, one after the other. */
+interface AllTokens {
+  /** One 32-bit value per token; equal values mean equal tokens */
+  values: Int32Array;
+  files: TokenizedFile[];
+}
+
+interface TokenizedFile {
+  path: string;
+  /** Where its tokens start in `values`, and where they end */
+  from: number;
+  to: number;
+  starts: Int32Array;
+  ends: Int32Array;
+  lines?: LineIndex;
+}
+
+/** Puts the parts together, with equal values for equal tokens. A left-out region gets one that nothing else has. */
+function joinParts(parts: readonly FileTokens[]): AllTokens {
+  const values = new Int32Array(parts.reduce((sum, part) => sum + part.values.length, 0));
+  const files: TokenizedFile[] = [];
+  const ids = new Map<string, number>();
+  // Ids count up from 0 and gaps count down from -1: mix() is a bijection, so the two never meet
+  let gaps = 0;
+  let at = 0;
+  for (const part of parts) {
+    const valueOf = Int32Array.from(part.texts, (text) => {
       let id = ids.get(text);
       if (id === undefined) {
         id = ids.size;
         ids.set(text, id);
       }
-      values[count] = mix(id);
-      starts[count] = token.start;
-      ends[count] = token.end;
-      count++;
+      return mix(id);
+    });
+    let from = 0;
+    for (const [index, path] of part.paths.entries()) {
+      const to = from + part.counts[index]!;
+      files.push({ path, from: at + from, to: at + to, starts: part.starts.subarray(from, to), ends: part.ends.subarray(from, to) });
+      from = to;
     }
-
-    return {
-      path,
-      content,
-      values: values.subarray(0, count),
-      starts: starts.subarray(0, count),
-      ends: ends.subarray(0, count),
-    };
-  });
+    for (const place of part.values) values[at++] = place === LEFT_OUT ? mix(--gaps) : valueOf[place]!;
+  }
+  return { values, files };
 }
 
-const BASE_A = 0x01000193;
-const BASE_B = 0x5bd1e995;
-/** Window keys combine a 32-bit and a 21-bit hash into one safe integer */
-const HIGH = 2 ** 21;
-/** Positions are stored as file * 2^32 + token index */
-const FILE_STRIDE = 2 ** 32;
-
+const BASE = 0x01000193;
 function power(base: number, exponent: number): number {
   let result = 1;
   for (let index = 0; index < exponent; index++) result = Math.imul(result, base);
   return result;
 }
 
-function windowHashes(values: Int32Array, from: number, length: number): [number, number] {
-  let a = 0;
-  let b = 0;
-  for (let index = from; index < from + length; index++) {
-    a = (Math.imul(a, BASE_A) + values[index]!) | 0;
-    b = (Math.imul(b, BASE_B) + values[index]!) | 0;
-  }
-  return [a, b];
+function windowHash(values: Int32Array, from: number, length: number): number {
+  let hash = 0;
+  for (let index = from; index < from + length; index++) hash = (Math.imul(hash, BASE) + values[index]!) | 0;
+  return hash;
 }
 
-function sameTokens(first: Int32Array, from: number, second: Int32Array, at: number, length: number): boolean {
+function sameTokens(values: Int32Array, first: number, second: number, length: number): boolean {
   for (let index = 0; index < length; index++) {
-    if (first[from + index] !== second[at + index]) return false;
+    if (values[first + index] !== values[second + index]) return false;
   }
   return true;
 }
 
-function locate(file: TokenizedFile, from: number, to: number): CloneLocation {
-  file.lines ??= createLineIndex(file.content);
+/**
+ * Remembers where each window of tokens was seen first. One number for each: a Map takes several
+ * times the time and the memory, and can't hold more than 16.7 million.
+ */
+function createFirstSeen(values: Int32Array, window: number): (position: number, hash: number) => number {
+  // A third stays free, so that a free slot is near. A place counts from 1, as 0 is a free slot
+  const slots = new Int32Array(Math.ceil(values.length * 1.5) + 1);
+  const scale = slots.length / 2 ** 32;
+
+  /** The first place of the window at `position`: -1 when this is it. */
+  return (position, hash) => {
+    // The low bits of the hash say little: multiplied, the high ones have it all
+    let slot = Math.floor((Math.imul(hash, 0x9e3779b1) >>> 0) * scale);
+    for (;;) {
+      const seen = slots[slot]! - 1;
+      if (seen === -1) {
+        slots[slot] = position + 1;
+        return -1;
+      }
+      if (sameTokens(values, seen, position, window)) return seen;
+      slot = slot + 1 === slots.length ? 0 : slot + 1;
+    }
+  };
+}
+
+function locate(file: TokenizedFile, from: number, to: number, read: (path: string) => string): CloneLocation {
+  file.lines ??= createLineIndex(read(file.path));
   return {
     file: file.path,
-    startLine: file.lines.lineAt(file.starts[from]!),
-    endLine: file.lines.lineAt(Math.max(file.starts[to]!, file.ends[to]! - 1)),
+    startLine: file.lines.lineAt(file.starts[from - file.from]!),
+    endLine: file.lines.lineAt(Math.max(file.starts[to - file.from]!, file.ends[to - file.from]! - 1)),
   };
 }
 
 /**
- * Every clone of at least `minTokens` tokens and `minLines` lines across `sources`.
- * Sources are read in the order given; pass them sorted by path for stable results.
+ * Every clone of at least `minTokens` tokens and `minLines` lines across the files of all parts.
+ * They are compared in the order given; pass them sorted by path for stable results. `read` gives
+ * the content of a file that has a clone, to say on which lines.
  */
-export function findClones(sources: readonly CloneSource[], options: CloneOptions): Clone[] {
+export function findClones(parts: readonly FileTokens[], options: CloneOptions, read: (path: string) => string): Clone[] {
   const window = Math.max(1, Math.floor(options.minTokens));
-  const files = tokenizeAll(sources, options.ignoreMarkers);
-  const firstSeen = new Map<number, number>();
+  const { values, files } = joinParts(parts);
+  const firstSeen = createFirstSeen(values, window);
   const clones: Clone[] = [];
-  const dropA = power(BASE_A, window - 1);
-  const dropB = power(BASE_B, window - 1);
+  const drop = power(BASE, window - 1);
 
-  files.forEach((file, fileIndex) => {
-    const { values } = file;
-    const last = values.length - window;
-    if (last < 0) return;
+  for (const file of files) {
+    const last = file.to - window;
+    let position = file.from;
+    if (position > last) continue;
 
-    let [hashA, hashB] = windowHashes(values, 0, window);
-    let position = 0;
+    let hash = windowHash(values, position, window);
     while (position <= last) {
-      const key = (hashA >>> 0) * HIGH + ((hashB >>> 0) % HIGH);
-      const seen = firstSeen.get(key);
-      let jumpTo = -1;
+      const seen = firstSeen(position, hash);
+      const other = seen === -1 ? undefined : seen >= file.from ? file : fileAt(files, seen);
 
-      if (seen === undefined) {
-        firstSeen.set(key, fileIndex * FILE_STRIDE + position);
-      } else {
-        const otherIndex = Math.floor(seen / FILE_STRIDE);
-        const otherAt = seen % FILE_STRIDE;
-        const other = files[otherIndex]!;
-        const sameFile = otherIndex === fileIndex;
-        const overlaps = sameFile && otherAt + window > position;
-
-        if (!overlaps && sameTokens(other.values, otherAt, values, position, window)) {
-          let length = window;
-          while (
-            position + length < values.length &&
-            otherAt + length < other.values.length &&
-            other.values[otherAt + length] === values[position + length] &&
-            !(sameFile && otherAt + length >= position)
-          ) {
-            length++;
-          }
-
-          const first = locate(other, otherAt, otherAt + length - 1);
-          const second = locate(file, position, position + length - 1);
-          const lines = Math.max(first.endLine - first.startLine, second.endLine - second.startLine) + 1;
-          if (lines >= options.minLines) {
-            clones.push({ first, second, tokens: length });
-          }
-          // Carry on after the copy: no stretch of a file is reported as a copy twice, and a
-          // long repeating run (a table of zeros) gives a few reports, not one per offset
-          jumpTo = position + length;
+      // A window that overlaps its first place is one run of the same tokens, not a copy
+      if (other && !(other === file && seen + window > position)) {
+        let length = window;
+        while (
+          position + length < file.to &&
+          seen + length < other.to &&
+          values[seen + length] === values[position + length] &&
+          !(other === file && seen + length >= position)
+        ) {
+          length++;
         }
-      }
 
-      if (jumpTo !== -1) {
-        position = jumpTo;
-        if (position <= last) [hashA, hashB] = windowHashes(values, position, window);
+        const first = locate(other, seen, seen + length - 1, read);
+        const second = locate(file, position, position + length - 1, read);
+        const lines = Math.max(first.endLine - first.startLine, second.endLine - second.startLine) + 1;
+        if (lines >= options.minLines) {
+          clones.push({ first, second, tokens: length });
+        }
+        // Carry on after the copy: no stretch of a file is reported as a copy twice, and a
+        // long repeating run (a table of zeros) gives a few reports, not one per offset
+        position += length;
+        if (position <= last) hash = windowHash(values, position, window);
         continue;
       }
       if (position < last) {
         const outgoing = values[position]!;
         const incoming = values[position + window]!;
-        hashA = (Math.imul((hashA - Math.imul(outgoing, dropA)) | 0, BASE_A) + incoming) | 0;
-        hashB = (Math.imul((hashB - Math.imul(outgoing, dropB)) | 0, BASE_B) + incoming) | 0;
+        hash = (Math.imul((hash - Math.imul(outgoing, drop)) | 0, BASE) + incoming) | 0;
       }
       position++;
     }
-  });
+  }
 
   return clones;
+}
+
+/** The file whose tokens include the one at `position`. */
+function fileAt(files: readonly TokenizedFile[], position: number): TokenizedFile {
+  let low = 0;
+  let high = files.length - 1;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (files[middle]!.to > position) high = middle;
+    else low = middle + 1;
+  }
+  return files[low]!;
 }

@@ -3,6 +3,7 @@
  */
 
 import { isBuiltin } from "node:module";
+import type { FileIndex } from "../../utils/file-index.ts";
 import { compileGlob } from "../../utils/glob.ts";
 import { createLineIndex, matchesEmptyString, regexMatches, slashedRegex, truncate } from "../../utils/text.ts";
 import type { CheckResult, OnlyInRule } from "../types.ts";
@@ -142,14 +143,22 @@ export async function runOnlyInRule(rule: OnlyInRule, options: RuleRunnerOptions
     results.push(...(rule.reportOnce ? found.slice(0, 1) : found));
   }
 
+  return { ruleId: rule.id, results, filesChecked: files.length, notices: onlyInNotices(rule, index) };
+}
+
+/** What the rule couldn't look at in its files. */
+export function onlyInNotices(rule: OnlyInRule, index: FileIndex): string[] {
+  const findsTypes = listOf(rule.types).length > 0;
+  if (!rule.comments && !findsTypes) return [];
+  const files = index.glob(rule.files, rule.exclude ?? []);
   const notices: string[] = [];
   const say = (what: string, readable: (file: string) => boolean): void => {
     const unread = files.filter((file) => !readable(file));
     if (unread.length > 0) notices.push(`${what} only: ${unread.length} other file(s) not checked for them, such as ${unread[0]}`);
   };
   if (rule.comments) say("comments are found in JavaScript and TypeScript", hasReadableComments);
-  if (typeNames.length > 0) say("types are found in TypeScript", hasReadableTypes);
-  return { ruleId: rule.id, results, filesChecked: files.length, notices };
+  if (findsTypes) say("types are found in TypeScript", hasReadableTypes);
+  return notices;
 }
 
 function restOfLine(content: string, offset: number): string {
