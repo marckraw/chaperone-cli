@@ -19,6 +19,8 @@ export interface RuleContext {
   imports(file: string): ImportEntry[];
   /** Every comment in a JavaScript or TypeScript file (cached); none for other files */
   comments(file: string): readonly Comment[];
+  /** In which files a regex can match: false is certain, true means that it has to be run */
+  couldMatch(regex: RegExp): (file: string) => boolean;
   /**
    * Resolve a specifier imported by `fromFile` to an indexed file: relative paths,
    * directory index files, .js → .ts, and tsconfig `paths`/`baseUrl` aliases.

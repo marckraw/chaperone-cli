@@ -7,6 +7,41 @@ import { check } from "./index.ts";
 
 afterEach(cleanupProjects);
 
+describe("check looks once for the texts that patterns need", () => {
+  test("every rule still finds what it looks for, wherever that is", async () => {
+    const code = (id: string, pattern: string | string[], more: object = {}): object => ({ id, type: "only-in", severity: "error", files: "src/**/*.ts", code: pattern, message: id, ...more });
+    const cwd = makeProject({
+      "src/a.ts": 'import x from "lodash";\nfetch(x);\n',
+      "src/b.ts": "// fetch(x)\nconst color = '#aabbcc';\n",
+      "src/c.ts": "export const nothing = 1;\n",
+      ".chaperone.json": JSON.stringify({
+        version: "1.0.0",
+        rules: {
+          custom: [
+            code("fetch", "\\bfetch\\s*\\("),
+            code("fetch-anywhere", "\\bfetch\\s*\\(", { in: "file" }),
+            code("any-case", "FETCH", { flags: "i", in: "file" }),
+            code("color-or-lodash", ["#[0-9a-f]{6}\\b", 'from "lodash"']),
+            code("axios", "\\baxios\\b"),
+            code("import", "\\baxios\\b", { import: "lodash" }),
+          ],
+        },
+      }),
+    });
+    const { results } = await check({ cwd, format: "json" });
+    assert.deepStrictEqual(results.map(({ message, file, line }) => `${message} ${file}:${line}`), [
+      "fetch src/a.ts:2",
+      "fetch-anywhere src/a.ts:2",
+      "fetch-anywhere src/b.ts:1",
+      "any-case src/a.ts:2",
+      "any-case src/b.ts:1",
+      "color-or-lodash src/a.ts:1",
+      "color-or-lodash src/b.ts:2",
+      "import src/a.ts:1",
+    ]);
+  });
+});
+
 describe("check runs the rules, and no other tool", () => {
   const TOOLS = ["tsc", "eslint", "prettier"];
   /** Each one says it started, and fails as a tool with findings does. */
