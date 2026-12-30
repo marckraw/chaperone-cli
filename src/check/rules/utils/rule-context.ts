@@ -1,20 +1,25 @@
-import { createFileIndex } from "../../../utils/file-index.ts";
+import { createFileIndex, type FileIndex } from "../../../utils/file-index.ts";
 import { jsxEnabledFor, tokenize, type Comment } from "../../../utils/js-lexer.ts";
 import { createModuleResolver } from "../../../utils/module-resolver.ts";
 import type { RuleContext, RuleRunnerOptions } from "../types.ts";
 import { hasReadableComments } from "./code-matches.ts";
 import { extractImports, extractImportsFromTokens, type ImportEntry } from "./import-extractor.ts";
-import { createPatternFilter } from "./pattern-filter.ts";
+import { type Lexed, lex } from "./lexed.ts";
+import type { PatternFilter } from "./pattern-filter.ts";
 
 export interface RuleContextOptions {
   /** Resolve tsconfig `paths`/`baseUrl` aliases (config: integrations.useTypescriptPaths, default true) */
   useTsconfigPaths?: boolean;
   /** Limit file-scoped rules to these files (`--since`) */
   changedFiles?: ReadonlySet<string>;
+  /** The files of the project, when they are known already: it isn't walked again */
+  files?: readonly string[];
   /** The whole project, by path, instead of what is on disk */
   contents?: Readonly<Record<string, string>>;
-  /** The regexes that rules will run on whole files, so that one pass over a file can rule most out */
-  patterns?: readonly RegExp[];
+  /** Another index of this project, to read files through */
+  through?: FileIndex;
+  /** Made for the regexes that rules will run on whole files, so that one pass over a file can rule most out */
+  filterFor?: (read: (file: string) => string | null) => PatternFilter;
 }
 
 /**
@@ -26,7 +31,7 @@ export function createRuleContext(
   exclude: readonly string[],
   options: RuleContextOptions = {}
 ): RuleContext {
-  const index = createFileIndex(cwd, { exclude, contents: options.contents });
+  const index = createFileIndex(cwd, { exclude, files: options.files, through: options.through, contents: options.contents });
   const resolver = createModuleResolver({
     root: cwd,
     fileExists: (path) => index.has(path),
@@ -34,10 +39,12 @@ export function createRuleContext(
   });
   const importCache = new Map<string, ImportEntry[]>();
   const commentCache = new Map<string, readonly Comment[]>();
+  const lexedCache = new Map<string, Lexed>();
 
   return {
     cwd,
     index,
+    changedFiles: options.changedFiles,
     imports(file: string): ImportEntry[] {
       const cached = importCache.get(file);
       if (cached) return cached;
@@ -77,7 +84,14 @@ export function createRuleContext(
       }
       return comments;
     },
-    couldMatch: createPatternFilter(options.patterns ?? [], (file) => index.read(file)),
+    lexed(file: string): Lexed {
+      const cached = lexedCache.get(file);
+      if (cached) return cached;
+      const lexed = lex(index.read(file) ?? "", file);
+      lexedCache.set(file, lexed);
+      return lexed;
+    },
+    couldMatch: options.filterFor?.((file) => index.read(file)) ?? (() => () => true),
     resolveImport: (specifier, fromFile) => resolver.resolve(specifier, fromFile),
     inScope: (files) => {
       const changed = options.changedFiles;

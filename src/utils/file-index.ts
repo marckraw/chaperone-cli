@@ -15,6 +15,8 @@ import { compileExcludes, compileGlob, normalizeGlob, staticPrefix, walkFiles } 
 export interface FileIndex {
   /** Absolute project root */
   readonly root: string;
+  /** Whether these are the files on the disk, which another thread can read too */
+  readonly onDisk: boolean;
   /** Every indexed file: relative POSIX paths, sorted */
   readonly files: readonly string[];
   /** Whether the file is in the index */
@@ -39,18 +41,22 @@ export interface FileIndex {
   readAhead(paths: readonly string[]): Promise<void>;
   /** Directories the walk could not read and files that could not be read, so far */
   unreadable(): string[];
+  /** Files that another index of this project could not read */
+  addUnreadable(paths: readonly string[]): void;
 }
 
 export interface FileIndexOptions {
   exclude?: readonly string[];
-  /** Pre-computed file list (for tests); skips the walk */
+  /** Pre-computed file list; skips the walk */
   files?: readonly string[];
+  /** Another index of this project, to read files through: each is read once for both */
+  through?: FileIndex;
   /** The whole project, by path: nothing is read from the disk */
   contents?: Readonly<Record<string, string>>;
 }
 
 /** How many files are read at the same time. */
-const READS_AT_ONCE = 64;
+const READS_AT_ONCE = 16;
 
 export function createFileIndex(root: string, options: FileIndexOptions = {}): FileIndex {
   const unreadable = new Set<string>();
@@ -111,8 +117,10 @@ export function createFileIndex(root: string, options: FileIndexOptions = {}): F
 
   return {
     root,
+    onDisk: !contents,
     files,
     unreadable: () => [...unreadable].sort(),
+    addUnreadable: (paths) => paths.forEach((path) => unreadable.add(path)),
     has: (path) => fileSet.has(normalizeGlob(path)),
     exists: (path, { exactCase = false } = {}) => {
       if (fileSet.has(normalizeGlob(path))) return true;
@@ -156,6 +164,7 @@ export function createFileIndex(root: string, options: FileIndexOptions = {}): F
     },
     read(path) {
       const normalized = normalizeGlob(path);
+      if (options.through) return options.through.read(normalized);
       if (contentCache.has(normalized)) {
         return contentCache.get(normalized) ?? null;
       }
@@ -170,6 +179,7 @@ export function createFileIndex(root: string, options: FileIndexOptions = {}): F
     },
     async readAhead(paths) {
       if (contents) return;
+      if (options.through) return options.through.readAhead(paths);
       const missing = paths.filter((path) => !contentCache.has(path));
       if (missing.length === 0) return;
       const left = missing.values();

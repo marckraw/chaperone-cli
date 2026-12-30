@@ -2,25 +2,9 @@ import type { ChaperoneConfig, CheckResult, CustomRule, RuleSummary } from "../t
 import { canHaveExamples, formatDiagnostic, validateRule } from "../config-schema.ts";
 import type { RuleRunnerOptions, RuleResult } from "./types.ts";
 import { checkExamples } from "../rule-examples.ts";
-import { runFilesRule, isFilesRule } from "./files.ts";
-import { runOnlyInRule, isOnlyInRule } from "./only-in.ts";
-import { runPackageJsonRule, isPackageJsonRule } from "./package-json.ts";
-import { runComponentLocationRule, isComponentLocationRule } from "./component-location.ts";
-import {
-  runReactComponentCountRule,
-  isReactComponentCountRule,
-} from "./react-component-count.ts";
-import { runCommandRule, isCommandRule } from "./command.ts";
-import { runSymbolReferenceRule, isSymbolReferenceRule } from "./symbol-reference.ts";
-import { runLayersRule, isLayersRule } from "./layers.ts";
-import {
-  runDirectiveExportPatternRule,
-  isDirectiveExportPatternRule,
-} from "./directive-export-pattern.ts";
-import { runCommentIntegrityRule, isCommentIntegrityRule } from "./comment-integrity.ts";
-import { runNoRepeatsRule, isNoRepeatsRule } from "./no-repeats.ts";
-import { runReservedNamesRule, isReservedNamesRule } from "./reserved-names.ts";
-import { runRegisteredInMapRule, isRegisteredInMapRule } from "./registered-in-map.ts";
+import { describeRule } from "../run/describe.ts";
+import { crashed, dispatchRule, runRule } from "../run/dispatch.ts";
+import { runRules } from "../run/threads.ts";
 
 export * from "./types.ts";
 export { runReservedNamesRule, isReservedNamesRule } from "./reserved-names.ts";
@@ -51,87 +35,6 @@ export interface AllRulesResult {
   byRule: Record<string, RuleResult>;
 }
 
-type Debug = RuleRunnerOptions["onDebug"];
-
-/**
- * Run one rule with the runner for its type.
- */
-async function dispatchRule(rule: CustomRule, options: RuleRunnerOptions, onDebug: Debug): Promise<RuleResult> {
-  const typeLabel = rule.source ? `${rule.type}*` : rule.type;
-  const excludeInfo = rule.exclude?.length ? ` (excluding: ${rule.exclude.join(", ")})` : "";
-  const debug = (message: string) => onDebug?.(`  [${typeLabel}] ${rule.id}: ${message}${excludeInfo}`);
-
-  if (isReservedNamesRule(rule)) {
-    debug(`checking names reserved by "${rule.package}" in "${rule.files}"`);
-    return runReservedNamesRule(rule, options);
-  }
-  if (isRegisteredInMapRule(rule)) {
-    debug(`checking schemas in "${rule.files}" against "${rule.mapFile}"`);
-    return runRegisteredInMapRule(rule, options);
-  }
-
-  if (isFilesRule(rule)) {
-    debug(`checking files "${rule.files ?? Object.keys(rule.gone ?? {}).join(", ")}"`);
-    return runFilesRule(rule, options);
-  }
-  if (isOnlyInRule(rule)) {
-    const what = [rule.code ?? [], rule.import ?? []].flat().map((one) => `"${one}"`).join(", ");
-    debug(`looking for ${what} in "${rule.files}", allowed in [${(rule.allowedIn ?? []).join(", ")}]`);
-    return runOnlyInRule(rule, options);
-  }
-  if (isPackageJsonRule(rule)) {
-    debug(`checking package.json fields: ${Object.keys(rule.fields).join(", ")}`);
-    return runPackageJsonRule(rule, options);
-  }
-  if (isComponentLocationRule(rule)) {
-    debug(`${rule.componentType} components ${rule.mustBeIn ? "must be in" : "must NOT be in"} "${rule.requiredLocation}"`);
-    return runComponentLocationRule(rule, options);
-  }
-  if (isReactComponentCountRule(rule)) {
-    debug(`limiting React components to ${rule.maxComponents ?? 1} per file in "${rule.files}"`);
-    return runReactComponentCountRule(rule, options);
-  }
-  if (isCommandRule(rule)) {
-    debug(`running command "${[rule.command, ...(rule.args ?? [])].join(" ").trim()}"`);
-    return runCommandRule(rule, options);
-  }
-  if (isSymbolReferenceRule(rule)) {
-    debug(`checking exported symbols from "${rule.sourceFiles}" against "${rule.targetFiles}"`);
-    return runSymbolReferenceRule(rule, options);
-  }
-  if (isLayersRule(rule)) {
-    debug(`checking imports across layers [${Object.keys(rule.layers).join(", ")}]`);
-    return runLayersRule(rule, options);
-  }
-  if (isDirectiveExportPatternRule(rule)) {
-    debug(`checking exports in files with "${rule.directive}"`);
-    return runDirectiveExportPatternRule(rule, options);
-  }
-  if (isCommentIntegrityRule(rule)) {
-    debug(`checking block comments in "${rule.files}"`);
-    return runCommentIntegrityRule(rule, options);
-  }
-  if (isNoRepeatsRule(rule)) {
-    debug(`looking for repeated ${rule.of} in "${rule.files}"`);
-    return runNoRepeatsRule(rule, options);
-  }
-
-  // Unreachable for validated configs; never skip a rule silently.
-  // SAFETY: compatibility: kept as in 1.x: reached only for a rule whose `type` no guard above
-  // matched, which a validated config cannot have; it is read only to report it, assuming its `id`
-  // is a string, as 1.x did.
-  // oxlint-disable-next-line quality/no-chained-type-assertions -- compatibility: kept as in 1.x: reached only for a rule of a type no runner handles, which a validated config cannot have; `id` and `type` are read to report it
-  const unknownRule = rule as unknown as { id: string; type?: unknown };
-  return errorResult(unknownRule.id, `config/${unknownRule.id}`, `Unknown rule type "${String(unknownRule.type)}"`);
-}
-
-function errorResult(ruleId: string, ruleName: string, message: string): RuleResult {
-  return {
-    ruleId,
-    results: [{ file: ".chaperone.json", rule: ruleName, message, severity: "error", source: "custom", ruleError: true }],
-  };
-}
-
 /**
  * Run all custom rules
  */
@@ -146,16 +49,19 @@ export async function runAllRules(
 
   onDebug?.(`Found ${customRules.length} custom rule(s) in config`);
 
+  // Configs loaded from disk are validated already; this guards programmatic callers.
+  const problemsOf = customRules.map((rule, position) =>
+    validateRule(rule, "config", ["rules", "custom", position]).diagnostics.filter((diagnostic) => diagnostic.level === "error")
+  );
+  // To debug, the rules run one by one, so that the last line says which one takes long or never ends
+  const resultOf = onDebug ? null : await runRules(customRules.filter((_, position) => problemsOf[position]?.length === 0), options);
+
   for (const [position, rule] of customRules.entries()) {
-    // SAFETY: a programmatic caller may pass anything as a rule (validated just below), so `id` is
+    // SAFETY: a programmatic caller may pass anything as a rule (validated above), so `id` is
     // read as unknown; `?.` covers undefined.
     const rawId = (rule as { id?: unknown } | undefined)?.id;
     const ruleId = typeof rawId === "string" ? rawId : `#${position}`;
-
-    // Configs loaded from disk are validated already; this guards programmatic callers.
-    const problems = validateRule(rule, "config", ["rules", "custom", position]).diagnostics.filter(
-      (diagnostic) => diagnostic.level === "error"
-    );
+    const problems = problemsOf[position] ?? [];
 
     let result: RuleResult;
     if (problems.length > 0) {
@@ -171,14 +77,15 @@ export async function runAllRules(
         })),
       };
     } else {
-      try {
-        result = await dispatchRule(rule, options, onDebug);
-        const broken = await checkExamples(rule, (one, inExample) => dispatchRule(one, inExample, undefined), options);
-        result = { ...result, results: [...broken, ...result.results] };
-      } catch (error) {
-        // A crashing rule fails the check loudly instead of vanishing or aborting the run.
-        const detail = error instanceof Error ? error.message : String(error);
-        result = errorResult(ruleId, `${rule.type}/${ruleId}`, `Rule crashed: ${detail}`);
+      onDebug?.(describeRule(rule));
+      result = resultOf?.get(rule) ?? (await runRule(rule, options));
+      if (!result.crashed) {
+        try {
+          const broken = await checkExamples(rule, (one, inExample) => dispatchRule(one, inExample), options);
+          result = { ...result, results: [...broken, ...result.results] };
+        } catch (error) {
+          result = crashed(rule, error);
+        }
       }
     }
 

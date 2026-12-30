@@ -14,9 +14,10 @@
  * Any other match counts the literal right after it (`className="..."`).
  */
 
-import { analyzeBrackets, jsxEnabledFor, tokenize, type Comment, type Token } from "../../../utils/js-lexer.ts";
+import { analyzeBrackets, type Token } from "../../../utils/js-lexer.ts";
 import { regexMatches } from "../../../utils/text.ts";
 import { CHAPERONE_IGNORE, createRangeCursor, ignoredRanges } from "./ignore-regions.ts";
+import { type Lexed, lex } from "./lexed.ts";
 
 export interface LiteralOccurrence {
   /** The literal's text, without its quotes */
@@ -28,6 +29,8 @@ export interface LiteralOccurrence {
 export interface LiteralScanOptions {
   /** Used to decide whether `<` can start JSX (not in .ts files) */
   path: string;
+  /** The file's tokens, when they are there already */
+  lexed?: Lexed;
   /** A global regex: only literals in its contexts count. Omit to count every literal. */
   context?: RegExp;
   /** Whether zero-length context matches count (lookarounds such as `(?<=className=)`) */
@@ -315,8 +318,7 @@ function contextMask(
  * The literals in one file that count, in source order.
  */
 export function findLiterals(content: string, options: LiteralScanOptions): LiteralScan {
-  const comments: Comment[] = [];
-  const tokens = tokenize(content, { jsx: jsxEnabledFor(options.path), jsxContents: true, comments });
+  const { tokens, comments } = options.lexed ?? lex(content, options.path);
 
   let mask: Uint8Array | null = null;
   let contextMatches = 0;

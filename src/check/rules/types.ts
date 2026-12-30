@@ -2,6 +2,7 @@ import type { Comment } from "../../utils/js-lexer.ts";
 import type { CheckResult, CustomRule } from "../types.ts";
 import type { FileIndex } from "../../utils/file-index.ts";
 import type { ImportEntry } from "./utils/import-extractor.ts";
+import type { Lexed } from "./utils/lexed.ts";
 
 /**
  * Debug callback for reporting rule execution
@@ -15,10 +16,14 @@ export interface RuleContext {
   readonly cwd: string;
   /** Every file that survived the global excludes, plus a lazy content cache */
   readonly index: FileIndex;
+  /** The files that file-scoped rules are limited to (`--since`) */
+  readonly changedFiles?: ReadonlySet<string>;
   /** Every module reference in a file (cached; unfiltered) */
   imports(file: string): ImportEntry[];
   /** Every comment in a JavaScript or TypeScript file (cached); none for other files */
   comments(file: string): readonly Comment[];
+  /** A file's tokens, with what is inside JSX, and its comments (cached) */
+  lexed(file: string): Lexed;
   /** In which files a regex can match: false is certain, true means that it has to be run */
   couldMatch(regex: RegExp): (file: string) => boolean;
   /**
@@ -47,6 +52,8 @@ export interface RuleRunnerOptions {
   onDebug?: DebugCallback;
   /** Shared run state. Created on demand from cwd/exclude when omitted. */
   context?: RuleContext;
+  /** How many threads may share the work. By default as many as that pays off for. */
+  threads?: number;
 }
 
 /**
@@ -60,6 +67,8 @@ export interface RuleResult {
    * Undefined for rules that do not scan files (package-json, command).
    */
   filesChecked?: number;
+  /** It stopped in the middle: `results` holds only the error that says so */
+  crashed?: true;
   /** Non-violation notices about the rule's scope, e.g. a glob that matched no files */
   notices?: string[];
 }

@@ -305,6 +305,13 @@ The rules below have a `suggestion` where they had none, or a clearer one. Nothi
 - `symbol-reference`: the `suggestion` names the file, and no longer says "Add unit tests".
 - `only-in`: `context.expectedValue` says where the code is allowed (`only in src/api/**`), when the rule has `allowedIn`.
 
+## Several threads
+
+A project of 1,000 files or more is checked on two or three threads. There is nothing to set, and the report is the same, in the same order.
+
+- **Rules don't run one after the other any more**, in a project of any size. Fails silently: a `command` rule that writes files for the rules below it. They may read those files before it has written them. Run such a command before `chaperone check` instead. `command` rules still run in their own order, one at a time.
+- **`--debug` runs the rules one by one**, on one thread, so it takes longer than a check without it.
+
 # Coming from 0.14: what 0.15 changed
 
 Chaperone is being rebuilt in small releases, and more breaking changes will follow. A repository that works on 0.14 can stay there, and move once at the end. Each release adds its notes here, newest first.

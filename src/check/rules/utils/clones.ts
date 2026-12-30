@@ -15,22 +15,36 @@
  * result is deterministic: the same files give the same clones, in the same order.
  */
 
-import { jsxEnabledFor, tokenize, type Comment, type Token } from "../../../utils/js-lexer.ts";
+import type { Token } from "../../../utils/js-lexer.ts";
 import { createLineIndex, type LineIndex } from "../../../utils/text.ts";
 import { createRangeCursor, ignoredRanges, type IgnoreMarkers } from "./ignore-regions.ts";
+import type { Lexed } from "./lexed.ts";
 
-export interface CloneSource {
+export interface CloneSource extends Lexed {
   path: string;
   content: string;
 }
+
+/** The tokens of some files, to compare with those of others. Plain data, so a thread can hand it over. */
+export interface FileTokens {
+  paths: string[];
+  /** Each token there is, once */
+  texts: string[];
+  /** How many tokens each file has. Those of all files follow one another in the lists below. */
+  counts: Int32Array<ArrayBuffer>;
+  /** Places in `texts`, or LEFT_OUT for a region that is left out */
+  values: Int32Array<ArrayBuffer>;
+  starts: Int32Array<ArrayBuffer>;
+  ends: Int32Array<ArrayBuffer>;
+}
+
+const LEFT_OUT = -1;
 
 export interface CloneOptions {
   /** The fewest tokens a clone has */
   minTokens: number;
   /** The fewest lines a clone spans, in either copy */
   minLines: number;
-  /** Comments that start and end a region to leave out */
-  ignoreMarkers: readonly IgnoreMarkers[];
 }
 
 export interface CloneLocation {
@@ -47,16 +61,6 @@ export interface Clone {
   /** The copy */
   second: CloneLocation;
   tokens: number;
-}
-
-interface TokenizedFile {
-  path: string;
-  content: string;
-  /** One 32-bit value per token; equal values mean equal tokens */
-  values: Int32Array;
-  starts: Int32Array;
-  ends: Int32Array;
-  lines?: LineIndex;
 }
 
 /** The murmur3 finalizer: a bijection on 32-bit integers that spreads small ids apart */
@@ -168,365 +172,175 @@ function templateParts(template: Token, inner: readonly Token[], content: string
   return parts;
 }
 
-/**
- * The tokens as clones count them, matching jscpd's granularity so `minTokens` means the
- * same in both: adjacent operator characters joined (`===`, `+=`), a template literal's
- * text parts as tokens of their own, and JSX's `</` and `/>` and dotted tag names
- * (`motion.div`) split. `tokens` must be in source order.
- */
-function cloneTokens(tokens: readonly Token[], content: string): Token[] {
-  const out: Token[] = [];
-  let reorder = false;
-  for (let index = 0; index < tokens.length; index++) {
-    const token = tokens[index]!;
-    if (token.type === "template" && token.hasSubstitutions) {
+/** The tokens in source order, each template literal with `${...}` as its text parts and the code between them. */
+function inOrder(tokens: readonly Token[], content: string): readonly Token[] {
+  const ordered = tokens.some((token, index) => index > 0 && token.start < tokens[index - 1]!.start)
+    ? // A template with ${...} comes after the code inside it
+      tokens.toSorted((a, b) => a.start - b.start)
+    : tokens;
+  if (!ordered.some((token) => token.hasSubstitutions)) return ordered;
+
+  return ordered
+    .flatMap((token, index) => {
+      if (!token.hasSubstitutions) return token;
       let last = index + 1;
-      while (last < tokens.length && tokens[last]!.start < token.end) last++;
-      out.push(...templateParts(token, tokens.slice(index + 1, last), content));
-      reorder = true;
-      continue;
-    }
-    if (token.type === "punct") {
-      if (token.value === "</" || token.value === "/>") {
-        out.push({ type: "punct", value: token.value[0]!, start: token.start, end: token.start + 1 });
-        out.push({ type: "punct", value: token.value[1]!, start: token.start + 1, end: token.end });
-        continue;
-      }
-      const op = joinedOperator(tokens, index);
-      if (op !== null) {
-        out.push({ type: "punct", value: op, start: token.start, end: tokens[index + op.length - 1]!.end });
-        index += op.length - 1;
-        continue;
-      }
-      out.push(token);
-      continue;
-    }
-    if (token.type === "name" && token.value.includes(".")) {
-      let offset = token.start;
-      const parts = token.value.split(".");
-      for (let at = 0; at < parts.length; at++) {
-        if (at > 0) {
-          out.push({ type: "punct", value: ".", start: offset, end: offset + 1 });
-          offset++;
-        }
-        const part = parts[at]!;
-        if (part) out.push({ type: "name", value: part, start: offset, end: offset + part.length });
-        offset += part.length;
-      }
-      continue;
-    }
-    out.push(token);
-  }
-  // A template's later parts sit between the code of its substitutions
-  return reorder ? out.sort((a, b) => a.start - b.start) : out;
+      while (last < ordered.length && ordered[last]!.start < token.end) last++;
+      return templateParts(token, ordered.slice(index + 1, last), content);
+    })
+    .sort((a, b) => a.start - b.start);
 }
 
+function twiceAsLong(list: Int32Array<ArrayBuffer>): Int32Array<ArrayBuffer> {
+  const longer = new Int32Array(list.length * 2);
+  longer.set(list);
+  return longer;
+}
+
+/** One letter for each kind of token, so that the string "a" and the name a differ. */
+const KINDS = { name: "n", punct: "p", string: "s", template: "t", "jsx-text": "x", regex: "r", number: "d", jsx: "j" } as const;
+
 /**
- * Tokenize every source and give equal tokens equal values. Left-out regions become one
- * value each that matches nothing, so no clone runs across them.
+ * The tokens of these files, matching jscpd's granularity so `minTokens` means the same in both:
+ * adjacent operator characters joined (`===`, `+=`), a template literal's text parts as tokens of
+ * their own, and JSX's `</` and `/>` and dotted tag names (`motion.div`) split. A region between
+ * ignore markers counts as one token that matches nothing.
+ *
+ * There are tens of millions of them in a large project, so each goes straight into the lists of
+ * numbers, without an object or a text of its own.
  */
-function tokenizeAll(sources: readonly CloneSource[], markers: readonly IgnoreMarkers[]): TokenizedFile[] {
-  const nameIds = new Map<string, number>();
-  const punctIds = new Map<string, number>();
-  const asciiPunctMixed = new Int32Array(128);
-  const asciiPunctSeen = new Uint8Array(128);
-  const stringIds = new Map<string, number>();
-  const templateIds = new Map<string, number>();
-  const jsxTextIds = new Map<string, number>();
-  const regexIds = new Map<string, number>();
-  const numberIds = new Map<string, number>();
-  const otherIds = new Map<string, number>();
-  // Interned ids count up from 0 and gaps count down from -1: mix() is a bijection, so the
-  // two never meet
-  let nextId = 0;
-  let gaps = 0;
+export function readTokens(sources: Iterable<CloneSource>, markers: readonly IgnoreMarkers[]): FileTokens {
+  const paths: string[] = [];
+  const counts: number[] = [];
+  const texts: string[] = [];
+  const names = new Map<string, number>();
+  const puncts = new Map<string, number>();
+  const others = new Map<string, number>();
+  let values = new Int32Array(1024);
+  let starts = new Int32Array(1024);
+  let ends = new Int32Array(1024);
+  let count = 0;
 
-  const intern = (table: Map<string, number>, value: string): number => {
-    let mixed = table.get(value);
-    if (mixed === undefined) {
-      mixed = mix(nextId++);
-      table.set(value, mixed);
+  const placeOf = (table: Map<string, number>, key: string, kind: string, value: string): number => {
+    let place = table.get(key);
+    if (place === undefined) {
+      place = texts.length;
+      texts.push(kind + value);
+      table.set(key, place);
     }
-    return mixed;
+    return place;
+  };
+  const nameOf = (value: string): number => placeOf(names, value, KINDS.name, value);
+  const punctOf = (value: string): number => placeOf(puncts, value, KINDS.punct, value);
+  const add = (value: number, start: number, end: number): void => {
+    if (count === values.length) {
+      values = twiceAsLong(values);
+      starts = twiceAsLong(starts);
+      ends = twiceAsLong(ends);
+    }
+    values[count] = value;
+    starts[count] = start;
+    ends[count] = end;
+    count++;
   };
 
-  const internPunct = (value: string): number => {
-    if (value.length === 1) {
-      const code = value.charCodeAt(0);
-      if (code < 128) {
-        if (asciiPunctSeen[code] === 0) {
-          asciiPunctSeen[code] = 1;
-          asciiPunctMixed[code] = mix(nextId++);
-        }
-        return asciiPunctMixed[code]!;
-      }
-    }
-    return intern(punctIds, value);
-  };
-
-  const internToken = (token: Token): number => {
-    switch (token.type) {
-      case "name":
-        return intern(nameIds, token.value);
-      case "punct":
-        return internPunct(token.value);
-      case "string":
-        return intern(stringIds, token.value);
-      case "template":
-        return intern(templateIds, token.value);
-      case "jsx-text":
-        return intern(jsxTextIds, token.value);
-      case "regex":
-        return intern(regexIds, token.value);
-      case "number":
-        return intern(numberIds, token.value);
-      default:
-        return intern(otherIds, `${token.type}:${token.value}`);
-    }
-  };
-
-  return sources.map(({ path, content }) => {
-    const comments: Comment[] = [];
-    const lexed = tokenize(content, { jsx: jsxEnabledFor(path), jsxContents: true, comments });
-    let hasTemplateSubs = false;
-    let outOfOrder = false;
-    let prevStart = -1;
-    for (let index = 0; index < lexed.length; index++) {
-      const token = lexed[index]!;
-      if (token.start < prevStart) outOfOrder = true;
-      prevStart = token.start;
-      if (token.type === "template" && token.hasSubstitutions) hasTemplateSubs = true;
-    }
-
+  for (const { path, content, tokens: lexed, comments } of sources) {
+    const tokens = inOrder(lexed, content);
     const ranges = markers.length > 0 ? ignoredRanges(content, comments, markers) : [];
-    const hasIgnored = ranges.length > 0;
-    const ignored = hasIgnored ? createRangeCursor(ranges) : null;
-
-    if (outOfOrder || hasTemplateSubs) {
-      if (outOfOrder) lexed.sort((a, b) => a.start - b.start);
-      const tokens = cloneTokens(lexed, content);
-      const values = new Int32Array(tokens.length);
-      const starts = new Int32Array(tokens.length);
-      const ends = new Int32Array(tokens.length);
-      let count = 0;
-      let inGap = false;
-      for (let index = 0; index < tokens.length; index++) {
-        const token = tokens[index]!;
-        if (ignored && ignored(token.start)) {
-          if (!inGap) {
-            values[count] = mix(--gaps);
-            starts[count] = token.start;
-            ends[count] = token.start;
-            count++;
-            inGap = true;
-          }
-          continue;
-        }
-        inGap = false;
-        values[count] = internToken(token);
-        starts[count] = token.start;
-        ends[count] = token.end;
-        count++;
+    const ignored = ranges.length > 0 ? createRangeCursor(ranges) : null;
+    const before = count;
+    let inGap = false;
+    const emit = (value: number, start: number, end: number): void => {
+      if (ignored?.(start)) {
+        if (!inGap) add(LEFT_OUT, start, start);
+        inGap = true;
+        return;
       }
-      return {
-        path,
-        content,
-        values: values.subarray(0, count),
-        starts: starts.subarray(0, count),
-        ends: ends.subarray(0, count),
-      };
-    }
-
-    // Fast path: no template substitutions and already in source order — emit straight into typed arrays
-    let capacity = Math.max(16, lexed.length + 16);
-    let values = new Int32Array(capacity);
-    let starts = new Int32Array(capacity);
-    let ends = new Int32Array(capacity);
-    let count = 0;
-
-    const grow = (): void => {
-      capacity *= 2;
-      const nextValues = new Int32Array(capacity);
-      const nextStarts = new Int32Array(capacity);
-      const nextEnds = new Int32Array(capacity);
-      nextValues.set(values);
-      nextStarts.set(starts);
-      nextEnds.set(ends);
-      values = nextValues;
-      starts = nextStarts;
-      ends = nextEnds;
+      inGap = false;
+      add(value, start, end);
     };
 
-    const dotMixed = internPunct(".");
-    const ltMixed = internPunct("<");
-    const gtMixed = internPunct(">");
-    const slashMixed = internPunct("/");
-
-    if (!hasIgnored) {
-      for (let index = 0; index < lexed.length; index++) {
-        const token = lexed[index]!;
-        const type = token.type;
-        if (type === "punct") {
-          const val = token.value;
-          if (val === "</") {
-            if (count + 2 > capacity) grow();
-            values[count] = ltMixed;
-            starts[count] = token.start;
-            ends[count] = token.start + 1;
-            count++;
-            values[count] = slashMixed;
-            starts[count] = token.start + 1;
-            ends[count] = token.end;
-            count++;
-            continue;
-          }
-          if (val === "/>") {
-            if (count + 2 > capacity) grow();
-            values[count] = slashMixed;
-            starts[count] = token.start;
-            ends[count] = token.start + 1;
-            count++;
-            values[count] = gtMixed;
-            starts[count] = token.start + 1;
-            ends[count] = token.end;
-            count++;
-            continue;
-          }
-          const op = joinedOperator(lexed, index);
-          if (op !== null) {
-            if (count >= capacity) grow();
-            values[count] = intern(punctIds, op);
-            starts[count] = token.start;
-            ends[count] = lexed[index + op.length - 1]!.end;
-            count++;
-            index += op.length - 1;
-            continue;
-          }
-          if (count >= capacity) grow();
-          values[count] = internPunct(val);
-          starts[count] = token.start;
-          ends[count] = token.end;
-          count++;
+    for (let index = 0; index < tokens.length; index++) {
+      const { type, value, start, end } = tokens[index]!;
+      if (type === "punct") {
+        if (value === "</" || value === "/>") {
+          emit(punctOf(value[0]!), start, start + 1);
+          emit(punctOf(value[1]!), start + 1, end);
           continue;
         }
-        if (type === "name") {
-          const val = token.value;
-          if (val.includes(".")) {
-            let offset = token.start;
-            const parts = val.split(".");
-            for (let at = 0; at < parts.length; at++) {
-              if (at > 0) {
-                if (count >= capacity) grow();
-                values[count] = dotMixed;
-                starts[count] = offset;
-                ends[count] = offset + 1;
-                count++;
-                offset++;
-              }
-              const part = parts[at]!;
-              if (part) {
-                if (count >= capacity) grow();
-                values[count] = intern(nameIds, part);
-                starts[count] = offset;
-                ends[count] = offset + part.length;
-                count++;
-              }
-              offset += part.length;
-            }
-            continue;
-          }
-          if (count >= capacity) grow();
-          let mixed = nameIds.get(val);
-          if (mixed === undefined) {
-            mixed = mix(nextId++);
-            nameIds.set(val, mixed);
-          }
-          values[count] = mixed;
-          starts[count] = token.start;
-          ends[count] = token.end;
-          count++;
-          continue;
+        const operator = joinedOperator(tokens, index);
+        if (operator === null) {
+          emit(punctOf(value), start, end);
+        } else {
+          index += operator.length - 1;
+          emit(punctOf(operator), start, tokens[index]!.end);
         }
-        if (count >= capacity) grow();
-        values[count] = internToken(token);
-        starts[count] = token.start;
-        ends[count] = token.end;
-        count++;
-      }
-    } else {
-      let inGap = false;
-      const emit = (mixed: number, start: number, end: number): void => {
-        if (ignored!(start)) {
-          if (!inGap) {
-            if (count >= capacity) grow();
-            values[count] = mix(--gaps);
-            starts[count] = start;
-            ends[count] = start;
-            count++;
-            inGap = true;
-          }
-          return;
+      } else if (type !== "name") {
+        const key = KINDS[type] + value;
+        emit(placeOf(others, key, "", key), start, end);
+      } else if (value.includes(".")) {
+        let at = start;
+        for (const [which, part] of value.split(".").entries()) {
+          if (which > 0) emit(punctOf("."), at, ++at);
+          if (part) emit(nameOf(part), at, at + part.length);
+          at += part.length;
         }
-        inGap = false;
-        if (count >= capacity) grow();
-        values[count] = mixed;
-        starts[count] = start;
-        ends[count] = end;
-        count++;
-      };
-
-      for (let index = 0; index < lexed.length; index++) {
-        const token = lexed[index]!;
-        if (token.type === "punct") {
-          if (token.value === "</") {
-            emit(ltMixed, token.start, token.start + 1);
-            emit(slashMixed, token.start + 1, token.end);
-            continue;
-          }
-          if (token.value === "/>") {
-            emit(slashMixed, token.start, token.start + 1);
-            emit(gtMixed, token.start + 1, token.end);
-            continue;
-          }
-          const op = joinedOperator(lexed, index);
-          if (op !== null) {
-            emit(intern(punctIds, op), token.start, lexed[index + op.length - 1]!.end);
-            index += op.length - 1;
-            continue;
-          }
-          emit(internPunct(token.value), token.start, token.end);
-          continue;
-        }
-        if (token.type === "name" && token.value.includes(".")) {
-          let offset = token.start;
-          const parts = token.value.split(".");
-          for (let at = 0; at < parts.length; at++) {
-            if (at > 0) {
-              emit(dotMixed, offset, offset + 1);
-              offset++;
-            }
-            const part = parts[at]!;
-            if (part) emit(intern(nameIds, part), offset, offset + part.length);
-            offset += part.length;
-          }
-          continue;
-        }
-        emit(internToken(token), token.start, token.end);
+      } else {
+        emit(nameOf(value), start, end);
       }
     }
+    paths.push(path);
+    counts.push(count - before);
+  }
 
-    return {
-      path,
-      content,
-      values: values.subarray(0, count),
-      starts: starts.subarray(0, count),
-      ends: ends.subarray(0, count),
-    };
-  });
+  return { paths, texts, counts: Int32Array.from(counts), values: values.slice(0, count), starts: starts.slice(0, count), ends: ends.slice(0, count) };
+}
+
+/** The files of all parts, one after the other. */
+interface AllTokens {
+  /** One 32-bit value per token; equal values mean equal tokens */
+  values: Int32Array;
+  files: TokenizedFile[];
+}
+
+interface TokenizedFile {
+  path: string;
+  /** Where its tokens start in `values`, and where they end */
+  from: number;
+  to: number;
+  starts: Int32Array;
+  ends: Int32Array;
+  lines?: LineIndex;
+}
+
+/** Puts the parts together, with equal values for equal tokens. A left-out region gets one that nothing else has. */
+function joinParts(parts: readonly FileTokens[]): AllTokens {
+  const values = new Int32Array(parts.reduce((sum, part) => sum + part.values.length, 0));
+  const files: TokenizedFile[] = [];
+  const ids = new Map<string, number>();
+  // Ids count up from 0 and gaps count down from -1: mix() is a bijection, so the two never meet
+  let gaps = 0;
+  let at = 0;
+  for (const part of parts) {
+    const valueOf = Int32Array.from(part.texts, (text) => {
+      let id = ids.get(text);
+      if (id === undefined) {
+        id = ids.size;
+        ids.set(text, id);
+      }
+      return mix(id);
+    });
+    let from = 0;
+    for (const [index, path] of part.paths.entries()) {
+      const to = from + part.counts[index]!;
+      files.push({ path, from: at + from, to: at + to, starts: part.starts.subarray(from, to), ends: part.ends.subarray(from, to) });
+      from = to;
+    }
+    for (const place of part.values) values[at++] = place === LEFT_OUT ? mix(--gaps) : valueOf[place]!;
+  }
+  return { values, files };
 }
 
 const BASE = 0x01000193;
-
 function power(base: number, exponent: number): number {
   let result = 1;
   for (let index = 0; index < exponent; index++) result = Math.imul(result, base);
@@ -535,132 +349,87 @@ function power(base: number, exponent: number): number {
 
 function windowHash(values: Int32Array, from: number, length: number): number {
   let hash = 0;
-  for (let index = from; index < from + length; index++) {
-    hash = (Math.imul(hash, BASE) + values[index]!) | 0;
-  }
+  for (let index = from; index < from + length; index++) hash = (Math.imul(hash, BASE) + values[index]!) | 0;
   return hash;
 }
 
-function sameTokens(allValues: Int32Array, firstFrom: number, secondFrom: number, length: number): boolean {
+function sameTokens(values: Int32Array, first: number, second: number, length: number): boolean {
   for (let index = 0; index < length; index++) {
-    if (allValues[firstFrom + index] !== allValues[secondFrom + index]) return false;
+    if (values[first + index] !== values[second + index]) return false;
   }
   return true;
 }
 
-function locate(file: TokenizedFile, from: number, to: number): CloneLocation {
-  file.lines ??= createLineIndex(file.content);
-  return {
-    file: file.path,
-    startLine: file.lines.lineAt(file.starts[from]!),
-    endLine: file.lines.lineAt(Math.max(file.starts[to]!, file.ends[to]! - 1)),
+/**
+ * Remembers where each window of tokens was seen first. One number for each: a Map takes several
+ * times the time and the memory, and can't hold more than 16.7 million.
+ */
+function createFirstSeen(values: Int32Array, window: number): (position: number, hash: number) => number {
+  // A third stays free, so that a free slot is near. A place counts from 1, as 0 is a free slot
+  const slots = new Int32Array(Math.ceil(values.length * 1.5) + 1);
+  const scale = slots.length / 2 ** 32;
+
+  /** The first place of the window at `position`: -1 when this is it. */
+  return (position, hash) => {
+    // The low bits of the hash say little: multiplied, the high ones have it all
+    let slot = Math.floor((Math.imul(hash, 0x9e3779b1) >>> 0) * scale);
+    for (;;) {
+      const seen = slots[slot]! - 1;
+      if (seen === -1) {
+        slots[slot] = position + 1;
+        return -1;
+      }
+      if (sameTokens(values, seen, position, window)) return seen;
+      slot = slot + 1 === slots.length ? 0 : slot + 1;
+    }
   };
 }
 
-/** Find which file owns `globalPos` in the concatenated `allValues` array. */
-function fileIndexAt(fileStarts: Int32Array, globalPos: number): number {
-  let low = 0;
-  let high = fileStarts.length - 1;
-  while (low < high) {
-    const mid = (low + high + 1) >>> 1;
-    if (fileStarts[mid]! <= globalPos) low = mid;
-    else high = mid - 1;
-  }
-  return low;
+function locate(file: TokenizedFile, from: number, to: number, read: (path: string) => string): CloneLocation {
+  file.lines ??= createLineIndex(read(file.path));
+  return {
+    file: file.path,
+    startLine: file.lines.lineAt(file.starts[from - file.from]!),
+    endLine: file.lines.lineAt(Math.max(file.starts[to - file.from]!, file.ends[to - file.from]! - 1)),
+  };
 }
 
 /**
- * Every clone of at least `minTokens` tokens and `minLines` lines across `sources`.
- * Sources are read in the order given; pass them sorted by path for stable results.
+ * Every clone of at least `minTokens` tokens and `minLines` lines across the files of all parts.
+ * They are compared in the order given; pass them sorted by path for stable results. `read` gives
+ * the content of a file that has a clone, to say on which lines.
  */
-export function findClones(sources: readonly CloneSource[], options: CloneOptions): Clone[] {
+export function findClones(parts: readonly FileTokens[], options: CloneOptions, read: (path: string) => string): Clone[] {
   const window = Math.max(1, Math.floor(options.minTokens));
-  const files = tokenizeAll(sources, options.ignoreMarkers);
-
-  let totalTokens = 0;
-  let totalWindows = 0;
-  const fileStarts = new Int32Array(files.length);
-  for (let index = 0; index < files.length; index++) {
-    fileStarts[index] = totalTokens;
-    const len = files[index]!.values.length;
-    totalTokens += len;
-    if (len >= window) totalWindows += len - window + 1;
-  }
-  if (totalWindows === 0) return [];
-
-  // Concatenate token values so every (file, position) is a single 32-bit global offset
-  const allValues = new Int32Array(totalTokens);
-  for (let index = 0; index < files.length; index++) {
-    allValues.set(files[index]!.values, fileStarts[index]);
-  }
-
-  // Compact open-addressed table: 2 Int32s per slot [hash, globalPos + 1] (8 bytes/slot).
-  // Linear probing verifies exact token equality on hash match, so 32-bit collisions never miss
-  // or corrupt a clone.
-  let capacity = 16;
-  const target = Math.ceil(totalWindows * 1.4);
-  while (capacity < target) capacity *= 2;
-  const mask = capacity - 1;
-  const table = new Int32Array(capacity * 2);
-
+  const { values, files } = joinParts(parts);
+  const firstSeen = createFirstSeen(values, window);
   const clones: Clone[] = [];
   const drop = power(BASE, window - 1);
 
-  for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
-    const file = files[fileIndex]!;
-    const fileLen = file.values.length;
-    const last = fileLen - window;
-    if (last < 0) continue;
+  for (const file of files) {
+    const last = file.to - window;
+    let position = file.from;
+    if (position > last) continue;
 
-    const fileBase = fileStarts[fileIndex]!;
-    const fileEnd = fileBase + fileLen;
-    let hash = windowHash(allValues, fileBase, window);
-    let position = 0;
-
+    let hash = windowHash(values, position, window);
     while (position <= last) {
-      const globalPos = fileBase + position;
-      let slot = (hash ^ (hash >>> 16)) & mask;
-      let otherGlobal = -1;
-      let foundNonOverlapping = false;
+      const seen = firstSeen(position, hash);
+      const other = seen === -1 ? undefined : seen >= file.from ? file : fileAt(files, seen);
 
-      while (true) {
-        const base = slot * 2;
-        const storedPos = table[base + 1]!;
-        if (storedPos === 0) {
-          table[base] = hash;
-          table[base + 1] = globalPos + 1;
-          break;
-        }
-        if (table[base] === hash) {
-          const candidateGlobal = storedPos - 1;
-          if (sameTokens(allValues, candidateGlobal, globalPos, window)) {
-            otherGlobal = candidateGlobal;
-            foundNonOverlapping = !(candidateGlobal >= fileBase && candidateGlobal + window > globalPos);
-            break;
-          }
-        }
-        slot = (slot + 1) & mask;
-      }
-
-      if (otherGlobal !== -1 && foundNonOverlapping) {
-        const sameFile = otherGlobal >= fileBase;
-        const otherIndex = sameFile ? fileIndex : fileIndexAt(fileStarts, otherGlobal);
-        const other = files[otherIndex]!;
-        const otherAt = otherGlobal - fileStarts[otherIndex]!;
-        const otherEnd = fileStarts[otherIndex]! + other.values.length;
-
+      // A window that overlaps its first place is one run of the same tokens, not a copy
+      if (other && !(other === file && seen + window > position)) {
         let length = window;
         while (
-          globalPos + length < fileEnd &&
-          otherGlobal + length < otherEnd &&
-          allValues[otherGlobal + length] === allValues[globalPos + length] &&
-          !(sameFile && otherGlobal + length >= globalPos)
+          position + length < file.to &&
+          seen + length < other.to &&
+          values[seen + length] === values[position + length] &&
+          !(other === file && seen + length >= position)
         ) {
           length++;
         }
 
-        const first = locate(other, otherAt, otherAt + length - 1);
-        const second = locate(file, position, position + length - 1);
+        const first = locate(other, seen, seen + length - 1, read);
+        const second = locate(file, position, position + length - 1, read);
         const lines = Math.max(first.endLine - first.startLine, second.endLine - second.startLine) + 1;
         if (lines >= options.minLines) {
           clones.push({ first, second, tokens: length });
@@ -668,13 +437,12 @@ export function findClones(sources: readonly CloneSource[], options: CloneOption
         // Carry on after the copy: no stretch of a file is reported as a copy twice, and a
         // long repeating run (a table of zeros) gives a few reports, not one per offset
         position += length;
-        if (position <= last) hash = windowHash(allValues, fileBase + position, window);
+        if (position <= last) hash = windowHash(values, position, window);
         continue;
       }
-
       if (position < last) {
-        const outgoing = allValues[globalPos]!;
-        const incoming = allValues[globalPos + window]!;
+        const outgoing = values[position]!;
+        const incoming = values[position + window]!;
         hash = (Math.imul((hash - Math.imul(outgoing, drop)) | 0, BASE) + incoming) | 0;
       }
       position++;
@@ -682,4 +450,16 @@ export function findClones(sources: readonly CloneSource[], options: CloneOption
   }
 
   return clones;
+}
+
+/** The file whose tokens include the one at `position`. */
+function fileAt(files: readonly TokenizedFile[], position: number): TokenizedFile {
+  let low = 0;
+  let high = files.length - 1;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (files[middle]!.to > position) high = middle;
+    else low = middle + 1;
+  }
+  return files[low]!;
 }

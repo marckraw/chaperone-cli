@@ -1,7 +1,7 @@
 import { compileGlob } from "../../../utils/glob.ts";
 import type { CheckResult, RepeatedCodeRule } from "../../types.ts";
 import type { RuleResult, RuleRunnerOptions } from "../types.ts";
-import { findClones, type Clone, type CloneLocation } from "../utils/clones.ts";
+import { findClones, readTokens, type Clone, type CloneLocation, type FileTokens } from "../utils/clones.ts";
 import { findingMessage } from "../utils/findings.ts";
 import { CHAPERONE_IGNORE, JSCPD_IGNORE } from "../utils/ignore-regions.ts";
 import { getRuleContext } from "../utils/rule-context.ts";
@@ -17,7 +17,25 @@ function place(location: CloneLocation): string {
  * may appear twice across the matched files, unless the rule allows that pair of files.
  * Each copy is reported once, against the first place the block appears.
  */
+/** The first half: each file on its own. */
+export async function readCode(rule: RepeatedCodeRule, options: RuleRunnerOptions): Promise<FileTokens> {
+  const context = getRuleContext(options);
+  const { index } = context;
+  const files = index.glob(rule.files, rule.exclude ?? []);
+  await index.readAhead(files);
+  const sources = files.values().flatMap((path) => {
+    const content = index.read(path);
+    return content === null ? [] : [{ path, content, ...context.lexed(path) }];
+  });
+  return readTokens(sources, [CHAPERONE_IGNORE, JSCPD_IGNORE]);
+}
+
 export async function findRepeatedCode(rule: RepeatedCodeRule, options: RuleRunnerOptions): Promise<RuleResult> {
+  return compareCode(rule, [await readCode(rule, options)], options);
+}
+
+/** The second half: the files with each other. */
+export function compareCode(rule: RepeatedCodeRule, parts: readonly FileTokens[], options: RuleRunnerOptions): RuleResult {
   const context = getRuleContext(options);
   const { index } = context;
   const files = index.glob(rule.files, rule.exclude ?? []);
@@ -25,12 +43,7 @@ export async function findRepeatedCode(rule: RepeatedCodeRule, options: RuleRunn
   const minLines = rule.minLines ?? REPEATED_CODE_DEFAULTS.minLines;
   const ruleName = `no-repeats/${rule.id}`;
 
-  await index.readAhead(files);
-  const sources = files.flatMap((file) => {
-    const content = index.read(file);
-    return content === null ? [] : [{ path: file, content }];
-  });
-  const clones = findClones(sources, { minTokens, minLines, ignoreMarkers: [CHAPERONE_IGNORE, JSCPD_IGNORE] });
+  const clones = findClones(parts, { minTokens, minLines }, (path) => index.read(path) ?? "");
 
   const allow = (rule.allow ?? []).map((entry) => ({
     first: compileGlob(entry.files[0]),

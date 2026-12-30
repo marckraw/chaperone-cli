@@ -7,7 +7,8 @@
  *
  * Fails when the tarball holds anything but dist/, README.md, LICENSE and package.json (no src/,
  * no tests, no test helpers), when `chaperone --version` does not print the package's version, when
- * `chaperone check` does not run a config that extends a built-in preset, or when the programmatic
+ * `chaperone check` does not run a config that extends a built-in preset, when it can't check a
+ * project large enough for several threads (they start from a file of the package), or when the programmatic
  * API (`import { check } from "chaperone-cli"`) does not load. Needs the network: npm installs the
  * package's dependencies from the registry.
  */
@@ -17,12 +18,13 @@ import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { FILES_A_THREAD } from "../src/check/run/threads.ts";
 import { isMain } from "../tools/is-main.ts";
 
 /** What the tarball may hold besides dist/. npm adds these three to every package. */
 const ALLOWED_FILES = new Set(["package.json", "README.md", "LICENSE"]);
 /** Files the package cannot work without. */
-const REQUIRED_FILES = ["dist/cli.js", "dist/index.js", "dist/index.d.ts", "dist/presets/index.js"];
+const REQUIRED_FILES = ["dist/cli.js", "dist/index.js", "dist/index.d.ts", "dist/presets/index.js", "dist/check/run/worker.js"];
 
 /** Why the tarball's file list is wrong, one line per problem; empty when it is right. */
 export function tarballProblems(paths: readonly string[]): string[] {
@@ -68,6 +70,8 @@ function run(command: string, args: string[], cwd: string, expect = 0): SpawnSyn
   const result = spawnSync(command, args, {
     cwd,
     encoding: "utf8",
+    // A report on thousands of files is longer than the 1 MB that Node keeps by default
+    maxBuffer: 2 ** 26,
     shell: process.platform === "win32",
     env: {
       ...process.env,
@@ -111,6 +115,14 @@ function writeFixture(dir: string, withTest: boolean): void {
   else rmSync(test, { force: true });
 }
 
+/** A project large enough for the check to start threads, with one thing to find in every file. */
+function writeLargeFixture(dir: string, files: number): void {
+  mkdirSync(join(dir, "src"), { recursive: true });
+  const rule = { type: "only-in", id: "no-fetch", severity: "error", files: "src/**", code: "fetch\\(", message: "No fetch" };
+  writeFileSync(join(dir, ".chaperone.json"), JSON.stringify({ version: "1.0.0", rules: { custom: [rule] } }));
+  for (let index = 0; index < files; index++) writeFileSync(join(dir, "src", `f${index}.ts`), "fetch(1);\n");
+}
+
 function main(): void {
   const work = mkdtempSync(join(tmpdir(), "chaperone-pack-smoke-"));
   try {
@@ -144,6 +156,12 @@ function main(): void {
     writeFixture(project, true);
     run("npx", ["--no", "--", "chaperone", "check"], project);
     console.log("  chaperone check: passes once the test is there");
+
+    const large = join(project, "large");
+    writeLargeFixture(large, FILES_A_THREAD);
+    const threaded = run("npx", ["--no", "--", "chaperone", "check", "--format", "json"], large, 1);
+    assert.equal(JSON.parse(threaded.stdout).summary.totalErrors, FILES_A_THREAD);
+    console.log(`  chaperone check: several threads find all there is in ${FILES_A_THREAD} files`);
 
     const api = run(
       process.execPath,

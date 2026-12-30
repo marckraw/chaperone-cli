@@ -157,7 +157,7 @@ chaperone version              # The version that runs here
 | `--no-warnings` | Drop warnings entirely |
 | `--copy` | Copy the remaining problems to the clipboard (ai format) |
 | `--no-progress` | Disable the progress spinner |
-| `--debug` | Print rule execution details (to stderr) |
+| `--debug` | Print rule execution details (to stderr). The rules then run one by one, on one thread, so the last line names the one that is slow or stuck |
 | `--no-baseline` | Ignore `.chaperone-baseline.json` and report every violation (see [Baselines](#baselines)) |
 | `--since <git-ref>` | Custom rules only check files changed since the merge base of `<git-ref>` and `HEAD`, plus uncommitted and untracked files. Layer membership, module discovery and symbol targets still use every file, as do `unique-capture`, `repeated-literal` and `duplicate-code`, which count and compare every file but report only what involves a changed one; `registered-in-map` always checks all schemas, since a map edit can remove registrations for unchanged files; `package-json` and `command` rules always run. The report says the run was limited. |
 
@@ -176,6 +176,7 @@ Unknown options, missing option values and unknown `--format` values are usage e
 - Results go to **stdout**; progress, debug output and notices go to **stderr**.
 - `--format json` and `--format ai` never contain ANSI escape codes; `json` output is always a single JSON document (also for configuration errors), so `chaperone check --format json | jq` works.
 - Text output is coloured only on an interactive terminal. `NO_COLOR` disables colours, `FORCE_COLOR=1` forces them.
+- A project of 1,000 files or more is checked on two or three threads. The report is the same as on one, in the same order.
 - The progress spinner only appears for text output on an interactive terminal.
 - Chaperone asks the npm registry for a newer `chaperone-cli` once a day, and says how to upgrade (`npm i -D chaperone-cli@latest`, or `npm i -g chaperone-cli@latest` for a global install). Set `CHAPERONE_NO_UPDATE_CHECK=1` to switch this off (it is also off when `CI` is set).
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { tarballProblems } from "./pack-smoke.ts";
 
-const REQUIRED = ["dist/cli.js", "dist/index.js", "dist/index.d.ts", "dist/presets/index.js"];
+const REQUIRED = ["dist/cli.js", "dist/index.js", "dist/index.d.ts", "dist/presets/index.js", "dist/check/run/worker.js"];
 
 describe("tarballProblems", () => {
   test("dist/ with README.md, LICENSE and package.json is right", () => {
@@ -36,6 +36,7 @@ describe("tarballProblems", () => {
       "missing: dist/cli.js",
       "missing: dist/index.d.ts",
       "missing: dist/presets/index.js",
+      "missing: dist/check/run/worker.js",
     ]);
   });
 });

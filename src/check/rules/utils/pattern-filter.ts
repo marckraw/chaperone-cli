@@ -7,121 +7,71 @@ export type PatternFilter = (regex: RegExp) => (file: string) => boolean;
 /**
  * Most regexes match nothing in most files. Reading a file once tells which of the texts they need
  * are in it, and so which of them can match there at all. A regex that isn't in `regexes` always can.
+ * Made once for the regexes, then used for one set of files after another.
  *
- * A file that only a handful of patterns ever ask about (such as large `.json` or `.md` files hit
- * only by one global rule) is checked directly with `String#includes`, which runs at SIMD speed;
- * once a file is queried more often or by a pattern with many needed texts, one Aho-Corasick pass
- * answers every pattern at once and is cached.
+ * A file that few regexes ask about, such as a large `.json` that only one rule looks at, is searched
+ * for their own texts: that is quicker than one pass for all texts. From the third question on, that
+ * pass is made and answers for every regex.
  */
-export function createPatternFilter(regexes: readonly RegExp[], read: (file: string) => string | null): PatternFilter {
+export function createPatternFilter(regexes: readonly RegExp[]): (read: (file: string) => string | null) => PatternFilter {
   const needs = [...new Map(regexes.map((regex) => [String(regex), neededTexts(regex)]))];
-  const regexIndex = new Map<string, number>();
-  const textCounts = new Int32Array(needs.length);
+  const whichOf = new Map(needs.map(([source], which) => [source, which]));
   /** For every text, the lists it is in, and the regex of each */
   const listsWith = new Map<string, { list: number; which: number }[]>();
   let lists = 0;
-  for (const [which, [source, needed]] of needs.entries()) {
-    regexIndex.set(source, which);
-    let count = 0;
+  for (const [which, [, needed]] of needs.entries()) {
     for (const texts of needed) {
-      count += texts.length;
       const list = lists++;
       for (const text of texts) {
-        const bucket = listsWith.get(text);
-        if (bucket) bucket.push({ list, which });
+        const already = listsWith.get(text);
+        if (already) already.push({ list, which });
         else listsWith.set(text, [{ list, which }]);
       }
     }
-    textCounts[which] = count;
   }
+  const places = [...listsWith.values()];
+  const listsOf = Uint16Array.from(needs, ([, needed]) => needed.length);
+  let find: ((content: string) => number[]) | null = null;
 
-  let finder: ((content: string) => number[]) | null = null;
-  let places: { list: number; which: number }[][] | null = null;
-  const baseMissing = Uint16Array.from(needs, ([, needed]) => needed.length);
-  const cache = new Map<string, Uint16Array>();
-  const contentCache = new Map<string, string>();
-  const probes = new Map<string, number>();
-  const seen = new Uint32Array(lists);
-  let stamp = 0;
-
-  const readOnce = (file: string): string => {
-    let text = contentCache.get(file);
-    if (text === undefined) {
-      text = read(file) ?? "";
-      contentCache.set(file, text);
-    }
-    return text;
-  };
-
-  const ensureFinder = (): { find: (content: string) => number[]; targets: { list: number; which: number }[][] } => {
-    if (!finder) {
-      finder = createTextFinder([...listsWith.keys()]);
-      places = [...listsWith.values()];
-    }
-    return { find: finder, targets: places! };
-  };
-
-  /** For every regex, how many of its lists have no text in the file. It can match when that is 0. */
-  const missingIn = (file: string): Uint16Array => {
-    const cached = cache.get(file);
-    if (cached) return cached;
-    if (++stamp === 0xffffffff) {
-      seen.fill(0);
-      stamp = 1;
-    }
-    const mark = stamp;
-    const { find, targets } = ensureFinder();
-    const missing = new Uint16Array(baseMissing);
-    const content = readOnce(file);
-    contentCache.delete(file);
-    probes.delete(file);
-    const found = find(content);
-    for (let i = 0; i < found.length; i++) {
-      const entries = targets[found[i]!]!;
-      for (let j = 0; j < entries.length; j++) {
-        const entry = entries[j]!;
-        if (seen[entry.list] !== mark) {
-          seen[entry.list] = mark;
-          missing[entry.which]!--;
-        }
+  /** For every regex, how many of its lists have no text in the content. It can match when that is 0. */
+  const missingIn = (content: string): Uint16Array => {
+    find ??= createTextFinder([...listsWith.keys()]);
+    const missing = listsOf.slice();
+    const seen = new Uint8Array(lists);
+    for (const place of find(content)) {
+      for (const { list, which } of places[place]!) {
+        if (seen[list] === 0) missing[which]!--;
+        seen[list] = 1;
       }
     }
-    cache.set(file, missing);
     return missing;
   };
 
-  const directCheck = (content: string, needed: readonly (readonly string[])[]): boolean => {
-    for (let i = 0; i < needed.length; i++) {
-      const texts = needed[i]!;
-      let any = false;
-      for (let j = 0; j < texts.length; j++) {
-        if (content.includes(texts[j]!)) {
-          any = true;
-          break;
-        }
-      }
-      if (!any) return false;
-    }
-    return true;
-  };
+  return (read) => {
+    const missingOf = new Map<string, Uint16Array>();
+    const asked = new Map<string, { content: string; times: number }>();
 
-  return (regex) => {
-    const which = regexIndex.get(String(regex));
-    if (which === undefined) return () => true;
-    const needed = needs[which]![1];
-    if (needed.length === 0) return () => true;
-    const small = textCounts[which]! <= 4;
-    return (file) => {
-      const cached = cache.get(file);
-      if (cached) return cached[which] === 0;
-      if (small) {
-        const count = (probes.get(file) ?? 0) + 1;
-        if (count <= 2) {
-          probes.set(file, count);
-          return directCheck(readOnce(file), needed);
+    return (regex) => {
+      const which = whichOf.get(String(regex));
+      const needed = which === undefined ? [] : needs[which]![1];
+      if (which === undefined || needed.length === 0) return () => true;
+      const isQuick = needed.flat().length <= 4;
+
+      return (file) => {
+        let missing = missingOf.get(file);
+        if (missing) return missing[which] === 0;
+
+        const known = asked.get(file) ?? { content: read(file) ?? "", times: 0 };
+        if (isQuick && known.times < 2) {
+          known.times++;
+          asked.set(file, known);
+          return needed.every((texts) => texts.some((text) => known.content.includes(text)));
         }
-      }
-      return missingIn(file)[which] === 0;
+        asked.delete(file);
+        missing = missingIn(known.content);
+        missingOf.set(file, missing);
+        return missing[which] === 0;
+      };
     };
   };
 }
