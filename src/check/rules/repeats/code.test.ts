@@ -161,6 +161,51 @@ describe("findRepeatedCode", () => {
     ]);
   });
 
+  test("two copies with an ignored region in the same place are not one copy", () => {
+    const lines = stats("a").split("\n");
+    const split = [...lines.slice(0, 3), "// chaperone-ignore-start", "const unrelated = 1;", "// chaperone-ignore-end", ...lines.slice(3)].join("\n");
+    const sources = ["a.ts", "b.ts"].map((path) => ({ path, content: split }));
+    for (const partSize of [1, 2]) {
+      assert.deepStrictEqual(clonesIn(sources, { minTokens: 20, minLines: 1 }, partSize).map((clone) => clone.second.startLine), [1, 7]);
+    }
+  });
+
+  test("finds what a plain search finds, in random code", () => {
+    let seed = 7;
+    const random = (below: number): number => (seed = (seed * 48271) % 2147483647) % below;
+    let found = 0;
+    for (let round = 0; round < 300; round++) {
+      const window = 2 + random(5);
+      const files = Array.from({ length: 1 + random(4) }, () => Array.from({ length: random(40) }, () => "abc"[random(3)]!));
+      const sources = files.map((tokens, index) => ({ path: `${index}.ts`, content: tokens.join("\n") }));
+      const clones = clonesIn(sources, { minTokens: window, minLines: 1 }, 1 + random(4));
+
+      // The same by comparing texts: where was this window first, and for how long do the two agree?
+      const expected: string[] = [];
+      const first = new Map<string, [file: number, at: number]>();
+      for (const [file, tokens] of files.entries()) {
+        let at = 0;
+        while (at + window <= tokens.length) {
+          const text = tokens.slice(at, at + window).join(" ");
+          const seen = first.get(text);
+          if (!seen) first.set(text, [file, at]);
+          if (!seen || (seen[0] === file && seen[1] + window > at)) {
+            at++;
+            continue;
+          }
+          const [other, from] = seen;
+          let length = window;
+          while (at + length < tokens.length && files[other]![from + length] === tokens[at + length] && !(other === file && from + length >= at)) length++;
+          expected.push(`${other}.ts:${from + 1} ${file}.ts:${at + 1} ${length}`);
+          at += length;
+        }
+      }
+      assert.deepStrictEqual(clones.map((clone) => `${clone.first.file}:${clone.first.startLine} ${clone.second.file}:${clone.second.startLine} ${clone.tokens}`), expected);
+      found += expected.length;
+    }
+    assert.ok(found > 1000);
+  });
+
   test("the result is the same in one part and in many", () => {
     const sources = [
       { path: "a.ts", content: stats("a") },

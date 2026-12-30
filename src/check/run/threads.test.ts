@@ -34,11 +34,15 @@ const RULES: CustomRule[] = [
   { type: "directive-export-pattern", id: "client", severity: "error", files: "src/**/*.tsx", directive: "use client", allowedExportNamePatterns: ["Client$"] },
   { type: "no-repeats", of: "code", id: "copies", severity: "error", files: "src/**/*.{ts,tsx}", minTokens: 30, minLines: 2 },
   { type: "no-repeats", of: "strings", id: "strings", severity: "error", files: "src/**/*.{ts,tsx}", max: 3, minTokens: 2 },
+  { type: "no-repeats", of: "strings", id: "classes", severity: "error", files: "src/**/*.{ts,tsx}", within: "className=", max: 3, minTokens: 2 },
   { type: "no-repeats", of: "names", id: "names", severity: "error", files: "src/**/*.ts", key: "^f(\\d)" },
   { type: "layers", id: "layers", severity: "error", layers: { ui: { files: "src/ui/**", mayUse: [] }, code: { files: "src/*.ts" } } },
   { type: "symbol-reference", id: "tested", severity: "error", sourceFiles: "src/*.ts", targetFiles: "src/**/*.test.ts" },
   { type: "files", id: "needs-test", severity: "error", files: "src/*.ts", needs: "*.test.ts" },
 ];
+
+/** Keeps the main thread waiting, so that the other threads take all the parts. Alone, it would be done before they start. */
+const WAIT: CustomRule = { type: "command", id: "wait", severity: "error", command: process.execPath, args: ["-e", "setTimeout(() => {}, 400)"] };
 
 /** 60 files, every one with something that rules find, and some that only a comparison of files finds. */
 function makeCrowd(): string {
@@ -67,8 +71,8 @@ function makeCrowd(): string {
   return makeProject(files);
 }
 
-const run = (cwd: string, options: Partial<RuleRunnerOptions>) =>
-  runAllRules({ version: "1.0.0", rules: { custom: RULES } } satisfies ChaperoneConfig, { cwd, include: [], exclude: [], ...options });
+const run = (cwd: string, options: Partial<RuleRunnerOptions>, rules = [WAIT, ...RULES]) =>
+  runAllRules({ version: "1.0.0", rules: { custom: rules } } satisfies ChaperoneConfig, { cwd, include: [], exclude: [], ...options });
 
 describe("a check on several threads", () => {
   test("finds the same, in the same order, as one thread, and as the rules one by one", async () => {
@@ -96,7 +100,8 @@ describe("a check on several threads", () => {
     const cwd = makeCrowd();
     chmodSync(join(cwd, "src/f3.ts"), 0o000);
     const contexts = [1, 3].map((threads) => ({ threads, context: createRuleContext(cwd, []) }));
-    const [one, three] = await Promise.all(contexts.map((options) => run(cwd, options)));
+    // Only a rule that works in parts: the others read on the main thread
+    const [one, three] = await Promise.all(contexts.map((options) => run(cwd, options, [WAIT, RULES[0]!])));
     // The superuser reads it anyway, and so does Windows
     if (contexts[0]!.context.index.unreadable().length === 0) return t.skip("every file can be read here");
     assert.deepStrictEqual(contexts.map(({ context }) => context.index.unreadable()), [["src/f3.ts"], ["src/f3.ts"]]);
@@ -106,7 +111,7 @@ describe("a check on several threads", () => {
   test("files that are not on the disk are never looked for there", async () => {
     const cwd = makeProject({ "src/a.ts": "fetch(1);\n" });
     const context = createRuleContext(cwd, [], { contents: { "src/a.ts": "ok();\n", "src/b.ts": "fetch(2);\n" } });
-    const { byRule } = await run(cwd, { threads: 3, context });
+    const { byRule } = await run(cwd, { threads: 3, context }, [WAIT, RULES[0]!]);
     assert.deepStrictEqual(byRule["no-fetch"]!.results.map(({ file }) => file), ["src/b.ts"]);
   });
 });
